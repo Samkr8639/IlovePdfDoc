@@ -9,12 +9,13 @@ import { TranslationService } from '../../core/services/translation.service';
 import { ToolDefinition, ToolCategory } from '@paperflow/contracts';
 import { PtSectionHeaderComponent } from '../../shared/components/pt-section-header/pt-section-header.component';
 import { PtAdSlotComponent } from '../../shared/components/pt-ad-slot/pt-ad-slot.component';
+import { HeroParticlesComponent } from '../../shared/components/hero-particles/hero-particles.component';
 
 type ExtendedFilterCategory = ToolCategory | 'all' | 'workflows' | 'intelligence';
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, FormsModule, PtSectionHeaderComponent, TranslatePipe],
+  imports: [RouterLink, FormsModule, PtSectionHeaderComponent, HeroParticlesComponent, TranslatePipe],
   templateUrl: './home.component.html',
   styleUrl: './home.component.css'
 })

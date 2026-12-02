@@ -622,16 +622,8 @@
               <span class="comp-slider-title">Custom Compression Level</span>
               <span class="comp-slider-badge">{{ compressionPercent() }}% reduction</span>
             </div>
-            <input
-              type="range"
-              class="comp-slider-input"
-              min="10"
-              max="90"
-              step="5"
-              [value]="compressionPercent()"
-              (input)="onCompressionSliderChange($event)"
-              aria-label="Compression percentage level bar"
-            />
+            <input type="range" class="comp-slider-input" min="10" max="90" step="5" [value]="compressionPercent()"
+              (input)="onCompressionSliderChange($event)" aria-label="Compression percentage level bar" />
             <div class="comp-slider-ticks">
               <span>10% (Low)</span>
               <span>50% (Recommended)</span>

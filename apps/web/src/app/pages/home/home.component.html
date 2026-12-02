@@ -5,7 +5,7 @@
     <section class="hero-section" #heroSection (mousemove)="onHeroMouseMove($event)" (mouseleave)="onHeroMouseLeave()">
       <div class="container hero-inner-container">
         <div class="hero-asymmetric-grid">
-          <!-- LEFT COLUMN: Kicker + Whisper Headline + Stacked Pill CTAs -->
+          <!-- LEFT COLUMN: Kicker + Whisper Headline + Stacked Pill CTAs + Lead Copy & Trust Chips -->
           <div class="hero-left-col">
             <div class="hero-kicker-wrap">
               <div class="hero-kicker-badge">
@@ -33,10 +33,7 @@
                 <span>Edit PDF</span>
               </a>
             </div>
-          </div>
 
-          <!-- RIGHT COLUMN: Calm Lead Copy + Signature Bauhaus Studio Orbs Visual -->
-          <div class="hero-right-col">
             <p class="hero-subhead">
               {{ 'HERO.SUBTITLE' | translate }}
             </p>
@@ -76,46 +73,11 @@
                 <span>{{ 'HERO.BADGE_FREE' | translate }}</span>
               </div>
             </div>
+          </div>
 
-            <!-- SIGNATURE PRODUCT SPHERE TRIO VISUAL (Violet Spark #0447ff & Ember Orange #ff4704) -->
-            <div class="studio-spheres-showcase" aria-hidden="true">
-              <div class="studio-sphere-plate">
-                <div class="studio-sphere sphere-violet">
-                  <div class="sphere-play-core">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                      <polyline points="14 2 14 8 20 8"/>
-                    </svg>
-                  </div>
-                </div>
-                <span class="sphere-caption">Edit &amp; Sign</span>
-              </div>
-
-              <div class="studio-sphere-plate">
-                <div class="studio-sphere sphere-duo">
-                  <div class="sphere-play-core">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                      <polyline points="2 17 12 22 22 17"></polyline>
-                      <polyline points="2 12 12 17 22 12"></polyline>
-                    </svg>
-                  </div>
-                </div>
-                <span class="sphere-caption">Merge &amp; Split</span>
-              </div>
-
-              <div class="studio-sphere-plate">
-                <div class="studio-sphere sphere-ember">
-                  <div class="sphere-play-core">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <polyline points="16 3 21 3 21 8"></polyline>
-                      <line x1="4" y1="20" x2="21" y2="3"></line>
-                    </svg>
-                  </div>
-                </div>
-                <span class="sphere-caption">Convert</span>
-              </div>
-            </div>
+          <!-- RIGHT COLUMN: Interactive Dotted File-Icon Particle Canvas -->
+          <div class="hero-right-col">
+            <app-hero-particles></app-hero-particles>
           </div>
         </div>
 

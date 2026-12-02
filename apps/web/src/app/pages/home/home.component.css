@@ -30,7 +30,7 @@
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;
   gap: 56px;
-  align-items: start;
+  align-items: center;
   margin-bottom: 48px;
 }
 
@@ -91,6 +91,7 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  margin-bottom: 24px;
 }
 
 .hero-primary-cta,
@@ -99,24 +100,23 @@
   padding: 0 20px;
 }
 
-/* Right Column: Description + Trust Pills + Signature Product Visual Spheres */
+/* Right Column: Full-height Interactive Dotted Particle Showcase */
 .hero-right-col {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  padding-top: 8px;
-  gap: 20px;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
 }
 
 .hero-subhead {
   font-family: var(--font-inter);
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 400;
   line-height: 1.55;
   letter-spacing: 0.01em;
   color: var(--color-smoke, #777169);
-  margin: 0;
+  margin: 0 0 18px;
   max-width: 520px;
 }
 
@@ -146,26 +146,7 @@
   flex-shrink: 0;
 }
 
-/* Signature Audio-Inspired Studio Orb / Product Visual Moment (#0447ff + #ff4704 ONLY inside product artwork) */
-.studio-spheres-showcase {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  width: 100%;
-  margin-top: 4px;
-  padding: 18px;
-  background: var(--color-warm-taupe, #f5f3f1);
-  border: 1px solid var(--color-stone, #ebe8e4);
-  border-radius: var(--radius-large-cards, 24px);
-}
-
-.studio-sphere-plate {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
+/* Signature Product Visual Sphere (#0447ff + #ff4704 artwork used below fold) */
 .studio-sphere {
   width: 104px;
   height: 104px;
@@ -192,24 +173,6 @@
 .sphere-sm {
   width: 112px;
   height: 112px;
-}
-
-.sphere-play-core {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: var(--color-eggshell, #fdfcfc);
-  color: var(--color-ink, #000000);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-subtle);
-}
-
-.sphere-caption {
-  font-family: var(--font-geist-mono, monospace);
-  font-size: 11.5px;
-  color: var(--color-graphite, #44403b);
 }
 
 /* ==========================================================================
@@ -345,8 +308,13 @@
   pointer-events: auto;
 }
 
-.filter-scroll-arrow.arrow-left { left: 4px; }
-.filter-scroll-arrow.arrow-right { right: 4px; }
+.filter-scroll-arrow.arrow-left {
+  left: 4px;
+}
+
+.filter-scroll-arrow.arrow-right {
+  right: 4px;
+}
 
 /* ==========================================================================
    2. TOOLS GRID (Warm Taupe Flat Cards #f5f3f1, 20px Radius, No Shadows)
@@ -732,8 +700,13 @@
   border-radius: 3px;
 }
 
-.line-lg { width: 90%; }
-.line-md { width: 65%; }
+.line-lg {
+  width: 90%;
+}
+
+.line-md {
+  width: 65%;
+}
 
 .doc-stamp-chip {
   margin-top: auto;
@@ -825,7 +798,9 @@
   width: 80%;
 }
 
-.inv-line.short { width: 50%; }
+.inv-line.short {
+  width: 50%;
+}
 
 .signature-stroke {
   margin-top: auto;
@@ -883,9 +858,17 @@
   border-radius: 50%;
 }
 
-.status-pulse-dot.dot-ink { background: var(--color-ink, #000000); }
-.status-pulse-dot.dot-graphite { background: var(--color-graphite, #44403b); }
-.status-pulse-dot.dot-ash { background: var(--color-ash, #a59f97); }
+.status-pulse-dot.dot-ink {
+  background: var(--color-ink, #000000);
+}
+
+.status-pulse-dot.dot-graphite {
+  background: var(--color-graphite, #44403b);
+}
+
+.status-pulse-dot.dot-ash {
+  background: var(--color-ash, #a59f97);
+}
 
 /* ==========================================================================
    4. PREMIUM FREE SUITE SECTION (Large Taupe Feature Card 24px Radius)
@@ -1151,9 +1134,13 @@
   color: var(--color-ink, #000000);
 }
 
-.media-info-block { flex: 1; }
+.media-info-block {
+  flex: 1;
+}
 
-.media-status-badge-row { margin-bottom: 12px; }
+.media-status-badge-row {
+  margin-bottom: 12px;
+}
 
 .media-soon-badge {
   display: inline-flex;
@@ -1279,8 +1266,15 @@
 }
 
 @keyframes modalPop {
-  from { opacity: 0; transform: scale(0.97); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .wf-modal-close {
@@ -1377,6 +1371,7 @@
   .tools-grid {
     grid-template-columns: repeat(3, 1fr);
   }
+
   .hero-asymmetric-grid {
     gap: 36px;
   }
@@ -1387,25 +1382,31 @@
     grid-template-columns: 1fr;
     gap: 28px;
   }
+
   .hero-filter-scroll-track {
     justify-content: flex-start;
   }
+
   .tools-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
   .ecosystem-cards-grid {
     grid-template-columns: 1fr;
   }
+
   .premium-banner-card {
     flex-direction: column;
     padding: 36px 24px;
     align-items: flex-start;
   }
+
   .media-suite-card {
     flex-direction: column;
     text-align: center;
     padding: 32px 24px;
   }
+
   .compliance-badges-row {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1415,26 +1416,23 @@
   .hero-section {
     padding: 36px 0 24px;
   }
+
   .hero-headline {
     font-size: 32px;
   }
-  .studio-spheres-showcase {
-    padding: 14px;
-    gap: 8px;
-  }
-  .studio-sphere {
-    width: 78px;
-    height: 78px;
-  }
+
   .tools-grid {
     grid-template-columns: 1fr;
   }
+
   .workflows-subgrid {
     grid-template-columns: 1fr;
   }
+
   .compliance-badges-row {
     grid-template-columns: 1fr;
   }
+
   .work-your-way-section,
   .premium-hero-section,
   .trust-certs-section {

@@ -1,0 +1,50 @@
+<div class="hero-particles-shell" data-testid="hero-particles">
+  <div
+    #canvasHost
+    class="particles-stage"
+    [class.is-reduced-motion]="reducedMotion()"
+    [class.is-crossfading]="isCrossfading()"
+    [class.is-interacting]="isHovering() || isTouching()"
+  >
+    <canvas
+      #particleCanvas
+      class="particles-canvas"
+      role="img"
+      [attr.aria-label]="activeIcon().ariaLabel"
+      (pointerenter)="onPointerEnter($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerleave)="onPointerLeave()"
+      (touchstart)="onTouchStart($event)"
+      (touchmove)="onTouchMove($event)"
+      (touchend)="onTouchEnd()"
+      (touchcancel)="onTouchEnd()"
+    ></canvas>
+  </div>
+
+  <div class="particles-controls">
+    <div class="particles-caption" aria-live="polite" aria-atomic="true">
+      <span
+        class="caption-accent-dot"
+        [style.backgroundColor]="activeIcon().accentHex"
+        aria-hidden="true"
+      ></span>
+      <span class="caption-label">{{ activeIcon().label }}</span>
+    </div>
+
+    <div class="particles-indicators" role="group" aria-label="Interactive file icon selector">
+      @for (icon of icons; track icon.id; let i = $index) {
+        <button
+          type="button"
+          class="indicator-btn"
+          [class.is-active]="i === activeIndex()"
+          [attr.aria-pressed]="i === activeIndex()"
+          [attr.aria-label]="'Show ' + icon.label + ' icon'"
+          [attr.data-icon]="icon.id"
+          (click)="selectIcon(i)"
+        >
+          <span class="indicator-dot" aria-hidden="true"></span>
+        </button>
+      }
+    </div>
+  </div>
+</div>

@@ -552,14 +552,14 @@
     "semantic_hash": ""
   },
   "apps/web/public/.well-known/ai-catalog.json": {
-    "mtime": 1796213053.1282237,
-    "seen": 1796214161.7359953,
+    "mtime": 1796215709.7136335,
+    "seen": 1796215728.8139021,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
   "apps/web/public/ai-catalog.json": {
-    "mtime": 1796213053.1287436,
-    "seen": 1796214161.7359986,
+    "mtime": 1796215709.7136335,
+    "seen": 1796215728.813905,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
@@ -1260,9 +1260,9 @@
     "semantic_hash": "cf4e5c2fdcf15f5121074bd737dc39bb"
   },
   "apps/web/src/app/pages/home/home.component.ts": {
-    "mtime": 1794808105.9793868,
-    "seen": 1794809035.2296834,
-    "ast_hash": "80aba7ff071dc2806b1d14db63b4f69d",
+    "mtime": 1796214991.7561545,
+    "seen": 1796215154.7875638,
+    "ast_hash": "7bb209e0acbc9e23acd6cfb0f0730512",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/jpg-to-pdf/jpg-to-pdf.component.spec.ts": {
@@ -1380,8 +1380,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/tool-placeholder/tool-placeholder.component.ts": {
-    "mtime": 1796214126.6338365,
-    "seen": 1796214161.7362494,
+    "mtime": 1796215198.277897,
+    "seen": 1796215458.4505923,
     "ast_hash": "569c0b22b455a75dec88de6ff6fde80a",
     "semantic_hash": ""
   },
@@ -1676,14 +1676,14 @@
     "semantic_hash": ""
   },
   "apps/web/public/llms-full.txt": {
-    "mtime": 1796213053.1276815,
-    "seen": 1796214161.7363513,
+    "mtime": 1796215709.7124233,
+    "seen": 1796215728.8142452,
     "ast_hash": "ea179d86a08f06b255683917d1727c8a",
     "semantic_hash": ""
   },
   "apps/web/public/llms.txt": {
-    "mtime": 1796213053.126588,
-    "seen": 1796214161.7363522,
+    "mtime": 1796215709.7124233,
+    "seen": 1796215728.8142462,
     "ast_hash": "87086b49e5f6f03066d2e274df3accc6",
     "semantic_hash": ""
   },
@@ -1736,9 +1736,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/home/home.component.html": {
-    "mtime": 1796213997.8860137,
-    "seen": 1796214161.736365,
-    "ast_hash": "e574a5af2359ee7ee8de37d968ec1f19",
+    "mtime": 1796214994.1044557,
+    "seen": 1796215154.7877138,
+    "ast_hash": "76d631595feda325616496f624567000",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/jpg-to-pdf/jpg-to-pdf.component.html": {
@@ -1748,8 +1748,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/merge-pdf/merge-pdf.component.html": {
-    "mtime": 1796214044.4922464,
-    "seen": 1796214161.7363677,
+    "mtime": 1796215198.1475916,
+    "seen": 1796215458.4507105,
     "ast_hash": "7a08adafcf688a38cc39e67efccdd207",
     "semantic_hash": ""
   },
@@ -1808,9 +1808,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/tool-placeholder/tool-placeholder.component.html": {
-    "mtime": 1796214095.5456715,
-    "seen": 1796214161.7363827,
-    "ast_hash": "16badaaf6d69cfea73c25fbe80ce09b0",
+    "mtime": 1796215198.1957624,
+    "seen": 1796215458.4507248,
+    "ast_hash": "48700c9ea9294e9bc248852d3f5c8ee4",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/word-to-pdf/word-to-pdf.component.html": {
@@ -2612,8 +2612,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/components/watermark-preview/watermark-preview.component.ts": {
-    "mtime": 1796214100.1459603,
-    "seen": 1796214161.7362518,
+    "mtime": 1796215198.5399873,
+    "seen": 1796215458.450595,
     "ast_hash": "ade906f58e41b7021552417ae6375d65",
     "semantic_hash": ""
   },
@@ -2738,8 +2738,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/guided-tour/pt-guided-tour.component.html": {
-    "mtime": 1796214000.6569016,
-    "seen": 1796214161.7363913,
+    "mtime": 1796215198.639686,
+    "seen": 1796215458.4507334,
     "ast_hash": "d33e158722647dc9ded6557edbe96f0b",
     "semantic_hash": ""
   },
@@ -2759,6 +2759,36 @@
     "mtime": 1796208424.4594154,
     "seen": 1796211409.1752608,
     "ast_hash": "2ca7c3dc05506ca457d26d43398b29e7",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/home/home.component.spec.ts": {
+    "mtime": 1796215074.09113,
+    "seen": 1796215154.7875626,
+    "ast_hash": "4db34ebd64692417917efb472f4a3fc8",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/shared/components/hero-particles/hero-particle-icons.ts": {
+    "mtime": 1796215395.3031962,
+    "seen": 1796215458.4506147,
+    "ast_hash": "bc6a52e357927956c04244ba9e9b47cd",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/shared/components/hero-particles/hero-particles.component.spec.ts": {
+    "mtime": 1796215502.9690847,
+    "seen": 1796215728.8141682,
+    "ast_hash": "b016e277b9e9d490c4335c673764dddb",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/shared/components/hero-particles/hero-particles.component.ts": {
+    "mtime": 1796214948.2108934,
+    "seen": 1796215154.7876227,
+    "ast_hash": "525d3bbc51563995a3c9991e044d6c07",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/shared/components/hero-particles/hero-particles.component.html": {
+    "mtime": 1796214908.4304223,
+    "seen": 1796215154.7877426,
+    "ast_hash": "a52865e820c104942982c42f984a9850",
     "semantic_hash": ""
   },
   "package-lock.json": {
