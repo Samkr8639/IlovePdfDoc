@@ -1260,8 +1260,8 @@
     "semantic_hash": "cf4e5c2fdcf15f5121074bd737dc39bb"
   },
   "apps/web/src/app/pages/home/home.component.ts": {
-    "mtime": 1796214991.7561545,
-    "seen": 1796215154.7875638,
+    "mtime": 1796216125.3424778,
+    "seen": 1796216647.8945434,
     "ast_hash": "7bb209e0acbc9e23acd6cfb0f0730512",
     "semantic_hash": ""
   },
@@ -1736,8 +1736,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/home/home.component.html": {
-    "mtime": 1796214994.1044557,
-    "seen": 1796215154.7877138,
+    "mtime": 1796216125.1883547,
+    "seen": 1796216647.894715,
     "ast_hash": "76d631595feda325616496f624567000",
     "semantic_hash": ""
   },
@@ -1784,9 +1784,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/press-media-kit/press-media-kit.component.html": {
-    "mtime": 1796213262.926711,
-    "seen": 1796214161.7363753,
-    "ast_hash": "46201e2a3a4353ce210f59df5cf026ad",
+    "mtime": 1796216584.4684992,
+    "seen": 1796216647.8947258,
+    "ast_hash": "f886df990f944284aa1608bab3b9e7cb",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/privacy-policy/privacy-policy.component.html": {
@@ -1862,9 +1862,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/index.html": {
-    "mtime": 1796212859.519854,
-    "seen": 1796214161.7363977,
-    "ast_hash": "a9340afe4ce02806b36a6abdc2543709",
+    "mtime": 1796216552.287847,
+    "seen": 1796216647.8947515,
+    "ast_hash": "04bd2c8b218734d9de06a9deee6ab418",
     "semantic_hash": ""
   },
   "docs/AGENT-OWNERSHIP.md": {
