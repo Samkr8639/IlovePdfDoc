@@ -112,8 +112,8 @@ import { PageDimensions } from '../../models/document-model';
     /* Live Marquee Drag Box */
     .marquee-selection-rectangle {
       position: absolute;
-      border: 1.5px dashed var(--pt-teal-700, #0d9488);
-      background-color: rgba(13, 148, 136, 0.12);
+      border: 1.5px dashed var(--color-ink, #000000);
+      background-color: rgba(0, 0, 0, 0.06);
       pointer-events: none;
       z-index: 40;
       box-sizing: border-box;
@@ -129,8 +129,8 @@ import { PageDimensions } from '../../models/document-model';
     /* Active Selection Box */
     .active-area-selection-box {
       position: absolute;
-      border: 1.5px dashed var(--pt-teal-700, #0d9488);
-      background-color: rgba(13, 148, 136, 0.06);
+      border: 1.5px dashed var(--color-ink, #000000);
+      background-color: rgba(0, 0, 0, 0.04);
       cursor: move;
       z-index: 45;
       box-sizing: border-box;
@@ -139,14 +139,14 @@ import { PageDimensions } from '../../models/document-model';
     }
 
     .active-area-selection-box:hover {
-      background-color: rgba(13, 148, 136, 0.1);
-      box-shadow: 0 0 0 1px var(--pt-teal-700, #0d9488);
+      background-color: rgba(0, 0, 0, 0.07);
+      box-shadow: 0 0 0 1px var(--color-ink, #000000);
     }
 
     .active-area-selection-box.is-dragging {
       opacity: 0.85;
       border-style: solid;
-      box-shadow: 0 4px 14px rgba(13, 148, 136, 0.25);
+      box-shadow: var(--shadow-subtle);
     }
 
     .area-selection-ghost-preview {
@@ -172,24 +172,24 @@ import { PageDimensions } from '../../models/document-model';
       right: 28px;
       width: 24px;
       height: 24px;
-      border-radius: 50%;
-      background: #ffffff;
-      color: var(--pt-teal-700, #0d9488);
-      border: 1px solid rgba(13, 148, 136, 0.35);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+      border-radius: 9999px;
+      background: var(--color-eggshell, #fdfcfc);
+      color: var(--color-ink, #000000);
+      border: 1px solid #e5e5e5;
+      box-shadow: var(--shadow-subtle);
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       z-index: 10;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
       padding: 0;
     }
 
     .element-quick-duplicate-btn:hover {
-      background: var(--pt-teal-700, #0d9488);
-      color: #ffffff;
-      transform: scale(1.1);
+      background: var(--color-ink, #000000);
+      color: var(--color-eggshell, #fdfcfc);
+      transform: scale(1.06);
     }
   `]
 })

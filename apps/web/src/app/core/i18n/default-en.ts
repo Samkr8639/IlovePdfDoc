@@ -9,17 +9,17 @@ export const DEFAULT_EN_TRANSLATIONS: Record<string, any> = {
                 "CLEAR":  "Clear"
             },
     "HERO":  {
-                 "ENGINE_TAG":  "Next-Gen PDF Engine â€¢ 100% Free \u0026 Private Forever",
+                 "ENGINE_TAG":  "Next-Gen PDF Engine \u2022 100% Free \u0026 Private Forever",
                  "TITLE_MAIN":  "Every tool you need to",
                  "TITLE_HIGHLIGHT":  "tailor PDFs",
                  "TITLE_SUFFIX":  "in one place",
-                 "SUBTITLE":  "Merge, split, compress, convert, and protect documents with zero server storage. Professional client-side document utilities â€” 100% free with no sign-ups or file size limits.",
+                 "SUBTITLE":  "Merge, split, compress, convert, and protect documents with zero server storage. Professional client-side document utilities \u2014 100% free with no sign-ups or file size limits.",
                  "BADGE_CLIENT_SIDE":  "100% Client-Side",
                  "BADGE_ZERO_STORAGE":  "Zero Server Storage",
                  "BADGE_NO_LIMITS":  "No File Size Limits",
-                 "BADGE_FREE":  "Free â€¢ No Signup",
+                 "BADGE_FREE":  "Free \u2022 No Signup",
                  "CARD_INSTANT":  "Instant In-Browser",
-                 "CARD_INSTANT_DESC":  "0s Upload Wait â€¢ Client-Side",
+                 "CARD_INSTANT_DESC":  "0s Upload Wait \u2022 Client-Side",
                  "CARD_STORAGE":  "Zero Server Storage",
                  "CARD_STORAGE_DESC":  "Files Never Leave Your Device"
              },

@@ -12,10 +12,10 @@ import { Component, input } from '@angular/core';
     .pt-badge {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      font-family: var(--pt-font-body);
-      font-weight: 700;
-      border-radius: var(--pt-radius-full, 9999px);
+      gap: 6px;
+      font-family: var(--font-geist-mono, var(--pt-font-body));
+      font-weight: 500;
+      border-radius: 9999px;
       letter-spacing: 0.02em;
       line-height: 1;
       white-space: nowrap;
@@ -23,42 +23,42 @@ import { Component, input } from '@angular/core';
 
     .badge-sm {
       font-size: 11px;
-      padding: 3px 8px;
+      padding: 4px 10px;
     }
 
     .badge-md {
       font-size: 12px;
-      padding: 5px 12px;
+      padding: 6px 14px;
     }
 
     .badge-teal {
-      background: var(--pt-teal-50, #ECF7F5);
-      color: var(--pt-teal-700, #0F766E);
-      border: 1px solid var(--pt-teal-100, #CCEBE6);
+      background: var(--color-warm-taupe, #f5f3f1);
+      color: var(--color-ink, #000000);
+      border: 1px solid var(--color-stone, #ebe8e4);
     }
 
     .badge-navy {
-      background: var(--pt-teal-100, #CCEBE6);
-      color: var(--pt-navy, #14213D);
-      border: 1px solid rgba(20, 33, 61, 0.15);
+      background: var(--color-ink, #000000);
+      color: var(--color-eggshell, #fdfcfc);
+      border: 1px solid var(--color-ink, #000000);
     }
 
     .badge-amber {
-      background: var(--pt-amber-50, #FFFBEB);
-      color: var(--pt-amber-700, #B45309);
-      border: 1px solid var(--pt-amber-100, #FEF3C7);
+      background: var(--color-warm-taupe, #f5f3f1);
+      color: var(--color-graphite, #44403b);
+      border: 1px solid var(--color-stone, #ebe8e4);
     }
 
     .badge-success {
-      background: var(--pt-success-50, #F0FDF4);
-      color: var(--pt-success, #15803D);
-      border: 1px solid rgba(21, 128, 61, 0.2);
+      background: var(--color-warm-taupe, #f5f3f1);
+      color: var(--color-ink, #000000);
+      border: 1px solid var(--color-stone, #ebe8e4);
     }
 
     .badge-outline {
-      background: transparent;
-      color: var(--pt-navy, #14213D);
-      border: 1px solid var(--pt-outline, #D0D5DD);
+      background: var(--color-eggshell, #fdfcfc);
+      color: var(--color-ink, #000000);
+      border: 1px solid #e5e5e5;
     }
   `]
 })

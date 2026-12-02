@@ -35,41 +35,47 @@ export interface StepItem {
 
     .step-card {
       position: relative;
-      background: var(--pt-bg, #ffffff);
-      border: 1px solid var(--pt-soft-outline, #E4E7EC);
-      border-radius: var(--pt-radius-lg, 12px);
-      padding: 28px 24px;
-      box-shadow: var(--pt-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08));
+      background: var(--color-warm-taupe, #f5f3f1);
+      border: 1px solid transparent;
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: none;
+      transition: border-color 0.2s ease;
+    }
+
+    .step-card:hover {
+      border-color: var(--color-stone, #ebe8e4);
     }
 
     .step-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 36px;
-      height: 36px;
-      border-radius: var(--pt-radius-md, 8px);
-      background: var(--pt-teal-700, #0F766E);
-      color: #ffffff;
-      font-family: var(--pt-font-heading);
-      font-weight: 700;
-      font-size: 15px;
-      margin-bottom: 16px;
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      background: var(--color-ink, #000000);
+      color: var(--color-eggshell, #fdfcfc);
+      font-family: var(--font-geist-mono, monospace);
+      font-weight: 400;
+      font-size: 13px;
+      margin-bottom: 18px;
     }
 
     .step-title {
-      font-family: var(--pt-font-heading);
-      font-size: 16px;
-      font-weight: 700;
-      color: var(--pt-navy, #14213D);
+      font-family: var(--font-inter, var(--pt-font-body));
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--color-ink, #000000);
       margin: 0 0 8px;
     }
 
     .step-desc {
-      font-family: var(--pt-font-body);
-      font-size: 14px;
+      font-family: var(--font-inter, var(--pt-font-body));
+      font-size: 15px;
       line-height: 1.55;
-      color: var(--pt-muted, #475467);
+      letter-spacing: 0.01em;
+      color: var(--color-smoke, #777169);
       margin: 0;
     }
 
@@ -77,6 +83,9 @@ export interface StepItem {
       .pt-step-list {
         grid-template-columns: 1fr;
         gap: 16px;
+      }
+      .step-card {
+        padding: 24px;
       }
     }
   `]

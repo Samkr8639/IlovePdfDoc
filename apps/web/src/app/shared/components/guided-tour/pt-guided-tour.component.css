@@ -22,11 +22,11 @@
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Animated halo ring around highlighted element */
+/* Animated halo ring around highlighted element (product spark highlight) */
 .spotlight-halo-ring {
   fill: none;
-  stroke: var(--pt-teal-600, #14B8A6);
-  stroke-width: 2.5;
+  stroke: var(--color-violet-spark, #0447ff);
+  stroke-width: 2;
   stroke-dasharray: 6 3;
   animation: pulseHalo 2.5s ease-in-out infinite;
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -35,11 +35,9 @@
 @keyframes pulseHalo {
   0%, 100% {
     stroke-opacity: 0.85;
-    filter: drop-shadow(0 0 4px rgba(20, 184, 166, 0.4));
   }
   50% {
-    stroke-opacity: 0.4;
-    filter: drop-shadow(0 0 1px rgba(20, 184, 166, 0.2));
+    stroke-opacity: 0.35;
   }
 }
 
@@ -49,11 +47,11 @@
 .guided-tour-popover-card {
   position: fixed;
   z-index: 9999;
-  background-color: var(--pt-surface-white, #FFFFFF);
-  border: 1px solid var(--pt-soft-outline, #E4E7EC);
-  border-radius: var(--pt-radius-lg, 16px);
-  box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.25), 0 0 1px rgba(15, 23, 42, 0.12);
-  padding: 20px 22px;
+  background-color: var(--color-eggshell, #fdfcfc);
+  border: 1px solid var(--color-stone, #ebe8e4);
+  border-radius: 20px;
+  box-shadow: var(--shadow-subtle);
+  padding: 22px 24px;
   box-sizing: border-box;
   animation: tourCardFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   transition: top 0.25s cubic-bezier(0.16, 1, 0.3, 1), left 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -64,8 +62,8 @@
   position: absolute;
   width: 14px;
   height: 14px;
-  background-color: var(--pt-surface-white, #FFFFFF);
-  border: 1px solid var(--pt-soft-outline, #E4E7EC);
+  background-color: var(--color-eggshell, #fdfcfc);
+  border: 1px solid var(--color-stone, #ebe8e4);
   transform: rotate(45deg);
   z-index: 10;
   pointer-events: none;
@@ -102,7 +100,7 @@
 
 /* SVG Connector Line & Arrow pointing to target */
 .tour-connector-line {
-  filter: drop-shadow(0 0 6px rgba(20, 184, 166, 0.45));
+  filter: drop-shadow(0 0 6px rgba(4, 71, 255, 0.35));
   animation: tourLineFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
@@ -142,14 +140,14 @@
 }
 
 .step-counter-pill {
-  font-family: var(--pt-font-body, 'Inter', sans-serif);
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--pt-teal-700, #0F766E);
-  background-color: var(--pt-teal-50, #ECF7F5);
-  border: 1px solid var(--pt-teal-100, #CCEBE6);
-  padding: 3px 9px;
-  border-radius: var(--pt-radius-pill, 9999px);
+  font-family: var(--font-geist-mono, monospace);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--color-ink, #000000);
+  background-color: var(--color-warm-taupe, #f5f3f1);
+  border: 1px solid var(--color-stone, #ebe8e4);
+  padding: 3px 10px;
+  border-radius: 9999px;
   letter-spacing: 0.02em;
 }
 
@@ -162,27 +160,27 @@
 .progress-dot {
   width: 6px;
   height: 6px;
-  border-radius: var(--pt-radius-pill, 9999px);
-  background-color: var(--pt-soft-outline, #E4E7EC);
+  border-radius: 9999px;
+  background-color: var(--color-stone, #ebe8e4);
   transition: all 0.2s ease;
 }
 
 .progress-dot.active {
   width: 14px;
-  background-color: var(--pt-teal-700, #0F766E);
+  background-color: var(--color-ink, #000000);
 }
 
 .progress-dot.completed {
-  background-color: var(--pt-teal-600, #14B8A6);
+  background-color: var(--color-smoke, #777169);
 }
 
 .popover-close-btn {
   background: transparent;
   border: none;
-  color: var(--pt-muted-light, #667085);
+  color: var(--color-smoke, #777169);
   padding: 4px;
   cursor: pointer;
-  border-radius: var(--pt-radius-xs, 4px);
+  border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -190,8 +188,8 @@
 }
 
 .popover-close-btn:hover {
-  color: var(--pt-navy, #14213D);
-  background-color: var(--pt-subtle-bg, #F6F8FA);
+  color: var(--color-ink, #000000);
+  background-color: var(--color-warm-taupe, #f5f3f1);
 }
 
 /* Card Body */
@@ -200,19 +198,19 @@
 }
 
 .popover-title {
-  font-family: var(--pt-font-heading, 'Sora', sans-serif);
-  font-size: 15.5px;
-  font-weight: 700;
-  color: var(--pt-navy, #14213D);
+  font-family: var(--font-inter, 'Inter', sans-serif);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-ink, #000000);
   line-height: 1.35;
   margin: 0 0 8px;
 }
 
 .popover-text {
-  font-family: var(--pt-font-body, 'Inter', sans-serif);
-  font-size: 13.5px;
+  font-family: var(--font-inter, 'Inter', sans-serif);
+  font-size: 14px;
   line-height: 1.55;
-  color: var(--pt-muted, #4B5563);
+  color: var(--color-smoke, #777169);
   margin: 0;
 }
 
@@ -223,7 +221,7 @@
   justify-content: space-between;
   gap: 12px;
   padding-top: 14px;
-  border-top: 1px solid var(--pt-soft-outline, #E4E7EC);
+  border-top: 1px solid var(--color-stone, #ebe8e4);
 }
 
 .footer-left {
@@ -235,10 +233,10 @@
 .btn-skip-rest {
   background: transparent;
   border: none;
-  font-family: var(--pt-font-body, 'Inter', sans-serif);
+  font-family: var(--font-inter, 'Inter', sans-serif);
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--pt-muted-light, #667085);
+  color: var(--color-smoke, #777169);
   cursor: pointer;
   padding: 6px 4px;
   transition: color 0.15s ease;
@@ -246,13 +244,13 @@
 
 .btn-skip-tour:hover,
 .btn-skip-rest:hover {
-  color: var(--pt-navy, #14213D);
+  color: var(--color-ink, #000000);
   text-decoration: underline;
 }
 
 .btn-skip-rest {
-  color: var(--pt-teal-700, #0F766E);
-  font-weight: 600;
+  color: var(--color-ink, #000000);
+  font-weight: 500;
 }
 
 .footer-right {
@@ -262,45 +260,41 @@
 }
 
 .btn-tour-prev {
-  background: transparent;
-  border: 1px solid var(--pt-soft-outline, #E4E7EC);
-  border-radius: var(--pt-radius-sm, 8px);
+  background: var(--color-eggshell, #fdfcfc);
+  border: 1px solid #e5e5e5;
+  border-radius: 9999px;
   padding: 7px 14px;
-  font-family: var(--pt-font-body, 'Inter', sans-serif);
+  font-family: var(--font-inter, 'Inter', sans-serif);
   font-size: 13px;
-  font-weight: 600;
-  color: var(--pt-muted, #4B5563);
+  font-weight: 500;
+  color: var(--color-ink, #000000);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-tour-prev:hover {
-  background-color: var(--pt-subtle-bg, #F6F8FA);
-  color: var(--pt-navy, #14213D);
-  border-color: var(--pt-outline, #D0D5DD);
+  background-color: var(--color-warm-taupe, #f5f3f1);
+  border-color: var(--color-stone, #ebe8e4);
 }
 
 .btn-tour-next {
-  background-color: var(--pt-teal-700, #0F766E);
-  border: none;
-  border-radius: var(--pt-radius-sm, 8px);
+  background-color: var(--color-ink, #000000);
+  border: 1px solid #e5e5e5;
+  border-radius: 9999px;
   padding: 7px 16px;
-  font-family: var(--pt-font-body, 'Inter', sans-serif);
+  font-family: var(--font-inter, 'Inter', sans-serif);
   font-size: 13px;
-  font-weight: 600;
-  color: #FFFFFF;
+  font-weight: 500;
+  color: var(--color-eggshell, #fdfcfc);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: 0 2px 8px rgba(15, 118, 110, 0.25);
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .btn-tour-next:hover {
-  background-color: var(--pt-teal-800, #0B5D57);
-  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.35);
-  transform: translateY(-1px);
+  background-color: #1c1b1a;
 }
 
 /* ==========================================================================

@@ -18,7 +18,7 @@ import { Component, input } from '@angular/core';
     .pt-section-header {
       text-align: center;
       max-width: 760px;
-      margin: 0 auto 40px;
+      margin: 0 auto 44px;
     }
 
     .pt-section-header.align-left {
@@ -29,30 +29,32 @@ import { Component, input } from '@angular/core';
 
     .eyebrow-text {
       display: inline-block;
-      font-family: var(--pt-font-body);
+      font-family: var(--font-geist-mono, monospace);
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 400;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: var(--pt-teal-700, #0F766E);
+      color: var(--color-smoke, #777169);
       margin-bottom: 12px;
     }
 
     .section-headline {
-      font-family: var(--pt-font-heading);
-      font-size: clamp(26px, 3.5vw, 38px);
-      font-weight: 700;
-      line-height: 1.25;
+      font-family: var(--font-waldenburg, var(--pt-font-heading));
+      font-size: clamp(32px, 4vw, 44px);
+      font-weight: 300;
+      line-height: 1.13;
       letter-spacing: -0.02em;
-      color: var(--pt-navy, #14213D);
+      font-feature-settings: "ss01" on;
+      color: var(--color-ink, #000000);
       margin: 0 0 14px;
     }
 
     .section-subtext {
-      font-family: var(--pt-font-body);
+      font-family: var(--font-inter, var(--pt-font-body));
       font-size: 16px;
       line-height: 1.6;
-      color: var(--pt-muted, #475467);
+      letter-spacing: 0.01em;
+      color: var(--color-smoke, #777169);
       margin: 0;
     }
 
@@ -61,7 +63,7 @@ import { Component, input } from '@angular/core';
         margin-bottom: 28px;
       }
       .section-subtext {
-        font-size: 14.5px;
+        font-size: 15px;
       }
     }
   `]

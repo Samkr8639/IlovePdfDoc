@@ -23,36 +23,36 @@ import { Component, HostListener, signal } from '@angular/core';
       position: fixed;
       bottom: 28px;
       right: 28px;
-      width: 46px;
-      height: 46px;
-      border-radius: 50%;
-      background-color: var(--surface-card, #ffffff);
-      color: var(--text-main, #111827);
-      border: 1px solid var(--surface-border, #e5e7eb);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08), 0 10px 28px rgba(0, 0, 0, 0.06);
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      background-color: var(--color-eggshell, #fdfcfc);
+      color: var(--color-ink, #000000);
+      border: 1px solid var(--color-btn-border, #e5e5e5);
+      box-shadow: var(--shadow-subtle, 0 0 1px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.04));
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       z-index: 999;
-      transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: all 0.18s ease;
       outline: none;
     }
 
     .global-back-to-top:hover {
-      background-color: var(--pt-teal-700, #0F766E);
-      color: #ffffff;
-      border-color: var(--pt-teal-700, #0F766E);
-      transform: translateY(-4px) scale(1.05);
-      box-shadow: 0 8px 20px rgba(15, 118, 110, 0.3), 0 16px 32px rgba(15, 118, 110, 0.15);
+      background-color: var(--color-ink, #000000);
+      color: var(--color-eggshell, #fdfcfc);
+      border-color: var(--color-ink, #000000);
+      transform: translateY(-2px);
     }
 
     .global-back-to-top:active {
-      transform: translateY(-1px) scale(0.98);
+      transform: translateY(0);
     }
 
     .global-back-to-top:focus-visible {
-      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.35);
+      outline: 2px solid var(--color-ink, #000000);
+      outline-offset: 2px;
     }
 
     @media (max-width: 640px) {

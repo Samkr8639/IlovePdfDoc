@@ -9,7 +9,7 @@
                 "CLEAR":  "Limpiar"
             },
     "HERO":  {
-                 "ENGINE_TAG":  "Motor PDF de Ãºltima generaciÃ³n â€¢ 100% gratuito y privado para siempre",
+                 "ENGINE_TAG":  "Motor PDF de Ãºltima generaciÃ³n • 100% gratuito y privado para siempre",
                  "TITLE_MAIN":  "Todas las herramientas que necesitas para",
                  "TITLE_HIGHLIGHT":  "adaptar PDFs",
                  "TITLE_SUFFIX":  "en un solo lugar",
@@ -17,9 +17,9 @@
                  "BADGE_CLIENT_SIDE":  "100% del lado del cliente",
                  "BADGE_ZERO_STORAGE":  "Cero almacenamiento en servidor",
                  "BADGE_NO_LIMITS":  "Sin lÃ­mites de tamaÃ±o",
-                 "BADGE_FREE":  "Gratis â€¢ Sin registro",
+                 "BADGE_FREE":  "Gratis • Sin registro",
                  "CARD_INSTANT":  "InstantÃ¡neo en el navegador",
-                 "CARD_INSTANT_DESC":  "0s de espera de subida â€¢ En tu cliente",
+                 "CARD_INSTANT_DESC":  "0s de espera de subida • En tu cliente",
                  "CARD_STORAGE":  "Cero almacenamiento en servidor",
                  "CARD_STORAGE_DESC":  "Tus archivos nunca salen de tu dispositivo"
              },

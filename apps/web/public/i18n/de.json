@@ -9,7 +9,7 @@
                 "CLEAR":  "LÃ¶schen"
             },
     "HERO":  {
-                 "ENGINE_TAG":  "PDF-Engine der nÃ¤chsten Generation â€¢ 100% kostenlos \u0026 privat",
+                 "ENGINE_TAG":  "PDF-Engine der nÃ¤chsten Generation • 100% kostenlos \u0026 privat",
                  "TITLE_MAIN":  "Alle Werkzeuge,",
                  "TITLE_HIGHLIGHT":  "um PDFs anzupassen",
                  "TITLE_SUFFIX":  "an einem Ort",
@@ -17,9 +17,9 @@
                  "BADGE_CLIENT_SIDE":  "100% Client-seitig",
                  "BADGE_ZERO_STORAGE":  "Keine Serverspeicherung",
                  "BADGE_NO_LIMITS":  "Keine GrÃ¶ÃŸenbeschrÃ¤nkungen",
-                 "BADGE_FREE":  "Kostenlos â€¢ Ohne Registrierung",
+                 "BADGE_FREE":  "Kostenlos • Ohne Registrierung",
                  "CARD_INSTANT":  "Sofort im Browser",
-                 "CARD_INSTANT_DESC":  "0s Wartezeit â€¢ Client-seitig",
+                 "CARD_INSTANT_DESC":  "0s Wartezeit • Client-seitig",
                  "CARD_STORAGE":  "Null Serverspeicherung",
                  "CARD_STORAGE_DESC":  "Ihre Dateien verlassen niemals Ihr GerÃ¤t"
              },

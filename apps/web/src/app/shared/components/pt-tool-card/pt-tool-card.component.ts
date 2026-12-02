@@ -34,21 +34,21 @@ import { RouterLink } from '@angular/router';
     .pt-tool-card {
       display: flex;
       flex-direction: column;
-      background: var(--pt-bg, #ffffff);
-      border: 1px solid var(--pt-soft-outline, #E4E7EC);
-      border-radius: var(--pt-radius-lg, 12px);
-      padding: 24px;
+      background: var(--color-warm-taupe, #f5f3f1);
+      border: 1px solid transparent;
+      border-radius: 20px;
+      padding: 28px;
       text-decoration: none;
-      box-shadow: var(--pt-shadow-card, 0 1px 3px rgba(16, 24, 40, 0.06));
-      transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
       position: relative;
       height: 100%;
     }
 
     .pt-tool-card:hover {
-      border-color: var(--pt-teal-100, #CCEBE6);
-      transform: translateY(-3px);
-      box-shadow: var(--pt-shadow-card-hover, 0 10px 20px -3px rgba(15, 118, 110, 0.1));
+      border-color: var(--color-stone, #ebe8e4);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-subtle);
     }
 
     .card-top-row {
@@ -64,56 +64,58 @@ import { RouterLink } from '@angular/router';
       justify-content: center;
       width: 44px;
       height: 44px;
-      border-radius: var(--pt-radius-md, 8px);
-      background: var(--pt-teal-50, #ECF7F5);
-      color: var(--pt-teal-700, #0F766E);
-      transition: transform 0.2s ease;
+      border-radius: 10px;
+      background: var(--color-stone, #ebe8e4);
+      color: var(--color-ink, #000000);
+      transition: background-color 0.2s ease;
     }
 
     .pt-tool-card:hover .icon-tile {
-      transform: scale(1.05);
+      background: var(--color-eggshell, #fdfcfc);
     }
 
     .icon-tile.tile-live {
-      background: var(--pt-teal-100, #CCEBE6);
-      color: var(--pt-teal-800, #0B5D57);
+      background: var(--color-stone, #ebe8e4);
+      color: var(--color-ink, #000000);
     }
 
     .tool-badge {
+      font-family: var(--font-geist-mono, monospace);
       font-size: 11px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: var(--pt-radius-full, 9999px);
+      font-weight: 400;
+      padding: 4px 10px;
+      border-radius: 9999px;
       letter-spacing: 0.02em;
     }
 
     .badge-live {
-      background: var(--pt-teal-50, #ECF7F5);
-      color: var(--pt-teal-700, #0F766E);
-      border: 1px solid var(--pt-teal-100, #CCEBE6);
+      background: var(--color-eggshell, #fdfcfc);
+      color: var(--color-ink, #000000);
+      border: 1px solid #e5e5e5;
     }
 
     .badge-soon {
-      background: var(--pt-amber-50, #FFFBEB);
-      color: var(--pt-amber-700, #B45309);
-      border: 1px solid var(--pt-amber-100, #FEF3C7);
+      background: var(--color-stone, #ebe8e4);
+      color: var(--color-smoke, #777169);
+      border: 1px solid transparent;
     }
 
     .tool-title {
-      font-family: var(--pt-font-heading);
+      font-family: var(--font-inter, var(--pt-font-body));
       font-size: 17px;
-      font-weight: 700;
-      color: var(--pt-navy, #14213D);
+      font-weight: 500;
+      color: var(--color-ink, #000000);
       margin: 0 0 8px;
       line-height: 1.35;
       letter-spacing: -0.01em;
     }
 
     .tool-desc {
-      font-family: var(--pt-font-body);
-      font-size: 13.5px;
+      font-family: var(--font-inter, var(--pt-font-body));
+      font-size: 14px;
       line-height: 1.55;
-      color: var(--pt-muted, #475467);
+      letter-spacing: 0.01em;
+      color: var(--color-smoke, #777169);
       margin: 0 0 18px;
       flex: 1;
     }
@@ -122,9 +124,9 @@ import { RouterLink } from '@angular/router';
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--pt-teal-700, #0F766E);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--color-ink, #000000);
       transition: gap 0.2s ease;
       margin-top: auto;
     }
@@ -134,7 +136,7 @@ import { RouterLink } from '@angular/router';
     }
 
     .pt-tool-card:not(.is-live) .card-action-cue {
-      color: var(--pt-muted-light, #667085);
+      color: var(--color-smoke, #777169);
     }
   `]
 })

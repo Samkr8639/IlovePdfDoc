@@ -315,9 +315,9 @@ export type ResizeCorner = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
   styles: [`
     .sign-field-object {
       position: absolute;
-      border: 1.5px dashed var(--pt-teal-700);
+      border: 1.5px dashed var(--color-ink, #000000);
       border-radius: var(--pt-radius-xs);
-      background: rgba(230, 245, 243, 0.25);
+      background: rgba(0, 0, 0, 0.03);
       cursor: move;
       user-select: none;
       box-sizing: border-box;
@@ -331,15 +331,15 @@ export type ResizeCorner = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
       background: transparent !important;
     }
     .sign-field-object.has-content:not(.is-selected):hover {
-      border-color: var(--pt-teal-600) !important;
-      background: rgba(230, 245, 243, 0.15) !important;
+      border-color: var(--color-graphite, #44403b) !important;
+      background: rgba(0, 0, 0, 0.03) !important;
     }
     .sign-field-object:focus-visible,
     .sign-field-object.is-selected {
       outline: none;
-      border: 1.5px solid var(--pt-teal-700);
-      box-shadow: 0 0 0 1.5px var(--pt-teal-700);
-      background: rgba(230, 245, 243, 0.35);
+      border: 1.5px solid var(--color-ink, #000000);
+      box-shadow: 0 0 0 1.5px var(--color-ink, #000000);
+      background: rgba(0, 0, 0, 0.05);
     }
     .sign-field-object.is-editing {
       border-style: solid;

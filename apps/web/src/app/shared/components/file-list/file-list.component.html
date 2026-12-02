@@ -3,12 +3,13 @@
     @for (file of files(); track file.id; let idx = $index; let first = $first; let last = $last) {
       <div class="dribbble-file-row" [class.file-error]="!file.isValid">
         <div class="file-info-left">
-          <!-- Red PDF Badge Icon in Circular Chip (Exact Dribbble video) -->
+          <!-- Editorial PDF Badge Icon in Stone Chip -->
           <div class="file-chip">
             <svg width="22" height="24" viewBox="0 0 22 24" fill="none">
-              <path d="M3 2C1.89543 2 1 2.89543 1 4V20C1 21.1046 1.89543 22 3 22H19C20.1046 22 21 21.1046 21 20V7.5L15.5 2H3Z" fill="#E53935"/>
-              <path d="M15.5 2V7.5H21L15.5 2Z" fill="#B71C1C" opacity="0.8"/>
-              <text x="11" y="16.5" font-size="6.5" font-weight="900" fill="#FFFFFF" text-anchor="middle" font-family="'Space Grotesk', sans-serif" letter-spacing="-0.3px">PDF</text>
+              <path d="M3 2C1.89543 2 1 2.89543 1 4V20C1 21.1046 1.89543 22 3 22H19C20.1046 22 21 21.1046 21 20V7.5L15.5 2H3Z" fill="#fdfcfc" stroke="#000000" stroke-width="1.5"/>
+              <path d="M15.5 2V7.5H21L15.5 2Z" fill="#ebe8e4" stroke="#000000" stroke-width="1.2" stroke-linejoin="round"/>
+              <rect x="4" y="11" width="14" height="6.5" rx="2" fill="#000000"/>
+              <text x="11" y="16" font-size="5.5" font-weight="600" fill="#fdfcfc" text-anchor="middle" font-family="'Geist Mono', monospace">PDF</text>
             </svg>
           </div>
 

@@ -20,7 +20,7 @@ import { Component, input } from '@angular/core';
       width: 100%;
       height: calc(100vh - var(--header-height, 64px));
       overflow: hidden;
-      background: var(--pt-subtle-bg, #F6F8FA);
+      background: var(--color-warm-taupe, #f5f3f1);
     }
 
     .workspace-canvas {
@@ -37,9 +37,9 @@ import { Component, input } from '@angular/core';
       width: 360px;
       flex-shrink: 0;
       height: 100%;
-      background: var(--pt-bg, #ffffff);
-      border-left: 1px solid var(--pt-soft-outline, #E4E7EC);
-      box-shadow: -2px 0 8px rgba(16, 24, 40, 0.04);
+      background: var(--color-eggshell, #fdfcfc);
+      border-left: 1px solid var(--color-stone, #ebe8e4);
+      box-shadow: none;
       display: flex;
       flex-direction: column;
       overflow-y: auto;

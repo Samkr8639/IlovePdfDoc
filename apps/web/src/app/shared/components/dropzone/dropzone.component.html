@@ -67,9 +67,9 @@
 
       <svg class="net" [class.swish]="netSwish()" width="164" height="104" viewBox="0 0 164 104" fill="none"
         aria-hidden="true">
-        <path [attr.d]="net.weave" stroke="#C3CAD6" stroke-width="1.3" stroke-linecap="round" />
-        <path [attr.d]="net.rings" stroke="#B4BCCB" stroke-width="1.3" stroke-linecap="round" />
-        <path [attr.d]="net.ribs" stroke="#A3ACBC" stroke-width="1.6" stroke-linecap="round" />
+        <path [attr.d]="net.weave" stroke="#d5d0c8" stroke-width="1.3" stroke-linecap="round" />
+        <path [attr.d]="net.rings" stroke="#c3bdb4" stroke-width="1.3" stroke-linecap="round" />
+        <path [attr.d]="net.ribs" stroke="#a59f97" stroke-width="1.6" stroke-linecap="round" />
       </svg>
 
       <div class="rim rim-front" [class.rim-hit]="rimHit()" aria-hidden="true"></div>
@@ -103,14 +103,14 @@
         (keydown.enter)="onBallKey($event)"
         (keydown.space)="onBallKey($event)">
         <svg class="file-art" viewBox="0 0 72 90" width="72" height="90" aria-hidden="true">
-          <path d="M8 0H48L72 24V82a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8Z" fill="#FFFFFF" />
-          <path d="M48 0V16a8 8 0 0 0 8 8H72Z" fill="#E7EBF1" />
-          <rect x="12" y="30" width="34" height="4" rx="2" fill="#E8EBF0" />
-          <rect x="12" y="39" width="42" height="4" rx="2" fill="#E8EBF0" />
-          <rect x="12" y="48" width="26" height="4" rx="2" fill="#E8EBF0" />
-          <rect x="10" y="62" width="30" height="16" rx="3.5" fill="#E03A45" />
-          <text x="25" y="73.6" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="9.5"
-            font-weight="700" fill="#FFFFFF">{{ fileBadge() }}</text>
+          <path d="M8 0H48L72 24V82a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8Z" fill="#fdfcfc" stroke="#ebe8e4" stroke-width="1.5" />
+          <path d="M48 0V16a8 8 0 0 0 8 8H72Z" fill="#ebe8e4" />
+          <rect x="12" y="30" width="34" height="4" rx="2" fill="#ebe8e4" />
+          <rect x="12" y="39" width="42" height="4" rx="2" fill="#ebe8e4" />
+          <rect x="12" y="48" width="26" height="4" rx="2" fill="#ebe8e4" />
+          <rect x="10" y="62" width="30" height="16" rx="4" fill="#ff4704" />
+          <text x="25" y="73.6" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9.5"
+            font-weight="600" fill="#fdfcfc">{{ fileBadge() }}</text>
         </svg>
         <span class="ball-label" [class.show]="hasBall() && phase() === 'idle'">{{ ballLabel() }}</span>
       </div>

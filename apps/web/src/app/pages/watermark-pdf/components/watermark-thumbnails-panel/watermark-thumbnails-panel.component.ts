@@ -120,8 +120,8 @@ import { CommonModule } from '@angular/common';
     .left-thumbnails-panel {
       height: 100%;
       width: 130px;
-      background: var(--pt-surface-white, #FFFFFF);
-      border-right: 1px solid var(--pt-soft-outline, #E5E7EB);
+      background: var(--color-eggshell, #fdfcfc);
+      border-right: 1px solid var(--color-stone, #ebe8e4);
       display: flex;
       flex-direction: column;
       transition: width 0.2s ease;
@@ -135,7 +135,7 @@ import { CommonModule } from '@angular/common';
 
     .thumbnails-header {
       padding: 0.75rem;
-      border-bottom: 1px solid var(--pt-soft-outline, #E5E7EB);
+      border-bottom: 1px solid var(--color-stone, #ebe8e4);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -143,13 +143,13 @@ import { CommonModule } from '@angular/common';
     }
 
     .thumbnails-count-title {
-      font-size: 0.75rem;
-      font-weight: 700;
-      color: var(--pt-muted, #64748B);
+      font-size: 0.6875rem;
+      font-weight: 400;
+      color: var(--color-smoke, #777169);
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.06em;
       white-space: nowrap;
-      font-family: var(--pt-font-body, 'Inter', sans-serif);
+      font-family: var(--font-geist-mono, 'Geist Mono', monospace);
     }
 
     .left-thumbnails-panel.collapsed .thumbnails-count-title {
@@ -160,9 +160,9 @@ import { CommonModule } from '@angular/common';
       background: transparent;
       border: none;
       padding: 0.25rem;
-      color: var(--pt-muted, #64748B);
+      color: var(--color-smoke, #777169);
       cursor: pointer;
-      border-radius: var(--pt-radius-xs, 4px);
+      border-radius: 9999px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -170,8 +170,8 @@ import { CommonModule } from '@angular/common';
     }
 
     .collapse-toggle-btn:hover {
-      background: var(--pt-subtle-bg, #F6F8FA);
-      color: var(--pt-navy, #14213D);
+      background: var(--color-warm-taupe, #f5f3f1);
+      color: var(--color-ink, #000000);
     }
 
     .thumbnails-scroll-list {
@@ -194,23 +194,23 @@ import { CommonModule } from '@angular/common';
       flex-direction: column;
       align-items: center;
       cursor: pointer;
-      padding: 0.25rem;
-      border-radius: var(--pt-radius-sm, 6px);
-      transition: all 0.15s ease;
+      padding: 0.35rem;
+      border-radius: 10px;
+      transition: background-color 0.15s ease;
       outline: none;
     }
 
     .thumbnail-card:hover {
-      background: var(--pt-subtle-bg, #F6F8FA);
+      background: var(--color-warm-taupe, #f5f3f1);
     }
 
     .thumbnail-card:focus-visible {
-      box-shadow: 0 0 0 2px var(--pt-teal-700, #0F766E);
+      box-shadow: 0 0 0 2px var(--color-ink, #000000);
     }
 
     .thumbnail-card.active .page-mini-sheet {
-      border-color: var(--pt-teal-700, #0F766E);
-      box-shadow: 0 0 0 2px var(--pt-teal-100, #CCFBF1);
+      border-color: var(--color-ink, #000000);
+      box-shadow: 0 0 0 2px var(--color-stone, #ebe8e4);
     }
 
     .card-overlay-actions {
@@ -228,40 +228,39 @@ import { CommonModule } from '@angular/common';
     }
 
     .card-action-btn {
-      background: var(--pt-surface-white, #FFFFFF);
-      border: 1px solid var(--pt-soft-outline, #E5E7EB);
-      color: var(--pt-navy, #14213D);
-      border-radius: var(--pt-radius-pill, 9999px);
-      width: 20px;
-      height: 20px;
+      background: var(--color-eggshell, #fdfcfc);
+      border: 1px solid #e5e5e5;
+      color: var(--color-ink, #000000);
+      border-radius: 9999px;
+      width: 22px;
+      height: 22px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
       padding: 0;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
 
     .card-action-btn:hover {
-      background: var(--pt-teal-50, #F0FDFA);
-      color: var(--pt-teal-700, #0F766E);
-      border-color: var(--pt-teal-700, #0F766E);
+      background: var(--color-ink, #000000);
+      color: var(--color-eggshell, #fdfcfc);
+      border-color: var(--color-ink, #000000);
     }
 
     .card-action-btn.danger:hover {
-      background: #FEE2E2;
-      color: #DC2626;
-      border-color: #DC2626;
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: #b91c1c;
     }
 
     .page-mini-sheet {
       width: 80px;
       height: 110px;
-      background: #FFFFFF;
-      border: 1.5px solid var(--pt-soft-outline, #E5E7EB);
-      border-radius: var(--pt-radius-xs, 4px);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      background: #ffffff;
+      border: 1.5px solid var(--color-stone, #ebe8e4);
+      border-radius: 4px;
+      box-shadow: var(--shadow-subtle);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -273,7 +272,7 @@ import { CommonModule } from '@angular/common';
       width: 100%;
       height: 100%;
       object-fit: contain;
-      background: #FFFFFF;
+      background: #ffffff;
     }
 
     .mini-doc-lines {
@@ -285,19 +284,19 @@ import { CommonModule } from '@angular/common';
 
     .mini-line {
       height: 2px;
-      background: var(--pt-soft-outline, #E5E7EB);
+      background: var(--color-stone, #ebe8e4);
       border-radius: 1px;
     }
 
     .mini-line.header {
       width: 60%;
       height: 3px;
-      background: var(--pt-navy, #14213D);
+      background: var(--color-ash, #a59f97);
     }
 
     .mini-line.accent {
       width: 85%;
-      background: var(--pt-teal-700, #0F766E);
+      background: var(--color-ink, #000000);
     }
 
     .mini-line.body {
@@ -309,23 +308,23 @@ import { CommonModule } from '@angular/common';
     }
 
     .page-number-label {
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: var(--pt-muted, #64748B);
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--color-smoke, #777169);
       margin-top: 0.35rem;
-      font-family: var(--pt-font-body, 'Inter', sans-serif);
+      font-family: var(--font-geist-mono, monospace);
     }
 
     .thumbnail-card.active .page-number-label {
-      color: var(--pt-teal-700, #0F766E);
-      font-weight: 700;
+      color: var(--color-ink, #000000);
+      font-weight: 500;
     }
 
     .delete-confirm-overlay {
       position: absolute;
       inset: 0;
-      background: rgba(20, 33, 61, 0.94);
-      border-radius: var(--pt-radius-sm, 6px);
+      background: rgba(0, 0, 0, 0.88);
+      border-radius: 8px;
       display: flex;
       flex-direction: column;
       align-items: center;

@@ -38,9 +38,9 @@ import { Component, input, signal } from '@angular/core';
       width: 100%;
       max-width: 970px;
       min-height: 90px;
-      background: var(--pt-subtle-bg, #F6F8FA);
-      border: 1px dashed var(--pt-outline, #D0D5DD);
-      border-radius: var(--pt-radius-md, 8px);
+      background: var(--color-warm-taupe, #f5f3f1);
+      border: 1px dashed var(--color-stone, #ebe8e4);
+      border-radius: 20px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -50,13 +50,14 @@ import { Component, input, signal } from '@angular/core';
     }
 
     .ad-label {
+      font-family: var(--font-geist-mono, monospace);
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 400;
       letter-spacing: 0.08em;
-      color: var(--pt-muted-light, #667085);
+      color: var(--color-ash, #a59f97);
       position: absolute;
-      top: 4px;
-      right: 8px;
+      top: 6px;
+      right: 12px;
     }
 
     .ad-placeholder-content {

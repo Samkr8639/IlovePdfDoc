@@ -374,7 +374,7 @@ interface StrokePath {
     .sign-modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(13, 22, 41, 0.65);
+      background: rgba(28, 25, 23, 0.45);
       backdrop-filter: blur(4px);
       z-index: 9999;
       display: flex;
@@ -386,29 +386,30 @@ interface StrokePath {
       width: 100%;
       max-width: 640px;
       max-height: 92vh;
-      background: var(--pt-surface-white);
-      border-radius: var(--pt-radius-xl);
-      border: 1px solid var(--pt-soft-outline);
-      box-shadow: var(--pt-shadow-float);
+      background: var(--color-eggshell, #fdfcfc);
+      border-radius: 24px;
+      border: 1px solid var(--color-stone, #ebe8e4);
+      box-shadow: var(--shadow-subtle);
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      font-family: var(--pt-font-body);
+      font-family: var(--font-inter, 'Inter', sans-serif);
     }
     .sign-modal-header {
-      padding: 18px 22px;
-      background: var(--pt-subtle-bg);
-      border-bottom: 1px solid var(--pt-soft-outline);
+      padding: 20px 24px;
+      background: var(--color-warm-taupe, #f5f3f1);
+      border-bottom: 1px solid var(--color-stone, #ebe8e4);
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 12px;
     }
     .sign-modal-title {
-      font-family: var(--pt-font-heading);
-      font-size: 18px;
-      font-weight: 800;
-      color: var(--pt-navy);
+      font-family: var(--font-waldenburg, 'Waldenburg', 'Inter', sans-serif);
+      font-size: 22px;
+      font-weight: 300;
+      letter-spacing: -0.02em;
+      color: var(--color-ink, #000000);
       margin: 0 0 2px;
     }
     .sign-modal-subtitle {
@@ -684,30 +685,30 @@ interface StrokePath {
     }
     .btn-outline-control {
       height: 40px;
-      padding: 0 16px;
-      border-radius: var(--pt-radius-sm);
-      border: 1px solid var(--pt-outline);
-      background: var(--pt-surface-white);
-      color: var(--pt-navy);
-      font-family: var(--pt-font-body);
-      font-size: 13.5px;
-      font-weight: 600;
+      padding: 0 18px;
+      border-radius: 9999px;
+      border: 1px solid #e5e5e5;
+      background: var(--color-eggshell, #fdfcfc);
+      color: var(--color-ink, #000000);
+      font-family: var(--font-inter, 'Inter', sans-serif);
+      font-size: 14px;
+      font-weight: 500;
       cursor: pointer;
     }
     .btn-primary-control {
       height: 40px;
-      padding: 0 20px;
-      border-radius: var(--pt-radius-sm);
-      border: none;
-      background: var(--pt-teal-700);
-      color: var(--pt-surface-white);
-      font-family: var(--pt-font-heading);
+      padding: 0 22px;
+      border-radius: 9999px;
+      border: 1px solid #e5e5e5;
+      background: var(--color-ink, #000000);
+      color: var(--color-eggshell, #fdfcfc);
+      font-family: var(--font-inter, 'Inter', sans-serif);
       font-size: 14px;
-      font-weight: 700;
+      font-weight: 500;
       cursor: pointer;
     }
-    .btn-primary-control:hover:not(:disabled) { background: var(--pt-teal-800); }
-    .btn-primary-control:disabled { background: var(--pt-outline); cursor: not-allowed; }
+    .btn-primary-control:hover:not(:disabled) { background: #24211e; }
+    .btn-primary-control:disabled { opacity: 0.45; cursor: not-allowed; }
     .sr-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
   `]
 })

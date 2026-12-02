@@ -51,16 +51,17 @@ export interface FaqItem {
     }
 
     .faq-item {
-      background: var(--pt-bg, #ffffff);
-      border: 1px solid var(--pt-soft-outline, #E4E7EC);
-      border-radius: var(--pt-radius-lg, 12px);
+      background: var(--color-eggshell, #fdfcfc);
+      border: 1px solid var(--color-stone, #ebe8e4);
+      border-radius: 20px;
       overflow: hidden;
-      transition: all 0.2s ease;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
     }
 
     .faq-item.is-expanded {
-      border-color: var(--pt-teal-100, #CCEBE6);
-      box-shadow: var(--pt-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08));
+      background: var(--color-warm-taupe, #f5f3f1);
+      border-color: var(--color-stone, #ebe8e4);
+      box-shadow: none;
     }
 
     .faq-trigger {
@@ -77,11 +78,11 @@ export interface FaqItem {
     }
 
     .faq-question {
-      font-family: var(--pt-font-heading);
+      font-family: var(--font-inter, var(--pt-font-body));
       font-size: 16px;
-      font-weight: 600;
-      color: var(--pt-navy, #14213D);
-      line-height: 1.4;
+      font-weight: 500;
+      color: var(--color-ink, #000000);
+      line-height: 1.45;
     }
 
     .faq-icon-wrap {
@@ -90,9 +91,9 @@ export interface FaqItem {
       justify-content: center;
       width: 32px;
       height: 32px;
-      border-radius: var(--pt-radius-full, 9999px);
-      background: var(--pt-teal-50, #ECF7F5);
-      color: var(--pt-teal-700, #0F766E);
+      border-radius: 9999px;
+      background: var(--color-stone, #ebe8e4);
+      color: var(--color-ink, #000000);
       flex-shrink: 0;
     }
 
@@ -105,15 +106,16 @@ export interface FaqItem {
     }
 
     .faq-panel {
-      padding: 0 24px 20px;
+      padding: 0 24px 22px;
       animation: faqSlideDown 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .faq-answer {
-      font-family: var(--pt-font-body);
-      font-size: 14.5px;
-      line-height: 1.65;
-      color: var(--pt-muted, #475467);
+      font-family: var(--font-inter, var(--pt-font-body));
+      font-size: 15px;
+      line-height: 1.6;
+      letter-spacing: 0.01em;
+      color: var(--color-smoke, #777169);
       margin: 0;
     }
 

@@ -1,6 +1,7 @@
 :host {
   display: block;
   width: 100%;
+  background: var(--color-eggshell, #fdfcfc);
 }
 
 .circular-processing-screen {
@@ -9,41 +10,44 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 110px 24px;
+  padding: 120px 24px;
   width: 100%;
   margin: 0 auto;
+  background: var(--color-eggshell, #fdfcfc);
 }
 
 .processing-title {
-  font-size: 32px;
-  font-weight: 700;
-  color: var(--pt-navy, #14213D);
-  letter-spacing: -0.01em;
-  font-family: var(--pt-font-heading);
-  margin: 0 0 44px 0;
+  font-size: 36px;
+  font-weight: 300;
+  line-height: 1.17;
+  color: var(--color-ink, #000000);
+  letter-spacing: -0.02em;
+  font-feature-settings: "ss01" on;
+  font-family: var(--font-waldenburg, var(--pt-font-heading));
+  margin: 0 0 40px 0;
 }
 
 .circular-spinner-wrapper {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 110px;
-  height: 110px;
+  width: 96px;
+  height: 96px;
 }
 
 .circular-spinner-svg {
   width: 100%;
   height: 100%;
-  animation: spin 1.05s linear infinite;
+  animation: spin 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   transform-origin: center;
 }
 
 .spinner-track {
-  stroke: var(--pt-soft-outline, #E4E7EC);
+  stroke: var(--color-stone, #ebe8e4);
 }
 
 .spinner-arc {
-  stroke: var(--pt-teal-700, #0F766E);
+  stroke: url(#ptSparkSpinnerGrad);
 }
 
 @keyframes spin {
@@ -57,14 +61,14 @@
 
 @media (max-width: 640px) {
   .circular-processing-screen {
-    padding: 70px 16px;
+    padding: 76px 16px;
   }
   .processing-title {
-    font-size: 24px;
+    font-size: 28px;
     margin-bottom: 32px;
   }
   .circular-spinner-wrapper {
-    width: 90px;
-    height: 90px;
+    width: 80px;
+    height: 80px;
   }
 }

@@ -11,13 +11,13 @@ import { AreaSelectionState } from '../../../models/document-model';
     <div class="property-panel-card">
       @if (selection(); as sel) {
         <div class="selected-meta-row" style="margin-bottom: 12px;">
-          <span class="selected-type-tag" style="background: rgba(13, 148, 136, 0.12); color: var(--pt-teal-700, #0d9488); border-color: rgba(13, 148, 136, 0.25);">
+          <span class="selected-type-tag" style="background: var(--color-stone, #ebe8e4); color: var(--color-ink, #000000); border-color: var(--color-stone, #ebe8e4); border-radius: 9999px; font-family: var(--font-geist-mono, monospace); font-weight: 400;">
             AREA
           </span>
           <span class="selected-id-tag">Page {{ sel.pageIndex + 1 }}</span>
         </div>
 
-        <div class="selection-dimensions-info" style="display: flex; justify-content: space-between; font-size: 11.5px; color: var(--pt-slate-600, #475569); margin-bottom: 14px; padding: 6px 10px; background: var(--pt-slate-50, #f8fafc); border-radius: 6px; border: 1px solid var(--pt-slate-200, #e2e8f0);">
+        <div class="selection-dimensions-info" style="display: flex; justify-content: space-between; font-size: 11.5px; font-family: var(--font-geist-mono, monospace); color: var(--color-graphite, #44403b); margin-bottom: 14px; padding: 6px 10px; background: var(--color-eggshell, #fdfcfc); border-radius: 10px; border: 1px solid var(--color-stone, #ebe8e4);">
           <span>Size: {{ Math.round(sel.widthPt) }} × {{ Math.round(sel.heightPt) }} pt</span>
           <span>Pos: {{ Math.round(sel.xPt) }}, {{ Math.round(sel.yPt) }}</span>
         </div>

@@ -1,273 +1,189 @@
 <div class="home-unified-canvas">
-  <!-- CONTINUOUS HERO-TO-TOOLS BACKDROP ZONE -->
+  <!-- CONTINUOUS EGGSHELL HERO-TO-TOOLS EDITORIAL CANVAS -->
   <div class="hero-tools-canvas-zone">
-    <!-- Continuous Subtle SVG Vector Mesh & Flowing Wave Pattern -->
-    <div class="canvas-vector-backdrop" aria-hidden="true">
-      <svg class="canvas-vector-svg" viewBox="0 0 1440 1800" preserveAspectRatio="xMidYMin slice" fill="none"
-        xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="waveGradTeal" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#0F766E" stop-opacity="0.14" />
-            <stop offset="50%" stop-color="#14B8A6" stop-opacity="0.08" />
-            <stop offset="100%" stop-color="#10B981" stop-opacity="0.03" />
-          </linearGradient>
-          <linearGradient id="waveGradEmerald" x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#10B981" stop-opacity="0.12" />
-            <stop offset="65%" stop-color="#0F766E" stop-opacity="0.06" />
-            <stop offset="100%" stop-color="#0284C7" stop-opacity="0.02" />
-          </linearGradient>
-          <pattern id="canvasDotMatrix" width="36" height="36" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="1.25" fill="#0F766E" fill-opacity="0.12" />
-          </pattern>
-          <pattern id="canvasTechGrid" width="144" height="144" patternUnits="userSpaceOnUse">
-            <path d="M 144 0 L 0 0 0 144" fill="none" stroke="#0F766E" stroke-width="0.75" stroke-opacity="0.04" />
-            <path d="M 72 68 L 72 76 M 68 72 L 76 72" stroke="#0F766E" stroke-width="1" stroke-opacity="0.08" />
-          </pattern>
-        </defs>
-
-        <!-- Technical Grid & Dot Matrix Layer -->
-        <rect width="100%" height="100%" fill="url(#canvasTechGrid)" />
-        <rect width="100%" height="100%" fill="url(#canvasDotMatrix)" opacity="0.85" />
-
-        <!-- Flowing Vector Mesh Waves (Top Left to Bottom Right Flow) -->
-        <path d="M-100,120 C320,180 500,40 850,160 C1200,280 1380,140 1600,220" stroke="url(#waveGradTeal)"
-          stroke-width="2" stroke-linecap="round" />
-        <path d="M-80,180 C340,240 520,100 870,220 C1220,340 1400,200 1620,280" stroke="url(#waveGradEmerald)"
-          stroke-width="1.5" stroke-dasharray="6 6" />
-
-        <!-- Mid-canvas flank curves framing tools grid -->
-        <path d="M-120,550 C180,620 220,850 -60,1100" stroke="url(#waveGradTeal)" stroke-width="2" />
-        <path d="M-90,590 C210,660 250,890 -30,1140" stroke="url(#waveGradEmerald)" stroke-width="1.2"
-          stroke-dasharray="4 8" />
-
-        <path d="M1560,480 C1260,580 1220,840 1500,1150" stroke="url(#waveGradTeal)" stroke-width="2" />
-        <path d="M1530,520 C1230,620 1190,880 1470,1190" stroke="url(#waveGradEmerald)" stroke-width="1.5"
-          stroke-dasharray="8 6" />
-
-        <!-- Gentle sweeping cross-curves in tools grid background -->
-        <path d="M-50,920 C420,800 780,1080 1520,860" stroke="url(#waveGradTeal)" stroke-width="1.8" />
-        <path d="M-30,970 C440,850 800,1130 1540,910" stroke="url(#waveGradEmerald)" stroke-width="1.2"
-          stroke-dasharray="5 5" />
-
-        <!-- Lower basin curves sweeping towards bottom border -->
-        <path d="M-100,1350 C380,1480 820,1320 1550,1420" stroke="url(#waveGradTeal)" stroke-width="2" />
-        <path d="M-80,1400 C400,1530 840,1370 1570,1470" stroke="url(#waveGradEmerald)" stroke-width="1.5"
-          stroke-dasharray="6 6" />
-      </svg>
-    </div>
-
-    <!-- 1. MODERN PREMIUM HERO SECTION -->
+    <!-- 1. ASYMMETRIC EDITORIAL HERO SECTION (Warm Cream + Whispered Waldenburg 300 Headline) -->
     <section class="hero-section" #heroSection (mousemove)="onHeroMouseMove($event)" (mouseleave)="onHeroMouseLeave()">
-      <!-- Ambient Aurora Glow Effects -->
-      <div class="hero-aurora-glow glow-1" aria-hidden="true"></div>
-      <div class="hero-aurora-glow glow-2" aria-hidden="true"></div>
-
       <div class="container hero-inner-container">
-        <!-- FLOATING PARALLAX GLASS CARDS -->
-        <div class="hero-float-card card-left" aria-hidden="true">
-          <div class="card-glass-body">
-            <div class="card-icon-wrap icon-teal">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                <polyline points="14 2 14 8 20 8"></polyline>
-                <line x1="16" y1="13" x2="8" y2="13"></line>
-                <line x1="16" y1="17" x2="8" y2="17"></line>
-              </svg>
+        <div class="hero-asymmetric-grid">
+          <!-- LEFT COLUMN: Kicker + Whisper Headline + Stacked Pill CTAs -->
+          <div class="hero-left-col">
+            <div class="hero-kicker-wrap">
+              <div class="hero-kicker-badge">
+                <span class="kicker-spark-dot" aria-hidden="true"></span>
+                <span class="kicker-tag">{{ 'HERO.ENGINE_TAG' | translate }}</span>
+              </div>
             </div>
-            <div class="card-text">
-              <span class="card-title">{{ 'HERO.CARD_INSTANT' | translate }}</span>
-              <span class="card-sub">{{ 'HERO.CARD_INSTANT_DESC' | translate }}</span>
+
+            <h1 class="hero-headline">
+              {{ 'HERO.TITLE_MAIN' | translate }}
+              <span class="headline-accent">{{ 'HERO.TITLE_HIGHLIGHT' | translate }}</span>
+              {{ 'HERO.TITLE_SUFFIX' | translate }}
+            </h1>
+
+            <div class="hero-cta-row">
+              <a routerLink="/merge-pdf" class="el-btn-primary hero-primary-cta">
+                <span>Merge PDF</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                  <polyline points="12 5 19 12 12 19"></polyline>
+                </svg>
+              </a>
+              <a routerLink="/edit-pdf" class="el-btn-secondary hero-secondary-cta">
+                <span>Edit PDF</span>
+              </a>
             </div>
-            <span class="card-pulse-indicator"></span>
+          </div>
+
+          <!-- RIGHT COLUMN: Calm Lead Copy + Signature Bauhaus Studio Orbs Visual -->
+          <div class="hero-right-col">
+            <p class="hero-subhead">
+              {{ 'HERO.SUBTITLE' | translate }}
+            </p>
+
+            <!-- TRUST & VALUE HIGHLIGHTS -->
+            <div class="hero-trust-row" aria-label="Key Platform Guarantees">
+              <div class="trust-chip">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                </svg>
+                <span>{{ 'HERO.BADGE_CLIENT_SIDE' | translate }}</span>
+              </div>
+              <div class="trust-chip">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                <span>{{ 'HERO.BADGE_ZERO_STORAGE' | translate }}</span>
+              </div>
+              <div class="trust-chip">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+                <span>{{ 'HERO.BADGE_NO_LIMITS' | translate }}</span>
+              </div>
+              <div class="trust-chip">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon
+                    points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
+                  </polygon>
+                </svg>
+                <span>{{ 'HERO.BADGE_FREE' | translate }}</span>
+              </div>
+            </div>
+
+            <!-- SIGNATURE PRODUCT SPHERE TRIO VISUAL (Violet Spark #0447ff & Ember Orange #ff4704) -->
+            <div class="studio-spheres-showcase" aria-hidden="true">
+              <div class="studio-sphere-plate">
+                <div class="studio-sphere sphere-violet">
+                  <div class="sphere-play-core">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                      <polyline points="14 2 14 8 20 8"/>
+                    </svg>
+                  </div>
+                </div>
+                <span class="sphere-caption">Edit &amp; Sign</span>
+              </div>
+
+              <div class="studio-sphere-plate">
+                <div class="studio-sphere sphere-duo">
+                  <div class="sphere-play-core">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                      <polyline points="2 17 12 22 22 17"></polyline>
+                      <polyline points="2 12 12 17 22 12"></polyline>
+                    </svg>
+                  </div>
+                </div>
+                <span class="sphere-caption">Merge &amp; Split</span>
+              </div>
+
+              <div class="studio-sphere-plate">
+                <div class="studio-sphere sphere-ember">
+                  <div class="sphere-play-core">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="16 3 21 3 21 8"></polyline>
+                      <line x1="4" y1="20" x2="21" y2="3"></line>
+                    </svg>
+                  </div>
+                </div>
+                <span class="sphere-caption">Convert</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="hero-float-card card-right" aria-hidden="true">
-          <div class="card-glass-body">
-            <div class="card-icon-wrap icon-emerald">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                <polyline points="9 12 11 14 15 10"></polyline>
-              </svg>
-            </div>
-            <div class="card-text">
-              <span class="card-title">{{ 'HERO.CARD_STORAGE' | translate }}</span>
-              <span class="card-sub">{{ 'HERO.CARD_STORAGE_DESC' | translate }}</span>
-            </div>
-            <span class="card-shield-check">✓</span>
-          </div>
-        </div>
-
-        <!-- KICKER / ANNOUNCEMENT BADGE -->
-        <div class="hero-kicker-wrap">
-          <div class="hero-kicker-badge">
-            <span class="kicker-pulse-beacon" aria-hidden="true"></span>
-            <span class="kicker-tag">{{ 'HERO.ENGINE_TAG' | translate }}</span>
-            <svg class="kicker-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="9 18 15 12 9 6"></polyline>
-            </svg>
-          </div>
-        </div>
-
-        <!-- MAIN HEADLINE -->
-        <h1 class="hero-headline">
-          {{ 'HERO.TITLE_MAIN' | translate }}
-          <span class="headline-gradient">{{ 'HERO.TITLE_HIGHLIGHT' | translate }}</span>
-          {{ 'HERO.TITLE_SUFFIX' | translate }}
-        </h1>
-
-        <!-- SUBTITLE -->
-        <p class="hero-subhead">
-          {{ 'HERO.SUBTITLE' | translate }}
-        </p>
-
-        <!-- TRUST & VALUE HIGHLIGHTS -->
-        <div class="hero-trust-row" aria-label="Key Platform Guarantees">
-          <div class="trust-chip">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-            </svg>
-            <span>{{ 'HERO.BADGE_CLIENT_SIDE' | translate }}</span>
-          </div>
-          <div class="trust-chip">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-            <span>{{ 'HERO.BADGE_ZERO_STORAGE' | translate }}</span>
-          </div>
-          <div class="trust-chip">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-              <polyline points="22 4 12 14.01 9 11.01"></polyline>
-            </svg>
-            <span>{{ 'HERO.BADGE_NO_LIMITS' | translate }}</span>
-          </div>
-          <div class="trust-chip">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon
-                points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
-              </polygon>
-            </svg>
-            <span>{{ 'HERO.BADGE_FREE' | translate }}</span>
-          </div>
-        </div>
-
-
-
-        <!-- PREMIUM CATEGORY FILTER BAR -->
-        <div class="hero-filter-bar-wrapper">
-          <!-- Left Navigation Arrow (Auto-shows when scrollable on tablet/desktop) -->
+        <!-- INLINE TAB PILL FILTER BAR (White Pill Tabs with Colored Spark Dot Active State) -->
+        <div class="hero-filter-bar-wrapper" id="tools">
           <button type="button" class="filter-scroll-arrow arrow-left"
             [class.visible]="canScrollLeft()"
             (click)="scrollFilter('left')"
             aria-label="Scroll categories left">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 18 9 12 15 6"></polyline>
             </svg>
           </button>
 
-          <!-- Smooth Scroll Track with Apple-grade Edge Fade Masks -->
           <div class="hero-filter-scroll-track" #filterScrollTrack
             (scroll)="checkFilterScroll()"
             (wheel)="onFilterWheel($event)">
             <nav class="hero-filter-nav" role="tablist" aria-label="Tool Categories">
               <button type="button" class="cat-pill" [class.active]="selectedTab() === 'all'"
                 [attr.aria-selected]="selectedTab() === 'all'" role="tab" (click)="onSelectCategory('all', $event)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  aria-hidden="true">
-                  <rect x="3" y="3" width="7" height="7"></rect>
-                  <rect x="14" y="3" width="7" height="7"></rect>
-                  <rect x="14" y="14" width="7" height="7"></rect>
-                  <rect x="3" y="14" width="7" height="7"></rect>
-                </svg>
+                <span class="tab-dot dot-ink" aria-hidden="true"></span>
                 <span>{{ 'FILTERS.ALL' | translate }}</span>
               </button>
               <button type="button" class="cat-pill pill-workflows" [class.active]="selectedTab() === 'workflows'"
                 [attr.aria-selected]="selectedTab() === 'workflows'" role="tab" (click)="onSelectCategory('workflows', $event)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  aria-hidden="true">
-                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                </svg>
+                <span class="tab-dot dot-ember" aria-hidden="true"></span>
                 <span>{{ 'FILTERS.WORKFLOWS' | translate }}</span>
                 <span class="pill-badge-sparkle">Auto</span>
               </button>
               <button type="button" class="cat-pill" [class.active]="selectedTab() === 'organize'"
                 [attr.aria-selected]="selectedTab() === 'organize'" role="tab" (click)="onSelectCategory('organize', $event)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  aria-hidden="true">
-                  <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                  <polyline points="2 17 12 22 22 17"></polyline>
-                  <polyline points="2 12 12 17 22 12"></polyline>
-                </svg>
+                <span class="tab-dot dot-violet" aria-hidden="true"></span>
                 <span>{{ 'FILTERS.ORGANIZE' | translate }}</span>
               </button>
               <button type="button" class="cat-pill" [class.active]="selectedTab() === 'optimize'"
                 [attr.aria-selected]="selectedTab() === 'optimize'" role="tab" (click)="onSelectCategory('optimize', $event)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  aria-hidden="true">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-                </svg>
+                <span class="tab-dot dot-ember" aria-hidden="true"></span>
                 <span>{{ 'FILTERS.OPTIMIZE' | translate }}</span>
               </button>
               <button type="button" class="cat-pill" [class.active]="selectedTab() === 'convert'"
                 [attr.aria-selected]="selectedTab() === 'convert'" role="tab" (click)="onSelectCategory('convert', $event)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  aria-hidden="true">
-                  <polyline points="16 3 21 3 21 8"></polyline>
-                  <line x1="4" y1="20" x2="21" y2="3"></line>
-                  <polyline points="21 16 21 21 16 21"></polyline>
-                  <line x1="15" y1="15" x2="21" y2="21"></line>
-                  <line x1="4" y1="4" x2="9" y2="9"></line>
-                </svg>
+                <span class="tab-dot dot-violet" aria-hidden="true"></span>
                 <span>{{ 'FILTERS.CONVERT' | translate }}</span>
               </button>
               <button type="button" class="cat-pill" [class.active]="selectedTab() === 'edit'"
                 [attr.aria-selected]="selectedTab() === 'edit'" role="tab" (click)="onSelectCategory('edit', $event)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  aria-hidden="true">
-                  <path d="M12 20h9"></path>
-                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-                </svg>
+                <span class="tab-dot dot-ember" aria-hidden="true"></span>
                 <span>{{ 'FILTERS.EDIT' | translate }}</span>
               </button>
               <button type="button" class="cat-pill" [class.active]="selectedTab() === 'security'"
                 [attr.aria-selected]="selectedTab() === 'security'" role="tab" (click)="onSelectCategory('security', $event)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  aria-hidden="true">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                </svg>
+                <span class="tab-dot dot-ink" aria-hidden="true"></span>
                 <span>{{ 'FILTERS.SECURITY' | translate }}</span>
               </button>
               <button type="button" class="cat-pill" [class.active]="selectedTab() === 'intelligence'"
                 [attr.aria-selected]="selectedTab() === 'intelligence'" role="tab"
                 (click)="onSelectCategory('intelligence', $event)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  aria-hidden="true">
-                  <path
-                    d="M12 2a4 4 0 0 0-4 4c0 1.95 1.4 3.58 3.25 3.93L11 12H9v2h2v2H9v2h2v2h2v-2h2v-2h-2v-2h2v-2h-2l-.25-2.07A4.002 4.002 0 0 0 16 6a4 4 0 0 0-4-4z">
-                  </path>
-                </svg>
+                <span class="tab-dot dot-violet" aria-hidden="true"></span>
                 <span>{{ 'FILTERS.INTELLIGENCE' | translate }}</span>
               </button>
             </nav>
           </div>
 
-          <!-- Right Navigation Arrow (Auto-shows when scrollable on tablet/desktop) -->
           <button type="button" class="filter-scroll-arrow arrow-right"
             [class.visible]="canScrollRight()"
             (click)="scrollFilter('right')"
             aria-label="Scroll categories right">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
           </button>
@@ -275,32 +191,11 @@
       </div>
     </section>
 
-    <!-- ZERO-CLS ADVERTISEMENT BANNER (Temporarily commented until AdSense approval)
-    <div class="container">
-      <app-pt-ad-slot slotType="leaderboard"></app-pt-ad-slot>
-    </div>
-    -->
-
-    <!-- 2. 4-COLUMN RESPONSIVE TOOLS GRID -->
+    <!-- 2. RESPONSIVE TOOLS GRID (Flat Warm Taupe Cards #f5f3f1, 20px Radius, Stone Icon Plates) -->
     <main class="container tools-grid-container" aria-label="PDF Tools Grid">
       @if (selectedTab() === 'workflows') {
       <div class="workflows-container">
-        <!-- Create a workflow card -->
         <div class="workflow-feature-card">
-          <div class="workflow-bg-art" aria-hidden="true">
-            <svg width="220" height="130" viewBox="0 0 220 130" fill="none">
-              <path d="M25 80 L85 45 L155 90 L195 55" stroke="var(--pt-teal-700)" stroke-width="2"
-                stroke-dasharray="4 4" opacity="0.5" />
-              <circle cx="25" cy="80" r="8" fill="var(--pt-teal-50)" stroke="var(--pt-teal-700)" stroke-width="2" />
-              <circle cx="25" cy="80" r="3" fill="var(--pt-teal-700)" />
-              <circle cx="85" cy="45" r="8" fill="var(--pt-teal-50)" stroke="var(--pt-teal-700)" stroke-width="2" />
-              <circle cx="85" cy="45" r="3" fill="var(--pt-teal-700)" />
-              <circle cx="155" cy="90" r="8" fill="var(--pt-teal-50)" stroke="var(--pt-teal-700)" stroke-width="2" />
-              <circle cx="155" cy="90" r="3" fill="var(--pt-teal-700)" />
-              <circle cx="195" cy="55" r="8" fill="var(--pt-teal-50)" stroke="var(--pt-teal-700)" stroke-width="2" />
-              <circle cx="195" cy="55" r="3" fill="var(--pt-teal-700)" />
-            </svg>
-          </div>
           <div class="workflow-card-body">
             <div>
               <h3 class="workflow-heading">Create custom automated workflow</h3>
@@ -309,23 +204,36 @@
                 pipeline.
               </p>
             </div>
-            <button type="button" class="pt-btn-primary create-wf-btn" (click)="openWorkflowModal()">
+            <button type="button" class="el-btn-primary create-wf-btn" (click)="openWorkflowModal()">
               <span>Configure Workflow</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="5" y1="12" x2="19" y2="12"></line>
                 <polyline points="12 5 19 12 12 19"></polyline>
               </svg>
             </button>
           </div>
+          <div class="workflow-bg-art" aria-hidden="true">
+            <svg width="220" height="130" viewBox="0 0 220 130" fill="none">
+              <path d="M25 80 L85 45 L155 90 L195 55" stroke="#000000" stroke-width="1.5"
+                stroke-dasharray="4 4" opacity="0.35" />
+              <circle cx="25" cy="80" r="8" fill="#ebe8e4" stroke="#000000" stroke-width="1.5" />
+              <circle cx="25" cy="80" r="3" fill="#0447ff" />
+              <circle cx="85" cy="45" r="8" fill="#ebe8e4" stroke="#000000" stroke-width="1.5" />
+              <circle cx="85" cy="45" r="3" fill="#000000" />
+              <circle cx="155" cy="90" r="8" fill="#ebe8e4" stroke="#000000" stroke-width="1.5" />
+              <circle cx="155" cy="90" r="3" fill="#ff4704" />
+              <circle cx="195" cy="55" r="8" fill="#ebe8e4" stroke="#000000" stroke-width="1.5" />
+              <circle cx="195" cy="55" r="3" fill="#000000" />
+            </svg>
+          </div>
         </div>
 
-        <!-- Pre-built Workflows Grid -->
         <div class="workflows-subgrid">
           <div class="preset-wf-card" (click)="openWorkflowModal()">
             <div class="wf-badge-row">
               <span class="wf-type-badge">Fast Pipeline</span>
             </div>
-            <h4 class="preset-wf-title">Optimize & Archive</h4>
+            <h4 class="preset-wf-title">Optimize &amp; Archive</h4>
             <p class="preset-wf-desc">Compress PDF documents and convert to PDF/A for long-term legal archival.</p>
             <div class="wf-steps-preview">
               <span class="wf-mini-step">Compress</span>
@@ -338,7 +246,7 @@
             <div class="wf-badge-row">
               <span class="wf-type-badge">Office Pipeline</span>
             </div>
-            <h4 class="preset-wf-title">Extract & Convert</h4>
+            <h4 class="preset-wf-title">Extract &amp; Convert</h4>
             <p class="preset-wf-desc">Extract specific page ranges and export directly into editable Microsoft Word.</p>
             <div class="wf-steps-preview">
               <span class="wf-mini-step">Split</span>
@@ -359,28 +267,28 @@
             <div class="card-icon-tile" [class.tile-is-live]="isLive(tool.id)">
               @switch (tool.id) {
               @case ('merge-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2" y="2" width="10" height="10" rx="2" />
                 <rect x="12" y="12" width="10" height="10" rx="2" />
               </svg>
               }
               @case ('split-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="3" width="8" height="18" rx="2" />
                 <rect x="13" y="3" width="8" height="18" rx="2" />
               </svg>
               }
               @case ('compress-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 14h6m-6 4h10M4 10h16M4 6h16" />
                 <polyline points="15 15 18 12 21 15" />
               </svg>
               }
               @case ('pdf-to-word') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                 <polyline points="14 2 14 8 20 8" />
@@ -389,7 +297,7 @@
               </svg>
               }
               @case ('pdf-to-powerpoint') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2" y="3" width="20" height="14" rx="2" />
                 <line x1="8" y1="21" x2="16" y2="21" />
@@ -397,7 +305,7 @@
               </svg>
               }
               @case ('pdf-to-excel') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="2" />
                 <line x1="3" y1="9" x2="21" y2="9" />
@@ -407,7 +315,7 @@
               </svg>
               }
               @case ('word-to-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                 <polyline points="14 2 14 8 20 8" />
@@ -415,21 +323,21 @@
               </svg>
               }
               @case ('powerpoint-to-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2" y="3" width="20" height="20" rx="2" />
                 <path d="M12 12v6m-3-3l3 3 3-3" />
               </svg>
               }
               @case ('excel-to-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="2" />
                 <path d="M12 16v-6m-3 3l3-3 3 3" />
               </svg>
               }
               @case ('pdf-to-jpg') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="2" />
                 <circle cx="8.5" cy="8.5" r="1.5" />
@@ -437,28 +345,28 @@
               </svg>
               }
               @case ('jpg-to-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="2" />
                 <path d="M12 8v8m-4-4h8" />
               </svg>
               }
               @case ('images-to-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="2" />
                 <path d="M12 8v8m-4-4h8" />
               </svg>
               }
               @case ('edit-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 20h9" />
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
               </svg>
               }
               @case ('sign-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 19l7-7 3 3-7 7-3-3z" />
                 <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
@@ -466,35 +374,35 @@
               </svg>
               }
               @case ('watermark-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="10" />
                 <path d="m4.93 4.93 14.14 14.14" />
               </svg>
               }
               @case ('rotate-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="23 4 23 10 17 10" />
                 <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
               </svg>
               }
               @case ('unlock-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                 <path d="M7 11V7a5 5 0 0 1 9.9-1" />
               </svg>
               }
               @case ('protect-pdf') {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
               }
               @default {
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                 <polyline points="14 2 14 8 20 8" />
@@ -516,7 +424,7 @@
           <div class="card-footer-cue" aria-hidden="true">
             <span>{{ isLive(tool.id) ? ('TOOLS.OPEN_TOOL' | translate) : ('TOOLS.COMING_SOON' | translate) }}</span>
             @if (isLive(tool.id)) {
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
                 <line x1="5" y1="12" x2="19" y2="12"></line>
                 <polyline points="12 5 19 12 12 19"></polyline>
@@ -529,21 +437,21 @@
       }
     </main>
 
-    <!-- TOOLS GRID BOTTOM BORDER & TRANSITION DIVIDER -->
+    <!-- TOOLS GRID HAIRLINE DIVIDER -->
     <div class="tools-bottom-border-divider" aria-hidden="true">
       <div class="divider-line"></div>
       <div class="divider-pill-badge">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
           <polyline points="9 12 11 14 15 10"></polyline>
         </svg>
-        <span>20+ Document Tools • 100% In-Browser Privacy</span>
+        <span>20+ Document Tools · 100% In-Browser Privacy</span>
       </div>
       <div class="divider-line"></div>
     </div>
   </div>
 
-  <!-- 3. "WORK YOUR WAY" (Roadmap Section) -->
+  <!-- 3. "WORK YOUR WAY" (Roadmap Section — Alternating Warm Taupe Band) -->
   <section class="work-your-way-section">
     <div class="container">
       <app-pt-section-header eyebrow="ROADMAP & UPCOMING" headline="Coming soon to all your devices"
@@ -565,7 +473,7 @@
                 <div class="window-doc-view">
                   <div class="doc-line line-lg"></div>
                   <div class="doc-line line-md"></div>
-                  <div class="doc-stamp-chip roadmap-chip">Planned for Windows & Mac</div>
+                  <div class="doc-stamp-chip roadmap-chip">Windows &amp; macOS</div>
                 </div>
               </div>
             </div>
@@ -578,7 +486,7 @@
               cloud uploads, and unlimited batch speed.
             </p>
             <div class="roadmap-status-footer">
-              <span class="status-pulse-dot dot-teal-pulse"></span>
+              <span class="status-pulse-dot dot-ink"></span>
               <span>Targeted for Next Release</span>
             </div>
           </div>
@@ -590,26 +498,21 @@
             <div class="phone-mockup">
               <div class="phone-camera-notch"></div>
               <div class="phone-screen">
+                <div class="phone-sphere-accent"></div>
                 <div class="phone-header-chip">Pocket Scanner</div>
-                <div class="phone-doc-thumb">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                    <polyline points="14 2 14 8 20 8"></polyline>
-                  </svg>
-                </div>
               </div>
             </div>
           </div>
           <div class="ecosystem-card-body">
             <div class="card-status-badge planned">Planned</div>
-            <h3 class="ecosystem-heading">Mobile App for iOS & Android</h3>
+            <h3 class="ecosystem-heading">Mobile App for iOS &amp; Android</h3>
             <p class="ecosystem-text">
               Turn your camera into a high-resolution pocket scanner, sign documents with biometric security, and
               convert photos directly to PDF on the go.
             </p>
             <div class="roadmap-status-footer">
-              <span class="status-pulse-dot dot-navy-pulse"></span>
-              <span>In Design & UX Phase</span>
+              <span class="status-pulse-dot dot-graphite"></span>
+              <span>In Design &amp; UX Phase</span>
             </div>
           </div>
         </div>
@@ -618,14 +521,14 @@
         <div class="ecosystem-card">
           <div class="card-visual-header business-bg">
             <div class="business-mockup">
-              <div class="invoice-badge roadmap-badge">COMING SOON</div>
+              <div class="invoice-badge roadmap-badge">WORKSPACES</div>
               <div class="invoice-lines">
                 <div class="inv-line"></div>
                 <div class="inv-line short"></div>
               </div>
               <div class="signature-stroke">
-                <svg width="70" height="24" viewBox="0 0 100 30" fill="none" stroke="var(--pt-teal-700)"
-                  stroke-width="3">
+                <svg width="70" height="24" viewBox="0 0 100 30" fill="none" stroke="#000000"
+                  stroke-width="2.2" stroke-linecap="round">
                   <path d="M5 25c15-20 25 5 40-15s20 25 50-10" />
                 </svg>
               </div>
@@ -633,13 +536,13 @@
           </div>
           <div class="ecosystem-card-body">
             <div class="card-status-badge roadmap">Roadmap Preview</div>
-            <h3 class="ecosystem-heading">Team Collaboration & Workspaces</h3>
+            <h3 class="ecosystem-heading">Team Collaboration &amp; Workspaces</h3>
             <p class="ecosystem-text">
               Shared team workspaces, automated document pipelines, multi-party signature tracking, and cloud connectors
               are on our extended product roadmap.
             </p>
             <div class="roadmap-status-footer">
-              <span class="status-pulse-dot dot-amber-pulse"></span>
+              <span class="status-pulse-dot dot-ash"></span>
               <span>Community Suggestions Welcome</span>
             </div>
           </div>
@@ -648,14 +551,14 @@
     </div>
   </section>
 
-  <!-- 4. "ENJOY ALL PREMIUM FEATURES FOR FREE" HERO CARD -->
+  <!-- 4. "ENJOY ALL PREMIUM FEATURES FOR FREE" LARGE FEATURE CARD (Warm Taupe #f5f3f1, 24px Radius) -->
   <section class="premium-hero-section">
     <div class="container">
       <div class="premium-banner-card">
         <div class="premium-info-col">
           <div class="premium-badge-tag">
-            <span class="badge-sparkle">✦</span>
-            <span>100% FREE • NO SUBSCRIPTION OR SIGN UP NEEDED</span>
+            <span class="badge-sparkle" aria-hidden="true"></span>
+            <span>100% FREE · NO SUBSCRIPTION OR SIGN UP</span>
           </div>
           <h2 class="premium-title">Enjoy All Premium Features for Free</h2>
           <p class="premium-lead">
@@ -675,7 +578,7 @@
             </li>
             <li>
               <span class="perk-check">✓</span>
-              <span><strong>Full Document Conversion:</strong> Scanned PDFs to editable Word, PowerPoint & Excel</span>
+              <span><strong>Full Document Conversion:</strong> Scanned PDFs to editable Word, PowerPoint &amp; Excel</span>
             </li>
             <li>
               <span class="perk-check">✓</span>
@@ -684,15 +587,15 @@
             </li>
           </ul>
           <div class="premium-action-row">
-            <a routerLink="/" fragment="tools" class="get-premium-cta-btn">
+            <a routerLink="/" fragment="tools" class="el-btn-primary get-premium-cta-btn">
               <span>Start Using Free Tools</span>
-              <span class="btn-arrow" aria-hidden="true">➔</span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
             </a>
             <div class="free-guarantee-chip">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
-              <span>No Sign-up • No Credit Card</span>
+              <span>No Sign-up · No Credit Card</span>
             </div>
           </div>
         </div>
@@ -703,19 +606,17 @@
               <span class="mock-tag">Enterprise Pro Suite</span>
               <span class="mock-status">100% Free</span>
             </div>
-            <div class="mock-feature-pills">
-              <span class="mock-pill">✓ No Watermarks</span>
-              <span class="mock-pill">✓ Zero Limits</span>
-              <span class="mock-pill">✓ Private Memory</span>
+            <div class="mock-sphere-stage">
+              <div class="studio-sphere sphere-duo sphere-sm"></div>
             </div>
-            <div class="mock-body-lines">
-              <div class="mock-p-line"></div>
-              <div class="mock-p-line"></div>
-              <div class="mock-p-line half"></div>
+            <div class="mock-feature-pills">
+              <span class="mock-pill">No Watermarks</span>
+              <span class="mock-pill">Zero Limits</span>
+              <span class="mock-pill">Private Memory</span>
             </div>
             <div class="mock-sign-row">
               <div class="mock-sign-mark">All Features Unlocked</div>
-              <div class="mock-seal">Free Forever</div>
+              <div class="mock-seal">FREE</div>
             </div>
           </div>
         </div>
@@ -729,14 +630,11 @@
       <div class="media-suite-card">
         <div class="media-canvas-visual" aria-hidden="true">
           <div class="crop-frame-mockup">
-            <div class="crop-corner tl"></div>
-            <div class="crop-corner tr"></div>
-            <div class="crop-corner bl"></div>
-            <div class="crop-corner br"></div>
+            <div class="crop-orb-bg"></div>
             <div class="crop-inner-content">
               <span class="crop-badge">1920 × 1080</span>
               <div class="media-icon-symbol">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <rect x="3" y="3" width="18" height="18" rx="2" />
                   <circle cx="8.5" cy="8.5" r="1.5" />
                   <polyline points="21 15 16 10 5 21" />
@@ -748,7 +646,7 @@
         <div class="media-info-block">
           <div class="media-status-badge-row">
             <span class="media-soon-badge">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 aria-hidden="true">
                 <circle cx="12" cy="12" r="10"></circle>
                 <polyline points="12 6 12 12 16 14"></polyline>
@@ -760,7 +658,7 @@
           <p class="media-desc">
             {{ 'MEDIA.DESC' | translate }}
           </p>
-          <button type="button" class="media-cta-soon-btn" disabled aria-disabled="true">
+          <button type="button" class="el-btn-secondary media-cta-soon-btn" disabled aria-disabled="true">
             <span>{{ 'MEDIA.CTA_SOON' | translate }}</span>
           </button>
         </div>
@@ -772,12 +670,12 @@
   <section class="trust-certs-section">
     <div class="container trust-container">
       <app-pt-section-header headline="Document software trusted by security-first teams"
-        subtext="PDFTailor is your modern web workspace for tailoring documents with total privacy. Enjoy all the tools you need with verified zero-retention guarantees."></app-pt-section-header>
+        subtext="PDFTailor is your calm web notebook for tailoring documents with total privacy and verified zero-retention guarantees."></app-pt-section-header>
 
       <div class="compliance-badges-row">
         <div class="cert-badge">
           <span class="cert-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             </svg>
           </span>
@@ -789,7 +687,7 @@
 
         <div class="cert-badge">
           <span class="cert-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
@@ -802,7 +700,7 @@
 
         <div class="cert-badge">
           <span class="cert-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <circle cx="12" cy="12" r="10" />
               <polyline points="12 6 12 12 14 14" />
             </svg>
@@ -815,7 +713,7 @@
 
         <div class="cert-badge">
           <span class="cert-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <polyline points="20 6 9 17 4 12" />
             </svg>
           </span>
@@ -844,7 +742,7 @@
         <div class="wf-step-preview">
           <span class="wf-step-num">1</span>
           <div>
-            <strong>Select Trigger & Tools</strong>
+            <strong>Select Trigger &amp; Tools</strong>
             <p>Choose Merge PDF, Compress, or Convert as chained automated steps.</p>
           </div>
         </div>
@@ -857,7 +755,7 @@
         </div>
       </div>
       <div class="wf-modal-footer">
-        <button type="button" class="pt-btn-primary wf-modal-btn" (click)="closeWorkflowModal()">
+        <button type="button" class="el-btn-primary wf-modal-btn" (click)="closeWorkflowModal()">
           Got it, Start Workflow
         </button>
       </div>

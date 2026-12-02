@@ -9,7 +9,7 @@
                 "CLEAR":  "Effacer"
             },
     "HERO":  {
-                 "ENGINE_TAG":  "Moteur PDF nouvelle gÃ©nÃ©ration â€¢ 100% gratuit et privÃ©",
+                 "ENGINE_TAG":  "Moteur PDF nouvelle gÃ©nÃ©ration • 100% gratuit et privÃ©",
                  "TITLE_MAIN":  "Tous les outils pour",
                  "TITLE_HIGHLIGHT":  "adapter vos PDF",
                  "TITLE_SUFFIX":  "en un seul endroit",
@@ -17,9 +17,9 @@
                  "BADGE_CLIENT_SIDE":  "100% CÃ´tÃ© Client",
                  "BADGE_ZERO_STORAGE":  "ZÃ©ro RÃ©tention Serveur",
                  "BADGE_NO_LIMITS":  "Aucune Limite de Taille",
-                 "BADGE_FREE":  "Gratuit â€¢ Sans Inscription",
+                 "BADGE_FREE":  "Gratuit • Sans Inscription",
                  "CARD_INSTANT":  "InstantanÃ© dans le navigateur",
-                 "CARD_INSTANT_DESC":  "0s d\u0027attente â€¢ CÃ´tÃ© client",
+                 "CARD_INSTANT_DESC":  "0s d\u0027attente • CÃ´tÃ© client",
                  "CARD_STORAGE":  "ZÃ©ro stockage serveur",
                  "CARD_STORAGE_DESC":  "Les fichiers ne quittent jamais votre appareil"
              },

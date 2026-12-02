@@ -564,7 +564,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         name: 'Merge PDF',
         desc: 'Combine multiple PDF files in order',
         route: '/merge-pdf',
-        bgColor: '#0F766E',
+        bgColor: '#000000',
         iconPath: 'M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2'
       },
       {
@@ -572,7 +572,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         name: 'Split PDF',
         desc: 'Separate one page or whole sets',
         route: '/split-pdf',
-        bgColor: '#0F766E',
+        bgColor: '#000000',
         iconPath: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'
       },
       {
@@ -580,7 +580,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         name: 'Compress PDF',
         desc: 'Reduce file size while saving quality',
         route: '/compress-pdf',
-        bgColor: '#10B981',
+        bgColor: '#000000',
         iconPath: 'M19 14l-7 7m0 0l-7-7m7 7V3'
       },
       {
@@ -588,7 +588,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         name: 'PDF to Word',
         desc: 'Convert PDF to DOC & DOCX',
         route: '/pdf-to-word',
-        bgColor: '#2B579A',
+        bgColor: '#000000',
         iconPath: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'
       }
     ].filter(r => r.id !== this.tool()?.id);

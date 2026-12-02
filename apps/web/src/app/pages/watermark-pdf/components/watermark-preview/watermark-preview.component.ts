@@ -450,7 +450,7 @@ export class WatermarkPreviewComponent implements OnInit, OnDestroy {
     if (this.guideSnaps.showCenterX) {
       ctx.save();
       ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = '#0F766E';
+      ctx.strokeStyle = '#000000';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(canvasX, 0);
@@ -461,7 +461,7 @@ export class WatermarkPreviewComponent implements OnInit, OnDestroy {
     if (this.guideSnaps.showCenterY) {
       ctx.save();
       ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = '#0F766E';
+      ctx.strokeStyle = '#000000';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(0, canvasY);

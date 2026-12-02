@@ -156,8 +156,8 @@
     "semantic_hash": "d9b3b2efa4571929c0a2294599681c92"
   },
   "apps/api/src/services/compress/image-optimizer.ts": {
-    "mtime": 1794813147.3079588,
-    "seen": 1794813836.9154034,
+    "mtime": 1796208424.431516,
+    "seen": 1796211409.174902,
     "ast_hash": "d16702741977ec823b3dddadb370a433",
     "semantic_hash": ""
   },
@@ -378,8 +378,8 @@
     "semantic_hash": "32f7751c599f3d5674f24deafa38eccf"
   },
   "apps/api/tests/custom-environment.js": {
-    "mtime": 1794813499.792001,
-    "seen": 1794813836.915459,
+    "mtime": 1796208424.431516,
+    "seen": 1796211409.1749609,
     "ast_hash": "b0310bb5aa2f49985a0e6ac9e129909c",
     "semantic_hash": ""
   },
@@ -552,33 +552,33 @@
     "semantic_hash": ""
   },
   "apps/web/public/.well-known/ai-catalog.json": {
-    "mtime": 1795005754.9106681,
-    "seen": 1795010923.9388318,
+    "mtime": 1796213053.1282237,
+    "seen": 1796214161.7359953,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
   "apps/web/public/ai-catalog.json": {
-    "mtime": 1795005754.9111826,
-    "seen": 1795010923.938835,
+    "mtime": 1796213053.1287436,
+    "seen": 1796214161.7359986,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/en.json": {
-    "mtime": 1794565499.0914018,
-    "seen": 1794569655.2384422,
-    "ast_hash": "9ceb5bacacf01a2baebf629fcc3941b4",
+    "mtime": 1796212993.885538,
+    "seen": 1796214161.7360058,
+    "ast_hash": "2be0406c7167dec38874b65c11c35226",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/es.json": {
-    "mtime": 1794565499.0914018,
-    "seen": 1794569655.2384436,
-    "ast_hash": "95a88426558691a057f77c9370565bce",
+    "mtime": 1796212993.885538,
+    "seen": 1796214161.7360072,
+    "ast_hash": "64514d3c3459242c7ff44112a7502f0a",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/hi.json": {
-    "mtime": 1794565499.0924225,
-    "seen": 1794569655.238446,
-    "ast_hash": "bdeaba7fec8fb059dd495e35f1576d0f",
+    "mtime": 1796212993.8959105,
+    "seen": 1796214161.7360094,
+    "ast_hash": "543b1318c0e31c5501975714c24ce70c",
     "semantic_hash": ""
   },
   "apps/web/public/pdf.worker.min.mjs": {
@@ -594,14 +594,14 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/app.routes.spec.ts": {
-    "mtime": 1795004681.4901521,
-    "seen": 1795010923.9388695,
+    "mtime": 1796208424.4347017,
+    "seen": 1796211409.1750379,
     "ast_hash": "eb8610bce49d11d2cb48b31247e6a901",
     "semantic_hash": ""
   },
   "apps/web/src/app/app.routes.ts": {
-    "mtime": 1794822102.9735048,
-    "seen": 1794826488.2815726,
+    "mtime": 1796208424.4347017,
+    "seen": 1796211409.175039,
     "ast_hash": "364687a4a342a5cd487e6e56ddd4fbb4",
     "semantic_hash": ""
   },
@@ -624,9 +624,9 @@
     "semantic_hash": "bca873d6d9f3ec1a94f24a1d3cdf9b5f"
   },
   "apps/web/src/app/core/i18n/default-en.ts": {
-    "mtime": 1794822103.0635924,
-    "seen": 1794826488.2815776,
-    "ast_hash": "01391967e732130d40841b3e55b92337",
+    "mtime": 1796214007.6364603,
+    "seen": 1796214161.7360382,
+    "ast_hash": "149e9326f22b69e76c296b61712cf17f",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/animation.service.spec.ts": {
@@ -642,14 +642,14 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/browser-pdf.service.spec.ts": {
-    "mtime": 1794813432.1497037,
-    "seen": 1794813836.9155579,
+    "mtime": 1796208424.4347017,
+    "seen": 1796211409.1750479,
     "ast_hash": "97e21cd2841d6fd580c1d546a4392fd9",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/browser-pdf.service.ts": {
-    "mtime": 1794814412.8979871,
-    "seen": 1794821803.3714094,
+    "mtime": 1796208424.4357016,
+    "seen": 1796211409.175049,
     "ast_hash": "7120896da855cbd61fdaf13262ef79d2",
     "semantic_hash": ""
   },
@@ -858,14 +858,14 @@
     "semantic_hash": "70bbeb3051bcc2e7ee03b281f6d50626"
   },
   "apps/web/src/app/core/services/tool-registry.service.spec.ts": {
-    "mtime": 1794810409.8337934,
-    "seen": 1794813836.9156582,
+    "mtime": 1796208424.4367433,
+    "seen": 1796211409.1751041,
     "ast_hash": "9e3d2c831c22d7f590d430bc30744e0d",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/tool-registry.service.ts": {
-    "mtime": 1794822103.1564012,
-    "seen": 1794826488.281636,
+    "mtime": 1796208424.4377236,
+    "seen": 1796211409.1751053,
     "ast_hash": "4b9010f4004752165e921f6bbbebadf6",
     "semantic_hash": ""
   },
@@ -906,8 +906,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/word-to-pdf.service.ts": {
-    "mtime": 1794813329.8847504,
-    "seen": 1794813836.915702,
+    "mtime": 1796208424.443513,
+    "seen": 1796211409.1751397,
     "ast_hash": "6531dc4836c3e1ce9f16b0ad1c0fe396",
     "semantic_hash": ""
   },
@@ -936,14 +936,14 @@
     "semantic_hash": "6908e5c5d9fc6a1bc4ce4f3a2939c3c1"
   },
   "apps/web/src/app/pages/contact-us/contact-us.component.spec.ts": {
-    "mtime": 1794812542.7982361,
-    "seen": 1794813836.915714,
+    "mtime": 1796208424.444595,
+    "seen": 1796211409.1751456,
     "ast_hash": "8791a547b313aeb52ac545363d1cb268",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/contact-us/contact-us.component.ts": {
-    "mtime": 1794812542.7992454,
-    "seen": 1794813836.9157152,
+    "mtime": 1796208424.444595,
+    "seen": 1796211409.1751468,
     "ast_hash": "60ee22bf55ed1b19333d1b0071fa9168",
     "semantic_hash": ""
   },
@@ -954,14 +954,14 @@
     "semantic_hash": "27940c348390afeff43e83b79f4b7aa0"
   },
   "apps/web/src/app/pages/edit-pdf/components/edit-pdf-hero/edit-pdf-hero.component.ts": {
-    "mtime": 1794565499.106029,
-    "seen": 1794569655.2385426,
-    "ast_hash": "e154e936212d3584f2f1c778996086b2",
+    "mtime": 1796213995.059684,
+    "seen": 1796214161.7361493,
+    "ast_hash": "a1ad0f2ec8ecb5caab7298f061d85ef9",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/components/edit-pdf-top-nav/edit-pdf-top-nav.component.ts": {
-    "mtime": 1794900129.9985015,
-    "seen": 1794900438.9189956,
+    "mtime": 1796208424.445387,
+    "seen": 1796211409.1751504,
     "ast_hash": "ae72b38e50aa3969a9ac0943c92e7181",
     "semantic_hash": ""
   },
@@ -1002,10 +1002,10 @@
     "semantic_hash": "fd31de56982424158c45424969fdd806"
   },
   "apps/web/src/app/pages/edit-pdf/components/panels/selection-panel/selection-panel.component.ts": {
-    "mtime": 1793854985.4044673,
-    "seen": 1794460514.2613778,
-    "ast_hash": "d91e799b6e65cfeea3e65299b104f9cd",
-    "semantic_hash": "d91e799b6e65cfeea3e65299b104f9cd"
+    "mtime": 1796213995.3879273,
+    "seen": 1796214161.7361596,
+    "ast_hash": "e2d78e0f27cc1bd1a2a59b50a57e6201",
+    "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/components/panels/shape-panel/shape-panel.component.ts": {
     "mtime": 1793854985.4044673,
@@ -1032,8 +1032,8 @@
     "semantic_hash": "adfe74a408e39bb8a5d425e53965d69a"
   },
   "apps/web/src/app/pages/edit-pdf/components/pdf-bottom-bar/pdf-bottom-bar.component.ts": {
-    "mtime": 1794899857.9444745,
-    "seen": 1794900438.9190106,
+    "mtime": 1796208424.445387,
+    "seen": 1796211409.1751652,
     "ast_hash": "5f3fa030fef3113dee478313441fb261",
     "semantic_hash": ""
   },
@@ -1044,10 +1044,10 @@
     "semantic_hash": "9cdbc6e731b6f01b4eed59a48e40acb5"
   },
   "apps/web/src/app/pages/edit-pdf/components/selection-overlay/selection-overlay.component.ts": {
-    "mtime": 1793854985.4096193,
-    "seen": 1794460514.2618713,
-    "ast_hash": "6f627a4244ddddc0487985e3f2825606",
-    "semantic_hash": "6f627a4244ddddc0487985e3f2825606"
+    "mtime": 1796213995.6374574,
+    "seen": 1796214161.7361681,
+    "ast_hash": "5916a1a8250473eafa002898c3bfe0e6",
+    "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/components/tools-grid/tools-grid.component.ts": {
     "mtime": 1793854985.4096193,
@@ -1062,14 +1062,14 @@
     "semantic_hash": "14dd2cb139a355477d2f65af87607fbb"
   },
   "apps/web/src/app/pages/edit-pdf/edit-pdf.component.spec.ts": {
-    "mtime": 1794904548.5388043,
-    "seen": 1794905692.909118,
+    "mtime": 1796208424.446407,
+    "seen": 1796211409.1751714,
     "ast_hash": "226214d1a2c19f0dfba434c247f3f69e",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/edit-pdf.component.ts": {
-    "mtime": 1794904548.781252,
-    "seen": 1794905692.909119,
+    "mtime": 1796208424.4474094,
+    "seen": 1796211409.1751726,
     "ast_hash": "45dd13c854af9284194c85334c27247e",
     "semantic_hash": ""
   },
@@ -1248,8 +1248,8 @@
     "semantic_hash": "cffe193261ca8fe2c74d49bc17ff7f65"
   },
   "apps/web/src/app/pages/excel-to-pdf/excel-to-pdf.component.ts": {
-    "mtime": 1794905756.830878,
-    "seen": 1794980180.1298895,
+    "mtime": 1796208424.4492495,
+    "seen": 1796211409.175209,
     "ast_hash": "e35bb70101d92ddba523ce5259abf64e",
     "semantic_hash": ""
   },
@@ -1266,8 +1266,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/jpg-to-pdf/jpg-to-pdf.component.spec.ts": {
-    "mtime": 1794813479.5655038,
-    "seen": 1794813836.9158378,
+    "mtime": 1796208424.4492495,
+    "seen": 1796211409.1752126,
     "ast_hash": "f4d790444a7e9b3b0a61825eaf88a3e1",
     "semantic_hash": ""
   },
@@ -1284,8 +1284,8 @@
     "semantic_hash": "2c9fb5daaa5786b567df2d8670a6915e"
   },
   "apps/web/src/app/pages/merge-pdf/merge-pdf.component.ts": {
-    "mtime": 1794905756.8890207,
-    "seen": 1794980180.129897,
+    "mtime": 1796208424.4492495,
+    "seen": 1796211409.1752162,
     "ast_hash": "f21632c15be282858294142648c70622",
     "semantic_hash": ""
   },
@@ -1296,8 +1296,8 @@
     "semantic_hash": "adae6f4a88ddc7dc7aa114e29039b7a9"
   },
   "apps/web/src/app/pages/pdf-to-excel/pdf-to-excel.component.ts": {
-    "mtime": 1794905756.9548724,
-    "seen": 1794980180.1298995,
+    "mtime": 1796208424.4502542,
+    "seen": 1796211409.1752186,
     "ast_hash": "6fe6bbcf5329ccf312e6e60596c3dfa3",
     "semantic_hash": ""
   },
@@ -1308,8 +1308,8 @@
     "semantic_hash": "73234a86855c72fc3e33a0c6d540c3d4"
   },
   "apps/web/src/app/pages/pdf-to-jpg/pdf-to-jpg.component.ts": {
-    "mtime": 1795005494.471343,
-    "seen": 1795010923.939057,
+    "mtime": 1796208424.4512565,
+    "seen": 1796211409.175221,
     "ast_hash": "ae21137684701fd285c557f093bb1b14",
     "semantic_hash": ""
   },
@@ -1320,8 +1320,8 @@
     "semantic_hash": "b9777eaf46ebb5f6e1fa861deaf6517e"
   },
   "apps/web/src/app/pages/pdf-to-powerpoint/pdf-to-powerpoint.component.ts": {
-    "mtime": 1794905757.047141,
-    "seen": 1794980180.1299043,
+    "mtime": 1796208424.4512565,
+    "seen": 1796211409.1752234,
     "ast_hash": "ae53a10307a60b6aedad5d65e97a7667",
     "semantic_hash": ""
   },
@@ -1344,15 +1344,15 @@
     "semantic_hash": "ea6e280b54c44d4744e56a197bc1ed85"
   },
   "apps/web/src/app/pages/powerpoint-to-pdf/powerpoint-to-pdf.component.ts": {
-    "mtime": 1794905757.213323,
-    "seen": 1794980180.129909,
+    "mtime": 1796208424.4527862,
+    "seen": 1796211409.1752284,
     "ast_hash": "52252062066af3883b27bc33532f5b9b",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/press-media-kit/press-media-kit.component.ts": {
-    "mtime": 1794565499.1234825,
-    "seen": 1794569655.2386189,
-    "ast_hash": "1aae8e1a02d1e62607c452bcaad31df4",
+    "mtime": 1796214000.6553402,
+    "seen": 1796214161.7362337,
+    "ast_hash": "76ba924b6a4aa3fa421ffbce7b016dd6",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/privacy-policy/privacy-policy.component.ts": {
@@ -1380,33 +1380,33 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/tool-placeholder/tool-placeholder.component.ts": {
-    "mtime": 1794807071.021965,
-    "seen": 1794807958.1867478,
-    "ast_hash": "b016cb68f3af612e46dfb6cd44ce7358",
+    "mtime": 1796214126.6338365,
+    "seen": 1796214161.7362494,
+    "ast_hash": "569c0b22b455a75dec88de6ff6fde80a",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/word-to-pdf/word-to-pdf.component.spec.ts": {
-    "mtime": 1794813412.8433697,
-    "seen": 1794813836.9159079,
+    "mtime": 1796208424.4543886,
+    "seen": 1796211409.1752574,
     "ast_hash": "050d2381d41233feee49af4175ba7f0c",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/word-to-pdf/word-to-pdf.component.ts": {
-    "mtime": 1794905757.2834592,
-    "seen": 1794980180.1299362,
+    "mtime": 1796208424.4594154,
+    "seen": 1796211409.1752586,
     "ast_hash": "d027b14f8d30f8b31b7a97abed445e13",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/back-to-top/back-to-top.component.ts": {
-    "mtime": 1793190533.0192094,
-    "seen": 1794460514.2658398,
-    "ast_hash": "626d4f4cc64426b4ea4f2979e04d8812",
-    "semantic_hash": "626d4f4cc64426b4ea4f2979e04d8812"
+    "mtime": 1796214004.295561,
+    "seen": 1796214161.736261,
+    "ast_hash": "e6860cad6ce7024a124d5309a5395357",
+    "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/dropzone/dropzone.component.ts": {
-    "mtime": 1794997876.6323433,
-    "seen": 1794998572.5305808,
-    "ast_hash": "48ca9b2136fc8d8f6ccab5f3e4b87288",
+    "mtime": 1796208424.4594154,
+    "seen": 1796211409.175262,
+    "ast_hash": "1d00869c243d7e62c6e2985ba9dacfb8",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/file-list/file-list.component.ts": {
@@ -1440,46 +1440,46 @@
     "semantic_hash": "94d8c3d097762cf36a175337c11ef336"
   },
   "apps/web/src/app/shared/components/pt-ad-slot/pt-ad-slot.component.ts": {
-    "mtime": 1793367687.2728684,
-    "seen": 1794460514.2663162,
-    "ast_hash": "1afcadbe77e1bddd159c4beb1260328a",
-    "semantic_hash": "1afcadbe77e1bddd159c4beb1260328a"
+    "mtime": 1796214005.7251513,
+    "seen": 1796214161.7362747,
+    "ast_hash": "b5cdd924e039c1550b389bf83061d846",
+    "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/pt-badge/pt-badge.component.ts": {
-    "mtime": 1793190533.0231833,
-    "seen": 1794460514.2663844,
-    "ast_hash": "f53e1ffa1dbfa806d491737d242f04f1",
-    "semantic_hash": "f53e1ffa1dbfa806d491737d242f04f1"
+    "mtime": 1796214005.8172803,
+    "seen": 1796214161.736276,
+    "ast_hash": "7003cc2113404e7f102c46fec53e773d",
+    "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/pt-faq-accordion/pt-faq-accordion.component.ts": {
-    "mtime": 1793190533.0231833,
-    "seen": 1794460514.266466,
-    "ast_hash": "446e8840ae7a5d2bca8fc77e2b3d4454",
-    "semantic_hash": "446e8840ae7a5d2bca8fc77e2b3d4454"
+    "mtime": 1796214005.942341,
+    "seen": 1796214161.7362773,
+    "ast_hash": "796d32fdfe41aac9a55bec21e9a9780e",
+    "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/pt-section-header/pt-section-header.component.ts": {
-    "mtime": 1793190533.0231833,
-    "seen": 1794460514.2665336,
-    "ast_hash": "2d22eb28f3caef46038b9d7098b11ab4",
-    "semantic_hash": "2d22eb28f3caef46038b9d7098b11ab4"
+    "mtime": 1796214006.0361729,
+    "seen": 1796214161.7362783,
+    "ast_hash": "5f030fccc768739855ad8f492880076d",
+    "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/pt-step-list/pt-step-list.component.ts": {
-    "mtime": 1793190533.0231833,
-    "seen": 1794460514.266602,
-    "ast_hash": "e68fdd132b4473a65854c3aea18af571",
-    "semantic_hash": "e68fdd132b4473a65854c3aea18af571"
+    "mtime": 1796214006.129295,
+    "seen": 1796214161.7362795,
+    "ast_hash": "f7d5bca8cf12cb6cea11471702ae78c7",
+    "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/pt-tool-card/pt-tool-card.component.ts": {
-    "mtime": 1793190533.0231833,
-    "seen": 1794460514.26667,
-    "ast_hash": "af22eaeff32b7fa6b46a8f451fde089a",
-    "semantic_hash": "af22eaeff32b7fa6b46a8f451fde089a"
+    "mtime": 1796214006.2198172,
+    "seen": 1796214161.7362807,
+    "ast_hash": "165bbd28666a93aa4b7ee052baf91386",
+    "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/pt-workspace-layout/pt-workspace-layout.component.ts": {
-    "mtime": 1793190533.0241835,
-    "seen": 1794460514.2667375,
-    "ast_hash": "ef01c75720f2b998fa58647f8d60e224",
-    "semantic_hash": "ef01c75720f2b998fa58647f8d60e224"
+    "mtime": 1796214006.3202102,
+    "seen": 1796214161.736282,
+    "ast_hash": "4439e133c827712a6387ecd60d65a40f",
+    "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/result-view/result-view.component.spec.ts": {
     "mtime": 1793110535.4770772,
@@ -1580,8 +1580,8 @@
     "semantic_hash": "48917407d0b2a7e0cef706682c19f256"
   },
   "packages/contracts/src/index.ts": {
-    "mtime": 1794810342.6326249,
-    "seen": 1794813836.9159796,
+    "mtime": 1796208424.4811213,
+    "seen": 1796211409.1753104,
     "ast_hash": "b636604a87b800984988d136dc27d228",
     "semantic_hash": ""
   },
@@ -1616,8 +1616,8 @@
     "semantic_hash": "b6e29e00e9e4613c68e8aa15a22b4e29"
   },
   "packages/contracts/src/tools.ts": {
-    "mtime": 1794810364.3415668,
-    "seen": 1794813836.9159954,
+    "mtime": 1796208424.4821236,
+    "seen": 1796211409.1753194,
     "ast_hash": "ac36348fd6e9c032441806e393dea8f0",
     "semantic_hash": ""
   },
@@ -1676,14 +1676,14 @@
     "semantic_hash": ""
   },
   "apps/web/public/llms-full.txt": {
-    "mtime": 1795005754.9101593,
-    "seen": 1795010923.9391818,
+    "mtime": 1796213053.1276815,
+    "seen": 1796214161.7363513,
     "ast_hash": "ea179d86a08f06b255683917d1727c8a",
     "semantic_hash": ""
   },
   "apps/web/public/llms.txt": {
-    "mtime": 1795005754.9096391,
-    "seen": 1795010923.939183,
+    "mtime": 1796213053.126588,
+    "seen": 1796214161.7363522,
     "ast_hash": "87086b49e5f6f03066d2e274df3accc6",
     "semantic_hash": ""
   },
@@ -1706,8 +1706,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/contact-us/contact-us.component.html": {
-    "mtime": 1794812542.7982361,
-    "seen": 1794813836.9160428,
+    "mtime": 1796208424.443513,
+    "seen": 1796211409.1753638,
     "ast_hash": "930251eb29f946935ab44f662d364be6",
     "semantic_hash": ""
   },
@@ -1718,8 +1718,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/edit-pdf.component.html": {
-    "mtime": 1794904548.4129398,
-    "seen": 1794905692.909297,
+    "mtime": 1796208424.446407,
+    "seen": 1796211409.1753683,
     "ast_hash": "e8f7d6e45c954aafac6954fe930d9061",
     "semantic_hash": ""
   },
@@ -1736,9 +1736,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/home/home.component.html": {
-    "mtime": 1794565499.114403,
-    "seen": 1794569655.2387269,
-    "ast_hash": "eb908b76b60aa7c443dbb0e4722e5de9",
+    "mtime": 1796213997.8860137,
+    "seen": 1796214161.736365,
+    "ast_hash": "e574a5af2359ee7ee8de37d968ec1f19",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/jpg-to-pdf/jpg-to-pdf.component.html": {
@@ -1748,9 +1748,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/merge-pdf/merge-pdf.component.html": {
-    "mtime": 1794565499.1164699,
-    "seen": 1794569655.2387292,
-    "ast_hash": "97b93958fa1a5094233692f958effd73",
+    "mtime": 1796214044.4922464,
+    "seen": 1796214161.7363677,
+    "ast_hash": "7a08adafcf688a38cc39e67efccdd207",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/pdf-to-excel/pdf-to-excel.component.html": {
@@ -1760,8 +1760,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/pdf-to-jpg/pdf-to-jpg.component.html": {
-    "mtime": 1795005616.3538332,
-    "seen": 1795010923.9392,
+    "mtime": 1796208424.4512565,
+    "seen": 1796211409.175378,
     "ast_hash": "b31a0b8ba90797531a1aecbc23eda66f",
     "semantic_hash": ""
   },
@@ -1784,9 +1784,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/press-media-kit/press-media-kit.component.html": {
-    "mtime": 1794565499.1234825,
-    "seen": 1794569655.2387357,
-    "ast_hash": "abebe0bb5bf03df22827a51be5069a07",
+    "mtime": 1796213262.926711,
+    "seen": 1796214161.7363753,
+    "ast_hash": "46201e2a3a4353ce210f59df5cf026ad",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/privacy-policy/privacy-policy.component.html": {
@@ -1808,9 +1808,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/tool-placeholder/tool-placeholder.component.html": {
-    "mtime": 1794807071.0214531,
-    "seen": 1794807958.1868577,
-    "ast_hash": "ae82fe28253d9bfc023eb3f54cd734c1",
+    "mtime": 1796214095.5456715,
+    "seen": 1796214161.7363827,
+    "ast_hash": "16badaaf6d69cfea73c25fbe80ce09b0",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/word-to-pdf/word-to-pdf.component.html": {
@@ -1820,39 +1820,39 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/dropzone/dropzone.component.html": {
-    "mtime": 1794997876.6349075,
-    "seen": 1794998572.5307114,
-    "ast_hash": "164069e55739550eeeea89b15e5befe3",
+    "mtime": 1796214004.6201062,
+    "seen": 1796214161.7363882,
+    "ast_hash": "0b2a338bb49abe32a550bdd69f810905",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/file-list/file-list.component.html": {
-    "mtime": 1793110535.4735804,
-    "seen": 1794460749.2263768,
-    "ast_hash": "e5e8a16a3cd752f47edbbd70b233936b",
+    "mtime": 1796214004.9654384,
+    "seen": 1796214161.7363892,
+    "ast_hash": "28eabebb55781e70070de59afc4f9a9f",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/footer/footer.component.html": {
-    "mtime": 1794813011.4252436,
-    "seen": 1794813836.9160721,
-    "ast_hash": "c5d2253da1fc561ae11c5dfb62af3f74",
+    "mtime": 1796214005.1770449,
+    "seen": 1796214161.7363904,
+    "ast_hash": "29d2085a49c12fc2ed28456f4c133988",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/header/header.component.html": {
-    "mtime": 1794822105.6219957,
-    "seen": 1794826488.2820523,
+    "mtime": 1796208424.4594154,
+    "seen": 1796211409.1754045,
     "ast_hash": "2b5b9a811db708f52ee9e23afa797c4a",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/processing-state/processing-state.component.html": {
-    "mtime": 1793190533.0221837,
-    "seen": 1794460749.2263825,
-    "ast_hash": "e8ee2ef61476ff092c66788f1e9684a7",
+    "mtime": 1796214005.6424932,
+    "seen": 1796214161.736394,
+    "ast_hash": "439be6eb24922dc2bc84920c2d3947e7",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/result-view/result-view.component.html": {
-    "mtime": 1794565499.135025,
-    "seen": 1794569655.23875,
-    "ast_hash": "6a70feb59ddac29b16e683167054ecf5",
+    "mtime": 1796214006.7528367,
+    "seen": 1796214161.7363954,
+    "ast_hash": "b4c48f6cb0cce070ebd44ec2d472e925",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/upload-consent-dialog/upload-consent-dialog.component.html": {
@@ -1862,9 +1862,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/index.html": {
-    "mtime": 1794807071.021965,
-    "seen": 1794807958.1868684,
-    "ast_hash": "a01589d1bc6ab975e8f0ca0ae3a7a497",
+    "mtime": 1796212859.519854,
+    "seen": 1796214161.7363977,
+    "ast_hash": "a9340afe4ce02806b36a6abdc2543709",
     "semantic_hash": ""
   },
   "docs/AGENT-OWNERSHIP.md": {
@@ -1940,9 +1940,9 @@
     "semantic_hash": ""
   },
   "docs/design.md": {
-    "mtime": 1794997279.8145623,
-    "seen": 1794998572.5307376,
-    "ast_hash": "5ed5c132aa5c2520467f48a1d47ebbd3",
+    "mtime": 1796214007.4903,
+    "seen": 1796214161.736414,
+    "ast_hash": "98e8fcc1cb9bf2a7009fd12c72c5ed4e",
     "semantic_hash": ""
   },
   "docs/edit-pdf-ocr.md": {
@@ -2048,9 +2048,9 @@
     "semantic_hash": ""
   },
   "apps/web/public/favicon.svg": {
-    "mtime": 1793190533.0053325,
-    "seen": 1794460749.226424,
-    "ast_hash": "3f7fc5907ccad19df0fc33f798ad658c",
+    "mtime": 1796213993.3922646,
+    "seen": 1796214161.7364407,
+    "ast_hash": "d9b5cb34bf326d5b7e0f3daf7957ab2d",
     "semantic_hash": ""
   },
   "apps/web/public/pdftailor-icon-white.svg": {
@@ -2060,21 +2060,21 @@
     "semantic_hash": ""
   },
   "apps/web/public/pdftailor-icon.svg": {
-    "mtime": 1793190533.0063326,
-    "seen": 1794460749.2264304,
-    "ast_hash": "afc490455ee98f0fa680db742357dac2",
+    "mtime": 1796213993.5266871,
+    "seen": 1796214161.736443,
+    "ast_hash": "6e087b7ebdf04b57c4b3f8c94834e92f",
     "semantic_hash": ""
   },
   "apps/web/public/pdftailor-logo-white.svg": {
-    "mtime": 1793190533.0063326,
-    "seen": 1794460749.2264314,
-    "ast_hash": "41dd7e40cd7dbc74afc333757fb92a95",
+    "mtime": 1796213993.68478,
+    "seen": 1796214161.7364445,
+    "ast_hash": "76e4b6b7fb3efae59f761951614663b6",
     "semantic_hash": ""
   },
   "apps/web/public/pdftailor-logo.svg": {
-    "mtime": 1793190533.0063326,
-    "seen": 1794460749.2264326,
-    "ast_hash": "c174406d43f65737e4f005d9a17ed035",
+    "mtime": 1796213993.8425345,
+    "seen": 1796214161.7364457,
+    "ast_hash": "694a91c1b6dd342ea93c2781e1fc9a4e",
     "semantic_hash": ""
   },
   "apps/api/src/routes/features.route.ts": {
@@ -2168,141 +2168,141 @@
     "semantic_hash": ""
   },
   "apps/web/public/i18n/ar.json": {
-    "mtime": 1794565499.0895846,
-    "seen": 1794569655.238437,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.885538,
+    "seen": 1796214161.736,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/bg.json": {
-    "mtime": 1794565499.0905864,
-    "seen": 1794569655.238438,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.885538,
+    "seen": 1796214161.7360013,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/ca.json": {
-    "mtime": 1794565499.0905864,
-    "seen": 1794569655.2384388,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.885538,
+    "seen": 1796214161.7360024,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/de.json": {
-    "mtime": 1794565499.0905864,
-    "seen": 1794569655.23844,
-    "ast_hash": "ac5e61b893b7762b9c50c620d0db1377",
+    "mtime": 1796212993.885538,
+    "seen": 1796214161.7360036,
+    "ast_hash": "1f90ec0c5a04cd01ee6c7219d53bd138",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/el.json": {
-    "mtime": 1794565499.0914018,
-    "seen": 1794569655.2384412,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.885538,
+    "seen": 1796214161.7360046,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/fr.json": {
-    "mtime": 1794565499.0924225,
-    "seen": 1794569655.2384446,
-    "ast_hash": "c0f50d53d9280e0e0665fa60ce21e623",
+    "mtime": 1796212993.885538,
+    "seen": 1796214161.7360082,
+    "ast_hash": "a758ac784cb0356a34ab0860df35a2ff",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/id.json": {
-    "mtime": 1794565499.0924225,
-    "seen": 1794569655.2384472,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.8959105,
+    "seen": 1796214161.7360106,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/it.json": {
-    "mtime": 1794565499.0924225,
-    "seen": 1794569655.2384481,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.8973992,
+    "seen": 1796214161.7360115,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/ja.json": {
-    "mtime": 1794565499.0934243,
-    "seen": 1794569655.238449,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.8973992,
+    "seen": 1796214161.7360127,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/ko.json": {
-    "mtime": 1794565499.0934243,
-    "seen": 1794569655.2384503,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.8973992,
+    "seen": 1796214161.736014,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/ms.json": {
-    "mtime": 1794565499.0934243,
-    "seen": 1794569655.2384512,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.898402,
+    "seen": 1796214161.7360148,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/nl.json": {
-    "mtime": 1794565499.0934243,
-    "seen": 1794569655.2384522,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.898402,
+    "seen": 1796214161.7360158,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/pl.json": {
-    "mtime": 1794565499.0934243,
-    "seen": 1794569655.238453,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.898402,
+    "seen": 1796214161.736017,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/pt.json": {
-    "mtime": 1794565499.094426,
-    "seen": 1794569655.238454,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.8994038,
+    "seen": 1796214161.736018,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/ru.json": {
-    "mtime": 1794565499.094426,
-    "seen": 1794569655.2384548,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.8994038,
+    "seen": 1796214161.736019,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/sv.json": {
-    "mtime": 1794565499.094426,
-    "seen": 1794569655.2384558,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.900406,
+    "seen": 1796214161.7360203,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/sw.json": {
-    "mtime": 1794565499.094426,
-    "seen": 1794569655.2384567,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.900406,
+    "seen": 1796214161.7360215,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/th.json": {
-    "mtime": 1794565499.0954413,
-    "seen": 1794569655.238458,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.900406,
+    "seen": 1796214161.7360225,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/tr.json": {
-    "mtime": 1794565499.0954413,
-    "seen": 1794569655.2384589,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.9014077,
+    "seen": 1796214161.7360237,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/uk.json": {
-    "mtime": 1794565499.0954413,
-    "seen": 1794569655.2384596,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.9014077,
+    "seen": 1796214161.7360246,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/vi.json": {
-    "mtime": 1794565499.0954413,
-    "seen": 1794569655.2384608,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.9014077,
+    "seen": 1796214161.7360256,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/zh-CN.json": {
-    "mtime": 1794565499.096475,
-    "seen": 1794569655.2384615,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.9024098,
+    "seen": 1796214161.7360265,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/public/i18n/zh-TW.json": {
-    "mtime": 1794565499.096475,
-    "seen": 1794569655.2384624,
-    "ast_hash": "94ca2fcf00997b928b3cc3d2dec86645",
+    "mtime": 1796212993.9027965,
+    "seen": 1796214161.7360277,
+    "ast_hash": "c66acea765984d9be4fb7d6909bdceb7",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/sign-pdf/pdf-inspection.service.ts": {
@@ -2348,21 +2348,21 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/sign-pdf/components/sign-field-box/sign-field-box.component.ts": {
-    "mtime": 1794809115.8759327,
-    "seen": 1794809859.330073,
-    "ast_hash": "388c882d5a86cf7714a997cb4364e9dd",
+    "mtime": 1796214001.2810204,
+    "seen": 1796214161.7362378,
+    "ast_hash": "c856a883a51c8c0625dc38a9d4c8aa40",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/sign-pdf/components/signature-dialog/signature-dialog.component.ts": {
-    "mtime": 1794565499.1257818,
-    "seen": 1794569655.2386239,
-    "ast_hash": "84cec8656d68b55ef12b509e4f00aa60",
+    "mtime": 1796214001.5133295,
+    "seen": 1796214161.736239,
+    "ast_hash": "625d1f236588cf15f8b0e1665264d591",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/sign-pdf/components/stamp-dialog/stamp-dialog.component.ts": {
-    "mtime": 1794565499.1265996,
-    "seen": 1794569655.238625,
-    "ast_hash": "af350041db199b7d8608e77714617208",
+    "mtime": 1796214001.7540517,
+    "seen": 1796214161.7362401,
+    "ast_hash": "46b3fbdd3166d17e68695ef560d9967d",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/sign-pdf/sign-pdf.component.spec.ts": {
@@ -2390,9 +2390,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/explore-more-tools/explore-more-tools.component.ts": {
-    "mtime": 1794822104.8697062,
-    "seen": 1794826488.2818747,
-    "ast_hash": "08aadfaf944c4cd65604dd6fe795f305",
+    "mtime": 1796214004.6831417,
+    "seen": 1796214161.7362642,
+    "ast_hash": "ee66da558f500b9305838eabf803a36f",
     "semantic_hash": ""
   },
   "apps/web/src/types/fontkit.d.ts": {
@@ -2522,243 +2522,243 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-document-model.ts": {
-    "mtime": 1794810690.7235024,
-    "seen": 1794813836.9156709,
-    "ast_hash": "9385ce32a77ace2216a9dc1cd029c486",
+    "mtime": 1796208424.4377236,
+    "seen": 1796211409.1751144,
+    "ast_hash": "8a8131f14a2364fac4d75f591904f126",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-export.service.spec.ts": {
-    "mtime": 1794820436.8940294,
-    "seen": 1794821803.3714714,
-    "ast_hash": "b92793a4d14a882e5273118a53f11c68",
+    "mtime": 1796208424.4377236,
+    "seen": 1796211409.1751158,
+    "ast_hash": "906b6869f84dad3d6b6c6613205b2400",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-export.service.ts": {
-    "mtime": 1794837206.9909687,
-    "seen": 1794837367.7590308,
-    "ast_hash": "4db88807e60342a2583d42fd1ef00826",
+    "mtime": 1796208424.4393954,
+    "seen": 1796211409.1751168,
+    "ast_hash": "6563fe2a2ad01155ffca971eb78310e9",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-image.service.spec.ts": {
-    "mtime": 1794811465.3039782,
-    "seen": 1794813836.9156778,
-    "ast_hash": "9245aa1cfbc36f65e030b778e92dafb5",
+    "mtime": 1796208424.4393954,
+    "seen": 1796211409.1751204,
+    "ast_hash": "4f94ff139b09a3fc8ace2ffc23b86d2f",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-image.service.ts": {
-    "mtime": 1794811445.3973198,
-    "seen": 1794813836.9156787,
-    "ast_hash": "5b47737ff6dc9ef1979262c1b17ead25",
+    "mtime": 1796208424.4393954,
+    "seen": 1796211409.1751213,
+    "ast_hash": "5581d7ef2f6dd99dc9affcd150ec6915",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-layout.service.spec.ts": {
-    "mtime": 1794810845.1805048,
-    "seen": 1794813836.9156814,
-    "ast_hash": "06c6459c1593df8fb5ed19ec3c456930",
+    "mtime": 1796208424.440401,
+    "seen": 1796211409.1751225,
+    "ast_hash": "3653626903b22920b897c70ebba3f0c6",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-layout.service.ts": {
-    "mtime": 1794810727.0349443,
-    "seen": 1794813836.9156823,
-    "ast_hash": "d9157c344dd561a6e9dc3a00f86d0f62",
+    "mtime": 1796208424.440401,
+    "seen": 1796211409.1751237,
+    "ast_hash": "bd4c031ca5a3bf635c5fd7919fdbd7e9",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-processing.service.spec.ts": {
-    "mtime": 1794818750.4092264,
-    "seen": 1794821803.3714805,
-    "ast_hash": "f97617aca0f8329a415500b9338fe5da",
+    "mtime": 1796208424.440401,
+    "seen": 1796211409.1751246,
+    "ast_hash": "2c74c69af00805aefd048c5337f0d476",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-processing.service.ts": {
-    "mtime": 1794818725.4602103,
-    "seen": 1794821803.3714817,
-    "ast_hash": "d003c4204004cd147c5d5d2e2bda92e8",
+    "mtime": 1796208424.440401,
+    "seen": 1796211409.175126,
+    "ast_hash": "f9313c52f700f2bd48fd05d7db146220",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-range-parser.spec.ts": {
-    "mtime": 1794810532.0766027,
-    "seen": 1794813836.9156892,
-    "ast_hash": "1c8a10fb74308ea962f300929ab9a70a",
+    "mtime": 1796208424.440401,
+    "seen": 1796211409.175127,
+    "ast_hash": "73d8f8045bec383410721174bcdf1e67",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-range-parser.ts": {
-    "mtime": 1794810522.1289737,
-    "seen": 1794813836.91569,
-    "ast_hash": "d61e3db564daea400a8670e11bf8c139",
+    "mtime": 1796208424.440401,
+    "seen": 1796211409.1751282,
+    "ast_hash": "2596ae1c6c8ca3034d4fd3c6fe413576",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-text-shaper.spec.ts": {
-    "mtime": 1794828582.5711162,
-    "seen": 1794831309.0405529,
-    "ast_hash": "fdb3ca2cf08b70396e4756ccca72c3a0",
+    "mtime": 1796208424.4414482,
+    "seen": 1796211409.1751316,
+    "ast_hash": "2c8f21357e2a3afe1aca705b3c563d11",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-text-shaper.ts": {
-    "mtime": 1794837452.3314495,
-    "seen": 1794894305.9010756,
-    "ast_hash": "8bb7471248e93e3ffc7fe3676ca6d8e7",
+    "mtime": 1796208424.4414482,
+    "seen": 1796211409.1751328,
+    "ast_hash": "3ed0beb282b7adbb1f281abbda77a03e",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark.worker.ts": {
-    "mtime": 1794812106.2484722,
-    "seen": 1794813836.915696,
-    "ast_hash": "0d0675e27d2f12c81cb8eaa712c29630",
+    "mtime": 1796208424.4424622,
+    "seen": 1796211409.175136,
+    "ast_hash": "992f65fe78e258ee84e149177393b35f",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/components/watermark-preview/watermark-preview.component.spec.ts": {
-    "mtime": 1794987177.521052,
-    "seen": 1794987257.3654096,
-    "ast_hash": "88de470f7d4596300ac90d2b3f88100a",
+    "mtime": 1796208424.4543886,
+    "seen": 1796211409.1752486,
+    "ast_hash": "d5d8498a3cb52eb60a7fdb7550a6b53a",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/components/watermark-preview/watermark-preview.component.ts": {
-    "mtime": 1794987020.456783,
-    "seen": 1794987257.3654113,
-    "ast_hash": "d6ff659ee4e634e8cc482067ade7f5e2",
+    "mtime": 1796214100.1459603,
+    "seen": 1796214161.7362518,
+    "ast_hash": "ade906f58e41b7021552417ae6375d65",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/watermark-pdf.component.spec.ts": {
-    "mtime": 1794987199.7000844,
-    "seen": 1794987257.365415,
-    "ast_hash": "1892bf7bc9f1b2795e5b53f93daa5dd3",
+    "mtime": 1796208424.4543886,
+    "seen": 1796211409.175255,
+    "ast_hash": "cb0518f2730b72f0f58ce5972d828996",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/watermark-pdf.component.ts": {
-    "mtime": 1794987046.588188,
-    "seen": 1794987257.3654163,
+    "mtime": 1796208424.4543886,
+    "seen": 1796211409.175256,
     "ast_hash": "6ba3881e99076befb13866db8fe34a96",
     "semantic_hash": ""
   },
   "packages/contracts/src/watermark-pdf.ts": {
-    "mtime": 1794810333.889151,
-    "seen": 1794813836.9159977,
-    "ast_hash": "592c29c3a046c32b53cd962ad76f1b50",
+    "mtime": 1796208424.4828444,
+    "seen": 1796211409.1753216,
+    "ast_hash": "a5860a778d2b488a229695b88bd983dd",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/components/watermark-preview/watermark-preview.component.html": {
-    "mtime": 1794987032.6721148,
-    "seen": 1794987257.3655422,
-    "ast_hash": "13138aef285699a7ac8cb91ddba3cfe5",
+    "mtime": 1796208424.4543886,
+    "seen": 1796211409.1753936,
+    "ast_hash": "1b953ee866efda694e2a77ae38e00c0e",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/watermark-pdf.component.html": {
-    "mtime": 1794990690.85955,
-    "seen": 1794992406.6989968,
+    "mtime": 1796208424.4543886,
+    "seen": 1796211409.1753945,
     "ast_hash": "80bd2ea77830223b9ed09e4bd30d2c7f",
     "semantic_hash": ""
   },
   "docs/watermark-pdf-requirements.md": {
-    "mtime": 1794822105.6668315,
-    "seen": 1794826488.282112,
-    "ast_hash": "5e994be5cba488e53e0800574a93cc64",
+    "mtime": 1796208424.4637883,
+    "seen": 1796211409.1754541,
+    "ast_hash": "732bcc90d8303eeefeaae8a614659df1",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-token.service.spec.ts": {
-    "mtime": 1794813911.0939467,
-    "seen": 1794814340.3209884,
-    "ast_hash": "7524f54f78f31f757e9515b300ecd33e",
+    "mtime": 1796208424.4424622,
+    "seen": 1796211409.175134,
+    "ast_hash": "ac9a8b953f138a7e52784701d5ddb1f5",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-token.service.ts": {
-    "mtime": 1794813902.315784,
-    "seen": 1794814340.3209908,
-    "ast_hash": "398a7a9a3ac896e2ed0805e22f2445ad",
+    "mtime": 1796208424.4424622,
+    "seen": 1796211409.175135,
+    "ast_hash": "c6c33b04d2438f6620ecc68aecffc454",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-compliance.service.spec.ts": {
-    "mtime": 1794820912.282785,
-    "seen": 1794821803.371467,
-    "ast_hash": "16ef9cad184309918f059dda4000a15a",
+    "mtime": 1796208424.4377236,
+    "seen": 1796211409.175112,
+    "ast_hash": "172126f634bbe1333b62b7f9c97f1a90",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-compliance.service.ts": {
-    "mtime": 1794820899.1092203,
-    "seen": 1794821803.3714685,
-    "ast_hash": "62aa041b5b03378e9d0d30fcd4847f15",
+    "mtime": 1796208424.4377236,
+    "seen": 1796211409.1751132,
+    "ast_hash": "73ee74c55ba835b20c1f4c8d072a0233",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-font.service.spec.ts": {
-    "mtime": 1794818361.4494448,
-    "seen": 1794821803.3714736,
-    "ast_hash": "2738892ea4d8801cf5ce1cda0a7f9cb8",
+    "mtime": 1796208424.4393954,
+    "seen": 1796211409.175118,
+    "ast_hash": "a66a2834e75d2c532426c1d9f580d29c",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-font.service.ts": {
-    "mtime": 1794836976.9301915,
-    "seen": 1794837367.759034,
-    "ast_hash": "baff20061acccb533a0041a45afd7439",
+    "mtime": 1796208424.4393954,
+    "seen": 1796211409.1751194,
+    "ast_hash": "ab0bd7ee936ac037c585a6ba11c49ddb",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-storage.service.spec.ts": {
-    "mtime": 1794818285.2165935,
-    "seen": 1794821803.3714852,
-    "ast_hash": "b30b75117ced29de36cf4e54751cd69e",
+    "mtime": 1796208424.440401,
+    "seen": 1796211409.1751297,
+    "ast_hash": "5449b9544652c39003b4e18c6ca8b25f",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/watermark-pdf/watermark-storage.service.ts": {
-    "mtime": 1794818254.2492156,
-    "seen": 1794821803.3714862,
-    "ast_hash": "c1a4b9c0fba4e0515c11f82f24d0c120",
+    "mtime": 1796208424.4414482,
+    "seen": 1796211409.1751306,
+    "ast_hash": "7cb92fc80b1d1e96b1127ead40eb1a3a",
     "semantic_hash": ""
   },
   "scripts/benchmark-watermark.ts": {
-    "mtime": 1794821584.618848,
-    "seen": 1794821803.3716726,
-    "ast_hash": "9ae636731af8476a39790dec6096fd6c",
+    "mtime": 1796208424.4828444,
+    "seen": 1796211409.1753395,
+    "ast_hash": "10652f1a7d4423d5dd14b83725336675",
     "semantic_hash": ""
   },
   "docs/watermark-pdf-benchmark.md": {
-    "mtime": 1794821596.1863148,
-    "seen": 1794821803.3717644,
-    "ast_hash": "b7716490e50430d9017512f3d925f9b9",
+    "mtime": 1796208424.4637883,
+    "seen": 1796211409.175453,
+    "ast_hash": "e3c5ee59f5c43e08ea77b5aa7bd1d06b",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/guided-tour/guided-tour.service.spec.ts": {
-    "mtime": 1794833941.161929,
-    "seen": 1794834923.8379133,
-    "ast_hash": "43cbe71fdd0cdc2844394ce2422dc0d7",
+    "mtime": 1796208424.4357016,
+    "seen": 1796211409.1750555,
+    "ast_hash": "54c9dec4778c5f3b1c7fd6108d08eca3",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/guided-tour/guided-tour.service.ts": {
-    "mtime": 1794834827.3358734,
-    "seen": 1794834923.8379154,
-    "ast_hash": "d528f87f28f357fd4164bf3161c0c204",
+    "mtime": 1796208424.4367433,
+    "seen": 1796211409.175057,
+    "ast_hash": "0ba14cbcfb278451479b4d49277b9baa",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/guided-tour/pt-guided-tour.component.spec.ts": {
-    "mtime": 1794894030.251182,
-    "seen": 1794894305.9013603,
-    "ast_hash": "1fbdab139a53f4f3404c7c5ed6bb0cd0",
+    "mtime": 1796208424.4594154,
+    "seen": 1796211409.1752696,
+    "ast_hash": "eb08d0f32d639b0f14e6eb8bfa2077bf",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/guided-tour/pt-guided-tour.component.ts": {
-    "mtime": 1794894778.850149,
-    "seen": 1794899749.6570199,
-    "ast_hash": "3cb2a92ea2ed2d6a7a7e31c4b1c49d22",
+    "mtime": 1796208424.4594154,
+    "seen": 1796211409.1752708,
+    "ast_hash": "67efedd5abfa7af4677d4c27a82e893f",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/guided-tour/pt-guided-tour.component.html": {
-    "mtime": 1794894778.718385,
-    "seen": 1794899749.657138,
-    "ast_hash": "2da55722f9eae63e0d3fa864a2a94c7d",
+    "mtime": 1796214000.6569016,
+    "seen": 1796214161.7363913,
+    "ast_hash": "d33e158722647dc9ded6557edbe96f0b",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/components/watermark-thumbnails-panel/watermark-thumbnails-panel.component.spec.ts": {
-    "mtime": 1794990690.4791117,
-    "seen": 1794992406.6988661,
-    "ast_hash": "f368dfea14e6a6a15858b783b004e23a",
+    "mtime": 1796208424.4543886,
+    "seen": 1796211409.1752524,
+    "ast_hash": "ece375117d80689bf64e9ac0b71279c0",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/components/watermark-thumbnails-panel/watermark-thumbnails-panel.component.ts": {
-    "mtime": 1794990690.5795712,
-    "seen": 1794992406.6988683,
-    "ast_hash": "278d06fb7e70a6277c09e9d942993780",
+    "mtime": 1796214003.56999,
+    "seen": 1796214161.7362545,
+    "ast_hash": "2ee381ae5fb4ddd886edcb02d4d13f14",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/dropzone/dropzone.component.spec.ts": {
-    "mtime": 1794996555.816239,
-    "seen": 1794996599.8446186,
-    "ast_hash": "080527ab6a021d7493ca8e269af8badf",
+    "mtime": 1796208424.4594154,
+    "seen": 1796211409.1752608,
+    "ast_hash": "2ca7c3dc05506ca457d26d43398b29e7",
     "semantic_hash": ""
   },
   "package-lock.json": {

@@ -170,14 +170,14 @@ const RELATED_MAP: Record<string, string[]> = {
   styles: [`
     .explore-tools-section {
       width: 100%;
-      padding: 64px 0 80px;
-      background: var(--pt-bg-subtle, #f8fafc);
-      border-top: 1px solid var(--pt-soft-outline, #e2e8f0);
-      margin-top: 48px;
+      padding: 72px 0 88px;
+      background: var(--color-eggshell, #fdfcfc);
+      border-top: 1px solid var(--color-stone, #ebe8e4);
+      margin-top: 56px;
     }
 
     .container {
-      max-width: 1200px;
+      max-width: 1280px;
       margin: 0 auto;
       padding: 0 24px;
     }
@@ -187,56 +187,59 @@ const RELATED_MAP: Record<string, string[]> = {
     }
 
     .explore-header {
-      margin-bottom: 40px;
+      margin-bottom: 44px;
     }
 
     .explore-title {
-      font-size: 28px;
-      font-weight: 800;
-      color: var(--pt-navy, #0f172a);
+      font-family: var(--font-waldenburg, var(--pt-font-heading));
+      font-size: clamp(28px, 3.5vw, 36px);
+      font-weight: 300;
+      color: var(--color-ink, #000000);
       letter-spacing: -0.02em;
+      font-feature-settings: "ss01" on;
       margin: 0 0 10px;
-      line-height: 1.25;
+      line-height: 1.17;
     }
 
     .explore-subtitle {
-      font-size: 15px;
-      color: var(--pt-muted, #64748b);
+      font-size: 15.5px;
+      color: var(--color-smoke, #777169);
+      letter-spacing: 0.01em;
       margin: 0;
-      line-height: 1.5;
+      line-height: 1.55;
     }
 
     .explore-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 22px;
+      gap: 20px;
     }
 
     .explore-card {
       display: flex;
       flex-direction: column;
-      background: #ffffff;
-      border: 1px solid var(--pt-soft-outline, #e2e8f0);
-      border-radius: var(--pt-radius-lg, 14px);
-      padding: 24px;
+      background: var(--color-warm-taupe, #f5f3f1);
+      border: 1px solid transparent;
+      border-radius: 20px;
+      padding: 28px;
       text-decoration: none;
-      box-shadow: 0 1px 3px rgba(16, 24, 40, 0.05), 0 8px 24px -4px rgba(15, 118, 110, 0.04);
-      transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
       position: relative;
       height: 100%;
     }
 
     .explore-card:hover {
-      border-color: var(--pt-teal-100, #ccebe6);
-      transform: translateY(-3px);
-      box-shadow: 0 10px 24px -4px rgba(15, 118, 110, 0.12);
+      border-color: var(--color-stone, #ebe8e4);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-subtle);
     }
 
     .card-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 16px;
+      margin-bottom: 18px;
     }
 
     .icon-tile {
@@ -245,45 +248,44 @@ const RELATED_MAP: Record<string, string[]> = {
       justify-content: center;
       width: 44px;
       height: 44px;
-      border-radius: var(--pt-radius-md, 10px);
-      background: var(--pt-teal-50, #ECF7F5);
-      color: var(--pt-teal-700, #0F766E);
-      transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+      border-radius: 10px;
+      background: var(--color-stone, #ebe8e4);
+      color: var(--color-ink, #000000);
+      transition: background-color 0.2s ease;
     }
 
     .explore-card:hover .icon-tile {
-      background: var(--pt-teal-100, #CCEBE6);
-      color: var(--pt-teal-800, #0B5D57);
-      transform: scale(1.06);
+      background: var(--color-eggshell, #fdfcfc);
     }
 
     .tool-tag {
+      font-family: var(--font-geist-mono, monospace);
       font-size: 11px;
-      font-weight: 700;
-      padding: 3px 8px;
+      font-weight: 400;
+      padding: 4px 10px;
       border-radius: 9999px;
-      background: var(--pt-teal-50, #ecf7f5);
-      color: var(--pt-teal-700, #0f766e);
-      border: 1px solid var(--pt-teal-100, #ccebe6);
+      background: var(--color-eggshell, #fdfcfc);
+      color: var(--color-ink, #000000);
+      border: 1px solid #e5e5e5;
       letter-spacing: 0.02em;
     }
 
     .card-content {
       flex: 1;
-      margin-bottom: 16px;
+      margin-bottom: 18px;
     }
 
     .tool-title {
       font-size: 17px;
-      font-weight: 700;
-      color: var(--pt-navy, #0f172a);
+      font-weight: 500;
+      color: var(--color-ink, #000000);
       margin: 0 0 8px;
       line-height: 1.35;
     }
 
     .tool-desc {
-      font-size: 13.5px;
-      color: var(--pt-muted, #64748b);
+      font-size: 14px;
+      color: var(--color-smoke, #777169);
       margin: 0;
       line-height: 1.5;
     }
@@ -292,16 +294,16 @@ const RELATED_MAP: Record<string, string[]> = {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--pt-teal-700, #0f766e);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--color-ink, #000000);
       margin-top: auto;
       transition: gap 0.2s ease;
     }
 
     .explore-card:hover .card-footer {
       gap: 9px;
-      color: var(--pt-teal-800, #0b5d57);
+      color: var(--color-ink, #000000);
     }
 
     @media (max-width: 1024px) {

@@ -56,51 +56,51 @@ export class PressMediaKitComponent implements OnInit {
 
   readonly colorTokens: ColorToken[] = [
     {
-      name: 'Primary Navy',
-      role: 'Core brand identity, key navigation bars, and high-contrast containers',
-      hex: '#14213D',
-      rgb: 'rgb(20, 33, 61)',
-      cmyk: 'C:67 M:46 Y:0 K:76',
-      isDarkText: false
-    },
-    {
-      name: 'Teal Accent',
-      role: 'Action buttons, active highlights, links, and focal interactive elements',
-      hex: '#0F766E',
-      rgb: 'rgb(15, 118, 110)',
-      cmyk: 'C:87 M:0 Y:7 K:54',
-      isDarkText: false
-    },
-    {
-      name: 'Teal Hover',
-      role: 'Hover elevation states and darker active button borders',
-      hex: '#0B5D57',
-      rgb: 'rgb(11, 93, 87)',
-      cmyk: 'C:88 M:0 Y:6 K:64',
-      isDarkText: false
-    },
-    {
-      name: 'Deep Ink',
-      role: 'Primary typography, readable headlines, and deep text contrast',
-      hex: '#0B1220',
-      rgb: 'rgb(11, 18, 32)',
-      cmyk: 'C:66 M:44 Y:0 K:87',
-      isDarkText: false
-    },
-    {
-      name: 'Canvas White',
-      role: 'Page canvas, primary cards, and editorial content backgrounds',
-      hex: '#FFFFFF',
-      rgb: 'rgb(255, 255, 255)',
-      cmyk: 'C:0 M:0 Y:0 K:0',
+      name: 'Eggshell Canvas',
+      role: 'Page canvas, button surfaces, and card surfaces — warm off-white for calm reading',
+      hex: '#FDFCFC',
+      rgb: 'rgb(253, 252, 252)',
+      cmyk: 'C:0 M:0 Y:0 K:1',
       isDarkText: true
     },
     {
-      name: 'Amber Highlight',
-      role: 'Status badges, live indicators, and special highlights',
-      hex: '#D97706',
-      rgb: 'rgb(217, 119, 6)',
-      cmyk: 'C:0 M:45 Y:97 K:15',
+      name: 'Warm Taupe',
+      role: 'Section bands, feature cards, and secondary surface level',
+      hex: '#F5F3F1',
+      rgb: 'rgb(245, 243, 241)',
+      cmyk: 'C:3 M:4 Y:5 K:0',
+      isDarkText: true
+    },
+    {
+      name: 'Stone Hairline',
+      role: 'Hairline borders, dividers, and icon plate backgrounds',
+      hex: '#EBE8E4',
+      rgb: 'rgb(235, 232, 228)',
+      cmyk: 'C:7 M:8 Y:10 K:0',
+      isDarkText: true
+    },
+    {
+      name: 'Pure Ink',
+      role: 'Primary typography, filled pill CTAs, navigation, and crisp editorial contrast',
+      hex: '#000000',
+      rgb: 'rgb(0, 0, 0)',
+      cmyk: 'C:0 M:0 Y:0 K:100',
+      isDarkText: false
+    },
+    {
+      name: 'Violet Spark',
+      role: 'Product visual accent inside signature spinners and artwork highlights',
+      hex: '#0447FF',
+      rgb: 'rgb(4, 71, 255)',
+      cmyk: 'C:98 M:72 Y:0 K:0',
+      isDarkText: false
+    },
+    {
+      name: 'Ember Orange',
+      role: 'Secondary product artwork spark paired cleanly with Violet Spark inside illustrations',
+      hex: '#FF4704',
+      rgb: 'rgb(255, 71, 4)',
+      cmyk: 'C:0 M:72 Y:98 K:0',
       isDarkText: false
     }
   ];
@@ -116,8 +116,8 @@ export class PressMediaKitComponent implements OnInit {
       previewUrl: '/pdftailor-logo.svg',
       downloadUrl: '/pdftailor-logo.svg',
       bgMode: 'light',
-      description: 'The standard horizontal brandmark featuring the tailored document emblem and Sora wordmark.',
-      guidelines: 'Use on white or light neutral backgrounds. Maintain at least 24px clear margin around all sides.'
+      description: 'The standard horizontal brandmark featuring the Studio Notebook emblem and wordmark.',
+      guidelines: 'Use on Eggshell (#FDFCFC) or Warm Taupe (#F5F3F1) backgrounds. Maintain at least 24px clear margin around all sides.'
     },
     {
       id: 'logo-white-svg',
@@ -129,8 +129,8 @@ export class PressMediaKitComponent implements OnInit {
       previewUrl: '/pdftailor-logo-white.svg',
       downloadUrl: '/pdftailor-logo-white.svg',
       bgMode: 'dark',
-      description: 'The inverted white wordmark variant designed specifically for dark backgrounds, navy containers, and video overlays.',
-      guidelines: 'Exclusively for dark navy (#14213D) or black backgrounds. Do not apply over light surfaces.'
+      description: 'The inverted Eggshell wordmark variant designed specifically for Pure Ink (#000000) containers and video overlays.',
+      guidelines: 'Exclusively for Pure Ink (#000000) or deep charcoal backgrounds. Do not apply over light surfaces.'
     },
     {
       id: 'mark-teal-svg',
@@ -142,7 +142,7 @@ export class PressMediaKitComponent implements OnInit {
       previewUrl: '/pdftailor-icon.svg',
       downloadUrl: '/pdftailor-icon.svg',
       bgMode: 'light',
-      description: 'Standalone tailored document symbol for mobile app icons, favicons, social avatars, and square containers.',
+      description: 'Standalone tailored document symbol with signature spark for mobile app icons, favicons, and avatars.',
       guidelines: 'Minimum rendering size is 24 × 24 px. Do not alter internal proportions.'
     },
     {
@@ -155,7 +155,7 @@ export class PressMediaKitComponent implements OnInit {
       previewUrl: '/pdftailor-icon-white.svg',
       downloadUrl: '/pdftailor-icon-white.svg',
       bgMode: 'dark',
-      description: 'White monochrome tailored document emblem with luminous teal accent for dark backgrounds.',
+      description: 'White monochrome tailored document emblem for dark surfaces.',
       guidelines: 'Use on dark surfaces or inverted themes.'
     },
     {
