@@ -444,7 +444,7 @@
 
 /* RIGHT SIDEBAR ACTION PANEL */
 .sidebar-action-panel {
-  width: 380px;
+  width: var(--pt-workspace-sidebar-width, 360px);
   flex-shrink: 0;
   background: var(--color-eggshell, #fdfcfc);
   border-left: 1px solid var(--color-stone, #ebe8e4);

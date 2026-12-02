@@ -53,14 +53,14 @@ describe('hero-particle-icons sampling utilities', () => {
     const wordGeom = sampleParticlesFromImageData('word', img, DESKTOP_PARTICLE_COUNT, 520, 500);
     const imageGeom = sampleParticlesFromImageData('image', img, DESKTOP_PARTICLE_COUNT, 520, 500);
 
-    expect(pdfGeom.count).toBeGreaterThanOrEqual(9000);
-    expect(pdfGeom.count).toBeLessThanOrEqual(14000);
+    expect(pdfGeom.count).toBeGreaterThanOrEqual(20000);
+    expect(pdfGeom.count).toBeLessThanOrEqual(28000);
     expect(wordGeom.count).toBeGreaterThan(pdfGeom.count);
     expect(imageGeom.count).toBeLessThan(pdfGeom.count);
 
-    const navy = hexToRgbNormalized(HERO_PARTICLE_COLORS.baseNavyHex);
+    const navy = hexToRgbNormalized(HERO_PARTICLE_COLORS.baseInkHex);
     const pdfAccent = hexToRgbNormalized(HERO_PARTICLE_COLORS.pdfAccentHex);
-    const teal = hexToRgbNormalized(HERO_PARTICLE_COLORS.accentTealHex);
+    const teal = hexToRgbNormalized(HERO_PARTICLE_COLORS.accentVioletHex);
 
     let navyCount = 0;
     let accentOrTealCount = 0;
@@ -89,9 +89,9 @@ describe('hero-particle-icons sampling utilities', () => {
       if (isAccent) accentOrTealCount++;
     }
 
-    // ~85% Ocean Navy base & ~15% accent/teal dots centered in viewport
+    // ~80-92% Studio Ink base & remainder signature accents centered in viewport
     const navyRatio = navyCount / pdfGeom.count;
-    expect(navyRatio).toBeGreaterThan(0.76);
+    expect(navyRatio).toBeGreaterThan(0.74);
     expect(navyRatio).toBeLessThan(0.92);
     expect(accentOrTealCount).toBeGreaterThan(0);
     expect(sumX / pdfGeom.count).toBeGreaterThan(200);

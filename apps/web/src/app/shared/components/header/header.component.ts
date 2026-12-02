@@ -1,13 +1,14 @@
 import { Component, ElementRef, HostListener, inject, signal, computed } from '@angular/core';
-import { RouterLink, Router } from '@angular/router';
+import { RouterLink, RouterLinkActive, Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ToolRegistryService } from '../../../core/services/tool-registry.service';
+import { LayoutService } from '../../../core/services/layout.service';
 import { ToolDefinition } from '@paperflow/contracts';
 
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [RouterLink, TranslatePipe],
+  imports: [RouterLink, RouterLinkActive, TranslatePipe],
   templateUrl: './header.component.html',
   styleUrl: './header.component.css'
 })
@@ -15,12 +16,12 @@ export class HeaderComponent {
   private readonly elementRef = inject(ElementRef);
   private readonly router = inject(Router);
   readonly toolRegistry = inject(ToolRegistryService);
+  readonly layoutService = inject(LayoutService);
 
-  activeMenu = signal<'convert' | 'all' | null>(null);
-  mobileMenuOpen = signal<boolean>(false);
+  activeMenu = signal<'all' | null>(null);
   mobileConvertOpen = signal<boolean>(false);
-  mobileAllOpen = signal<boolean>(false);
-  private closeTimer: any = null;
+  readonly mobileMenuOpen = computed(() => this.layoutService.isMobileSidebarOpen());
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   // In-place Header Search State
   isSearchOpen = signal<boolean>(false);
@@ -145,12 +146,12 @@ export class HeaderComponent {
     }
   }
 
-  openMenu(menu: 'convert' | 'all'): void {
+  openMenu(menu: 'all' = 'all'): void {
     this.cancelCloseMenu();
     this.activeMenu.set(menu);
   }
 
-  toggleMenu(menu: 'convert' | 'all'): void {
+  toggleMenu(menu: 'all' = 'all'): void {
     if (this.activeMenu() === menu) {
       this.closeMenu();
     } else {
@@ -177,21 +178,17 @@ export class HeaderComponent {
   }
 
   toggleMobileMenu(): void {
-    this.mobileMenuOpen.set(!this.mobileMenuOpen());
+    this.closeMenu();
+    this.layoutService.toggleMobileSidebar();
+  }
+
+  toggleMobileConvert(): void {
+    this.mobileConvertOpen.update((open) => !open);
   }
 
   closeMobileMenu(): void {
-    this.mobileMenuOpen.set(false);
+    this.layoutService.closeMobileSidebar();
     this.mobileConvertOpen.set(false);
-    this.mobileAllOpen.set(false);
-  }
-
-  toggleMobileSection(section: 'convert' | 'all'): void {
-    if (section === 'convert') {
-      this.mobileConvertOpen.set(!this.mobileConvertOpen());
-    } else {
-      this.mobileAllOpen.set(!this.mobileAllOpen());
-    }
   }
 
   @HostListener('document:click', ['$event'])

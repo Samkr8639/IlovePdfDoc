@@ -1,16 +1,34 @@
 .app-layout {
   min-height: 100vh;
+  width: 100%;
   display: flex;
   flex-direction: column;
 }
+
+.app-shell-frame {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
 .app-main {
   flex: 1;
-  padding-top: var(--header-height, 68px);
+  min-width: 0;
+  width: 100%;
+  padding-top: var(--header-height, 64px);
   min-height: 100vh;
   box-sizing: border-box;
 }
 
-/* Suppress footer and lock viewport when any tool is in organize/workspace mode */
+@media (max-width: 1024px) {
+  .app-main {
+    padding-top: 60px;
+  }
+}
+
+/* Suppress footer & back-to-top inside active tool workspaces */
 .app-layout.workspace-active app-footer,
 .app-layout.workspace-active app-back-to-top,
 app-footer.workspace-hidden,
@@ -29,10 +47,17 @@ app-back-to-top.workspace-hidden,
   overflow: hidden;
 }
 
+.app-layout.workspace-active .app-shell-frame,
+:host:has(.tool-page.organize-mode) .app-shell-frame,
+.app-layout:has(.tool-page.organize-mode) .app-shell-frame {
+  height: 100vh;
+  overflow: hidden;
+}
+
 .app-layout.workspace-active .app-main,
 :host:has(.tool-page.organize-mode) .app-main,
 .app-layout:has(.tool-page.organize-mode) .app-main {
-  padding-top: var(--header-height, 68px) !important;
+  padding-top: var(--header-height, 64px) !important;
   height: 100vh !important;
   box-sizing: border-box !important;
   overflow: hidden !important;

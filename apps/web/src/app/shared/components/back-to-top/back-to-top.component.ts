@@ -1,4 +1,5 @@
-import { Component, HostListener, signal } from '@angular/core';
+import { Component, HostListener, inject, signal } from '@angular/core';
+import { SmoothScrollService } from '../../../core/services/smooth-scroll.service';
 
 @Component({
   selector: 'app-back-to-top',
@@ -72,6 +73,7 @@ import { Component, HostListener, signal } from '@angular/core';
   `]
 })
 export class BackToTopComponent {
+  private readonly smoothScroll = inject(SmoothScrollService);
   readonly isVisible = signal<boolean>(false);
 
   @HostListener('window:scroll', [])
@@ -81,9 +83,6 @@ export class BackToTopComponent {
   }
 
   scrollToTop(): void {
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth'
-    });
+    this.smoothScroll.scrollToTop(false);
   }
 }

@@ -397,7 +397,7 @@
 
 /* RIGHT SIDEBAR: OPTIONS */
 .sidebar-action-panel {
-  width: 380px;
+  width: var(--pt-workspace-sidebar-width, 360px);
   background: var(--color-eggshell, #fdfcfc);
   border-left: 1px solid var(--color-stone, #ebe8e4);
   display: flex;

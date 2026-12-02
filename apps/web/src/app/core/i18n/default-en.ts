@@ -120,7 +120,7 @@ export const DEFAULT_EN_TRANSLATIONS: Record<string, any> = {
                    "LINK_CONTACT":  "Contact \u0026 Support",
                    "LINK_BLOG":  "Blog \u0026 Guides",
                    "LINK_PRESS":  "Press \u0026 Media Kit",
-                   "COPYRIGHT":  "Â© 2026 PDFTailor. All rights reserved. 100% In-Browser Privacy Guarantee."
+                   "COPYRIGHT":  "© 2026 PDFTailor. All rights reserved. 100% In-Browser Privacy Guarantee."
                },
     "SPLIT_PDF":  {
                       "TITLE":  "Split PDF",

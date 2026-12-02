@@ -86,7 +86,7 @@ All CSS variables are defined inside `:root` in [`apps/web/src/styles.css`](../a
 ## 4. Spacing, Shapes & Elevation
 
 - **Base grid unit:** `4px` (`--spacing-4` to `--spacing-160`).
-- **Page max-width:** `--page-max-width: 1280px` (narrow editorial container `960px`, full-bleed workspaces flex `100%`).
+- **Fluid Full-Width Layout:** Primary shells, header, hero, tool grids, editorial sections, and footer consume the full device width dynamically (`--page-max-width: 100%`) with responsive horizontal edge gutters (`padding-inline: clamp(16px, 3vw, 56px)`), adapting seamlessly from `320px` mobile to `2560px+` ultrawide viewports. Multi-column tool grids use fluid auto-fit/breakpoint columns (`1` col mobile -> `2` cols tablet -> `4–5` cols desktop/ultrawide). Only long-form reading prose containers (legal/whitepaper articles, FAQs) keep a comfortable `960px` reading measure inside their fluid full-width band.
 - **Border Radii:**
   - Pill buttons & status/filter tags: `9999px` (`--radius-full`)
   - Large showcase cards & modals: `24px` (`--radius-large-cards`)
@@ -102,26 +102,36 @@ All CSS variables are defined inside `:root` in [`apps/web/src/styles.css`](../a
 
 ## 5. App Shell
 
-- **Sticky Header:** Height `--header-height: 64px` (`56px` on mobile `<= 768px`), solid `#fdfcfc` canvas, `1px solid #ebe8e4` hairline bottom border. Monochrome Ink PDFTailor SVG mark (`/pdftailor-logo.svg`), Inter `14px/500` nav links, pill search input (`9999px`), zero heavy shadows.
-- **Footer:** Alternating Warm Taupe / Eggshell footer band separated by `1px solid #ebe8e4`, `Inter` link columns, mono copyright metadata.
+- **Navbar (`navbar.gallery` — `Tiquo` / `Formable` / `ActNow` Studio Pill Synthesis):**
+  - **Floating Pill Studio Header (Home, Upload Heroes, Editorial & Static Pages):** Detached top-centered frosted capsule (`top: 12px`, `height: 58px`, `border-radius: 9999px`, `width: calc(100% - 2 * clamp(16px, 3vw, 40px))`, `background: rgba(253, 252, 252, 0.9)`, `backdrop-filter: blur(18px) saturate(160%)`, `1px solid #ebe8e4` hairline border, `--shadow-subtle`). Zero left sidebar navigation component anywhere in the app.
+  - **Docked Studio Header (Active Tool Workspaces `.workspace-active`):** Transitions smoothly to a flush `64px` top bar (`border-radius: 0`, `border-bottom: 1px solid #ebe8e4`) so PDF editing canvases retain full vertical height.
+  - **3 Balanced Zones (Minimal Pill Tray + Sleek Search, Zero Trailing CTA):**
+    1. **Left Lockup:** Original monochrome Ink `PDFTailor` SVG wordmark (`/pdftailor-logo.svg`).
+    2. **Center Segmented Nav Tray:** Warm Taupe (`#f5f3f1`) `9999px` pill container with 4 concise items: `Merge PDF`, `Split PDF`, `Compress PDF`, and `All PDF Tools` (`Inter 13.5px/500`).
+    3. **Right Minimal Search Pill & Mobile Drawer Trigger:** Compact `146px -> 268px` focus-expanding pill (`height: 34px`, subtle hairline `#ebe8e4`, `Search...` placeholder + `/` shortcut badge, zero trailing CTA after search) opening a minimal `320px` single-line command-palette results popover, plus circular hamburger button triggering the responsive mobile navigation popover on `<= 1024px`.
+  - **Bento Mega-Menu (`All PDF Tools`):** Detached `24px` showcase popover pairing an Obsidian Ink (`#0d0c0b`) **Client-Side WASM Spotlight** card (`100% Private Document Suite` + workflow chain) with 5 evenly balanced tool columns (`grid-template-columns: repeat(5, minmax(0, 1fr))` on desktop, `3` columns on compact screens) using original monochrome Lucide stroke SVG icon plates (`10px`) and `Live`/`Soon` pills.
+  - **Navbar Scroll Progress Indicator:** Integrated `2px` `#000000` Ink stroke anchored cleanly inside the navbar tracking page scroll progress (`0% -> 100%`) via GSAP `ScrollTrigger` (`scrub: true`).
+- **Mobile Navigation Popover (`<= 1024px`):** Clean floating frosted Eggshell card (`border-radius: 20px`) inside `<app-header>` containing primary tool links, collapsible conversion grid, and privacy/security quick links (`data-lenis-prevent` scrollable).
+- **Statement Editorial Footer (`app-footer`, inspired by `footer.design`):** Full-width Obsidian Ink (`#0d0c0b`) surface contrasting cleanly against the light Eggshell/Warm Taupe page canvas, separated into hairline-divided (`#24221f`) zones: top brand manifesto + live `"In-Browser WASM Engine · Operational"` pulse chip + Trust pills + inverted Eggshell CTA pill; fluid multi-column directory grid with `Geist Mono` uppercase headings; utility strip (26-language upward flyout selector, UTF-8 `©` copyright, social icon pills); and a monumental edge-to-edge cropped `PDFTailor` wordmark along the bottom baseline.
 
 ---
 
 ## 6. Page Templates
 
 ### 6.1 Home Page
-- Warm Eggshell `#fdfcfc` hero with centered/editorial `48px` Waldenburg `300` headline, calm Smoke `#777169` subcopy, Interactive category switcher tabs (`9999px` pills), and `20px` Flat Warm Taupe tool cards containing `#ebe8e4` Stone `10px` icon plates and Geist Mono category pills.
-- Alternating bands (`#fdfcfc` / `#f5f3f1`) separated cleanly by `1px solid #ebe8e4` Stone hairlines.
+- Warm Eggshell `#fdfcfc` hero with asymmetric 2-column layout (`hero-asymmetric-grid`) spanning full fluid width: left editorial headline (`48px–56px` Waldenburg `300`, crisp Ink `#000000` with tactile highlighted phrase & stacked pill CTAs) + right kinetic WebGL2/2D `<app-hero-particles>` stage (`24,000` desktop / `10,500` mobile density, `#000000` Ink + `#44403b` Graphite base particles paired with `#0447ff` Violet Spark & `#ff4704` Ember Orange icon detail sparks over Warm Taupe `#f5f3f1` / `#ece8e2` subtle studio radial plate and `#ebe8e4` hairline border).
+- Interactive category switcher tabs (`9999px` pills), fluid auto-fitting `20px` Flat Warm Taupe tool cards containing `#ebe8e4` Stone `10px` icon plates and Geist Mono category pills.
+- Alternating bands (`#fdfcfc` / `#f5f3f1`) separated cleanly by `1px solid #ebe8e4` Stone hairlines with GSAP `ScrollTrigger` progressive section choreography.
 
 ### 6.2 Tool Page — Upload Hero State
 - `.unified-hero-section`: Flat Eggshell `#fdfcfc` surface with `1px solid #ebe8e4` bottom border, visible `48px` Waldenburg `300` `.tool-h1`, `18px` `.hero-subtitle`, centered `<app-dropzone>` (`24px` showcase container with architectural dotted grid and Ember Orange `#ff4704` interactive rim accent).
 - Editorial sections below fold (Features, How-To Steps, FAQs, Explore More Tools) alternate `#fdfcfc` and `#f5f3f1` with `20px` flat cards and `9999px` Ink Geist Mono step badges.
 
 ### 6.3 Tool Page — Workspace State (Organize / Convert / Edit / Sign / Watermark)
-- Full-viewport workspace (`100vh - 64px`) split cleanly:
+- Full-viewport workspace (`100vh - 64px`) split cleanly across desktop and mobile:
   - **Optional Top Toolbar (`48–54px`):** Eggshell `#fdfcfc`, `1px solid #ebe8e4` bottom hairline, `9999px` mode/action/zoom pills.
   - **Center Viewport:** Warm Taupe `#f5f3f1` drafting table canvas with white document cards (`20px` radius for file cards; crisp `#ffffff` paper sheets for interactive PDF viewers), floating `9999px` Eggshell dock or `#000000` Ink bottom capsule navigation bar.
-  - **Right Properties Sidebar (`340px–380px`):** Eggshell `#fdfcfc`, `1px solid #ebe8e4` left hairline, Waldenburg `300` `.sidebar-title`/`.sidebar-heading`, Geist Mono section labels, `9999px` `#000000` Filled Pill sticky primary CTA at footer, responsive slide-over drawer (`<= 768px`) with `#000000` mobile gear FAB and fixed mobile convert bar.
+  - **Unified Right Properties Sidebar (`--pt-workspace-sidebar-width: 360px`):** Consistent across every tool page (`merge-pdf`, `pdf-to-word`, `word-to-pdf`, `pdf-to-excel`, `excel-to-pdf`, `powerpoint-to-pdf`, `pdf-to-powerpoint`, `pdf-to-jpg`, `jpg-to-pdf`, `edit-pdf`, `sign-pdf`, `watermark-pdf`, `tool-placeholder`): Eggshell `#fdfcfc` canvas, `1px solid #ebe8e4` left hairline, Waldenburg `300` `.sidebar-title`/`.sidebar-heading`, Geist Mono section labels, `9999px` `#000000` Filled Pill sticky primary CTA at footer, narrowing to `300px` on tablet (`<= 1024px`) and converting cleanly into a fixed slide-over drawer (`88vw`, max `360px`) with `#000000` mobile gear FAB + bottom sticky action bar on `<= 768px`.
 
 ### 6.4 Processing & Result States
 - **Processing (`<app-processing-state>`):** Centered Eggshell card, `36px` Waldenburg `300` status heading, SVG orbital spark spinner (`#0447ff` -> `#ff4704`) rotating inside `#ebe8e4` ring track, Outline Pill cancel button.
@@ -144,17 +154,18 @@ All CSS variables are defined inside `:root` in [`apps/web/src/styles.css`](../a
 
 ## 8. Behaviour & Responsive Rules
 
-- **Desktop (`>= 1025px`):** Full multi-column workspace layout with fixed right properties sidebar and optional left thumbnail rail.
-- **Tablet (`<= 1024px`):** Sidebars narrow smoothly (`300px–320px`); 4-column editorial grids collapse to 2 columns.
-- **Mobile (`<= 768px`):** Header shrinks to `56px`; right sidebar converts into fixed off-canvas drawer (`88vw`, max `360px`) triggered by floating `#000000` gear FAB; fixed bottom `.mobile-convert-bar` houses `9999px` Filled Pill CTA. Zero horizontal overflow (`scrollWidth <= clientWidth`).
+- **Desktop (`>= 1025px`):** Full device width fluid container (`padding-inline: clamp(16px, 3vw, 56px)`) with the Floating Pill Studio Navbar across Home, Upload Heroes & Editorial pages, plus standardized `360px` right properties sidebars + left page thumbnail rails inside active tool workspaces.
+- **Tablet (`<= 1024px`):** Workspace right sidebars narrow cleanly (`300px`); editorial and tool grids scale fluidly to 2–3 columns; top nav links fold into the floating frosted `.mobile-nav-popover` menu triggered from the circular header hamburger button.
+- **Mobile (`<= 768px`):** Header adapts cleanly (`54px` floating capsule / `60px` docked bar in workspaces); Home displays clean full-width hero + 1-column cards; tool workspaces convert the right options sidebar into a fixed off-canvas drawer (`88vw`, max `360px`) triggered by floating `#000000` gear FAB + fixed bottom `.mobile-convert-bar`. Zero horizontal overflow (`scrollWidth <= clientWidth`).
 
 ---
 
 ## 9. Accessibility & Motion
 
 - High-contrast `#000000` focus-visible rings (`2px solid #000000`, `outline-offset: 2px`) across all buttons, links, inputs, and interactive cards.
-- Global `.skip-link` in Ink Pill style (`9999px`) and full `@media (prefers-reduced-motion: reduce)` safeguard disabling transitions/animations when requested.
-- Mechanical transitions (`150ms–200ms`) replacing bouncy scales/glows.
+- Global `.skip-link` in Ink Pill style (`9999px`) and full `@media (prefers-reduced-motion: reduce)` safeguard disabling Lenis smooth scrolling, GSAP ScrollTrigger reveals, parallax depth, particle physics RAF, and transitions when requested.
+- **Smooth Scroll & Elevated GSAP `ScrollTrigger` Choreography:** Document scrolling uses `lenis` synchronized with `gsap.ticker` and `ScrollTrigger.update` via `SmoothScrollService`, automatically exempted (`data-lenis-prevent`) on locked active tool workspaces (`.workspace-active`, `.organize-mode`), scrollable drawers, and modals. Across scrolling pages, GSAP `ScrollTrigger` drives: (1) continuous scrubbed navbar scroll progress hairline (`scrub: true`), (2) section heading/eyebrow unmasks and staggered card waves (`start: 'top 84%'`, `y: 36 -> 0`, `scale: 0.975 -> 1`, `power3.out`), (3) scrubbed mockup depth parallax (`scrub: 0.6`) on showcase visual containers, and (4) Obsidian footer wordmark baseline reveal — recalculated post-render via `afterNextRender` / frame-settled refresh.
+- Mechanical UI hover/focus transitions (`150ms–200ms`) replacing bouncy scales/glows.
 
 ---
 

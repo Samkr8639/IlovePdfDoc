@@ -73,8 +73,8 @@ import { Component, input } from '@angular/core';
         width: 100%;
         height: auto;
         border-left: none;
-        border-top: 1px solid var(--pt-soft-outline, #E4E7EC);
-        box-shadow: 0 -4px 12px rgba(16, 24, 40, 0.06);
+        border-top: 1px solid var(--color-stone, #ebe8e4);
+        box-shadow: var(--shadow-subtle);
       }
     }
   `]

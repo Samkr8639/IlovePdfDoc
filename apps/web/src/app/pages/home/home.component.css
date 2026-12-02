@@ -9,29 +9,32 @@
    ========================================================================== */
 .hero-tools-canvas-zone {
   position: relative;
-  background: var(--color-eggshell, #fdfcfc);
+  background-color: var(--color-eggshell, #fdfcfc);
+  background-image: radial-gradient(rgba(68, 64, 59, 0.065) 1px, transparent 1px);
+  background-size: 28px 28px;
   border-bottom: 1px solid var(--color-stone, #ebe8e4);
 }
 
 .hero-section {
   position: relative;
-  padding: 56px 0 36px;
-  background: transparent;
+  padding: clamp(36px, 4vw, 60px) 0 36px;
+  background: linear-gradient(180deg, rgba(253, 252, 252, 0.35) 0%, rgba(253, 252, 252, 0.96) 100%);
 }
 
 .hero-inner-container {
   position: relative;
   z-index: 1;
-  max-width: var(--page-max-width, 1280px);
+  width: 100%;
+  max-width: var(--page-max-width, 100%);
   margin: 0 auto;
 }
 
 .hero-asymmetric-grid {
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 56px;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: clamp(28px, 4vw, 64px);
   align-items: center;
-  margin-bottom: 48px;
+  margin-bottom: 44px;
 }
 
 .hero-left-col {
@@ -71,18 +74,23 @@
 /* Display Headline: Waldenburg Weight 300, -0.02em Tracking */
 .hero-headline {
   font-family: var(--font-waldenburg);
-  font-size: clamp(36px, 4.4vw, 56px);
+  font-size: clamp(36px, 4.4vw, 60px);
   font-weight: 300;
-  line-height: 1.08;
+  line-height: 1.06;
   letter-spacing: -0.02em;
   font-feature-settings: 'ss01' 1;
   color: var(--color-ink, #000000);
-  margin: 0 0 28px;
-  max-width: 620px;
+  margin: 0 0 26px;
+  max-width: 680px;
 }
 
 .headline-accent {
-  color: var(--color-smoke, #777169);
+  color: var(--color-ink, #000000);
+  background: linear-gradient(180deg, transparent 74%, var(--color-stone, #ebe8e4) 74%);
+  padding: 0 3px 1px;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 /* Signature Filled (#000000) + Outline (#fdfcfc) Pill CTAs */
@@ -115,9 +123,9 @@
   font-weight: 400;
   line-height: 1.55;
   letter-spacing: 0.01em;
-  color: var(--color-smoke, #777169);
-  margin: 0 0 18px;
-  max-width: 520px;
+  color: var(--color-graphite, #44403b);
+  margin: 0 0 20px;
+  max-width: 560px;
 }
 
 .hero-trust-row {
@@ -131,14 +139,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 5px 11px;
   border-radius: var(--radius-tags, 9999px);
-  background: var(--color-eggshell, #fdfcfc);
+  background: var(--color-warm-taupe, #f5f3f1);
   border: 1px solid var(--color-stone, #ebe8e4);
   font-family: var(--font-geist-mono, monospace);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 400;
-  color: var(--color-graphite, #44403b);
+  color: var(--color-ink, #000000);
 }
 
 .trust-chip svg {
@@ -328,13 +336,12 @@
 
 .tools-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
   gap: 20px;
 }
 
-@media (min-width: 1560px) {
+@media (min-width: 1600px) {
   .tools-grid {
-    grid-template-columns: repeat(4, 1fr);
     gap: 24px;
   }
 }
@@ -459,9 +466,10 @@
   align-items: center;
   justify-content: center;
   gap: 20px;
-  max-width: var(--page-max-width, 1280px);
+  width: 100%;
+  max-width: var(--page-max-width, 100%);
   margin: 0 auto;
-  padding: 0 32px 56px;
+  padding: 0 var(--page-gutter, clamp(16px, 3vw, 56px)) 56px;
 }
 
 .tools-bottom-border-divider .divider-line {

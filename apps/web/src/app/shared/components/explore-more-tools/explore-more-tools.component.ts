@@ -177,9 +177,10 @@ const RELATED_MAP: Record<string, string[]> = {
     }
 
     .container {
-      max-width: 1280px;
+      width: 100%;
+      max-width: var(--page-max-width, 100%);
       margin: 0 auto;
-      padding: 0 24px;
+      padding: 0 var(--page-gutter, clamp(16px, 3vw, 56px));
     }
 
     .text-center {
@@ -211,7 +212,7 @@ const RELATED_MAP: Record<string, string[]> = {
 
     .explore-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
       gap: 20px;
     }
 

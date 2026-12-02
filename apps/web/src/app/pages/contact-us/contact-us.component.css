@@ -36,9 +36,9 @@
 
 .contact-container {
   width: 100%;
-  max-width: 1180px;
+  max-width: var(--page-max-width, 100%);
   margin: 0 auto;
-  padding: 0 32px;
+  padding: 0 var(--page-gutter, clamp(16px, 3vw, 56px));
   display: grid;
   grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
   gap: 56px;

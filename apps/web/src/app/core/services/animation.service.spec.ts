@@ -29,4 +29,11 @@ describe('AnimationService', () => {
     const el = document.createElement('div');
     expect(() => service.fadeSlideIn(el)).not.toThrow();
   });
+
+  it('should safely handle animateScrollSections and bindGlobalScrollEffects without throwing', () => {
+    const el = document.createElement('div');
+    el.innerHTML = '<div class="pt-home-card"></div><div class="window-mockup"></div>';
+    expect(() => service.animateScrollSections(el)).not.toThrow();
+    expect(() => service.bindGlobalScrollEffects()).not.toThrow();
+  });
 });

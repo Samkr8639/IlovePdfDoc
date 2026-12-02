@@ -26,9 +26,9 @@
 /* Base Content Container */
 .about-container {
   width: 100%;
-  max-width: 1180px;
+  max-width: var(--page-max-width, 100%);
   margin: 0 auto;
-  padding: 0 32px;
+  padding: 0 var(--page-gutter, clamp(16px, 3vw, 56px));
 }
 
 @media (max-width: 768px) {

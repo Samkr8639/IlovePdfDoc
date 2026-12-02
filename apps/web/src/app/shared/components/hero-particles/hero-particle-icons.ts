@@ -12,34 +12,36 @@ export const HERO_PARTICLE_ICONS: readonly HeroParticleIconMeta[] = [
     id: 'pdf',
     label: 'PDF',
     ariaLabel: 'Dotted PDF icon',
-    accentHex: '#E5484D',
+    accentHex: '#FF4704',
   },
   {
     id: 'word',
     label: 'Word',
     ariaLabel: 'Dotted Word icon',
-    accentHex: '#2B6CB0',
+    accentHex: '#0447FF',
   },
   {
     id: 'image',
     label: 'Image',
     ariaLabel: 'Dotted Image icon',
-    accentHex: '#0F766E',
+    accentHex: '#FF4704',
   },
 ] as const;
 
 export const HERO_PARTICLE_COLORS = {
-  baseNavyHex: '#14213D',
-  accentTealHex: '#0F766E',
-  pdfAccentHex: '#E5484D',
-  wordAccentHex: '#2B6CB0',
-  imageAccentHex: '#0F766E',
+  baseInkHex: '#000000',
+  baseNavyHex: '#000000',
+  accentTealHex: '#0447FF',
+  accentVioletHex: '#0447FF',
+  pdfAccentHex: '#FF4704',
+  wordAccentHex: '#0447FF',
+  imageAccentHex: '#FF4704',
 } as const;
 
-export const DESKTOP_PARTICLE_COUNT = 11500;
-export const MOBILE_PARTICLE_COUNT = 5400;
-export const FALLBACK_2D_PARTICLE_COUNT = 5200;
-export const FALLBACK_2D_MOBILE_COUNT = 3200;
+export const DESKTOP_PARTICLE_COUNT = 24000;
+export const MOBILE_PARTICLE_COUNT = 10500;
+export const FALLBACK_2D_PARTICLE_COUNT = 9600;
+export const FALLBACK_2D_MOBILE_COUNT = 5400;
 
 export interface RgbColor {
   readonly r: number;
@@ -136,7 +138,7 @@ export function resolveParticleBudget(
   }
 
   if (isLowEndDevice) {
-    return 9400;
+    return 18000;
   }
 
   return DESKTOP_PARTICLE_COUNT;
@@ -454,8 +456,8 @@ export function sampleParticlesFromImageData(
 
   const candidates: RawCandidate[] = [];
 
-  // Sample every 2px for crisp detail with stochastic rejection based on intensity
-  const step = 2;
+  // Sample every pixel for razor-sharp, rich geometric dot density
+  const step = 1;
   for (let py = 0; py < height; py += step) {
     for (let px = 0; px < width; px += step) {
       const idx = (py * width + px) * 4;
@@ -473,33 +475,33 @@ export function sampleParticlesFromImageData(
       const isHighlightAccent = bVal * aVal > 0.55;
       const isSubtleFill = !isDetail && totalSignal < 0.45;
 
-      // Probabilistic retention so soft interior stipple stays sparse & airy while strokes/details are dense
-      const keepProb = isDetail ? 0.98 : isSubtleFill ? totalSignal * 0.62 : 0.92;
+      // Probabilistic retention so soft interior stipple adds volume while outlines & glyphs stay crisp
+      const keepProb = isDetail ? 0.99 : isSubtleFill ? totalSignal * 0.72 : 0.94;
       if (rng() > keepProb) {
         continue;
       }
 
-      // Slight sub-pixel grid jitter so particles form an organic stipple instead of rigid scanlines
-      const jitterRange = isDetail ? 1.45 : 2.15;
+      // Tight sub-pixel jitter preserves crisp edges while removing scanline banding
+      const jitterRange = isDetail ? 0.85 : 1.35;
       const jx = (px + (rng() - 0.5) * jitterRange) / width - 0.5;
       const jy = (py + (rng() - 0.5) * jitterRange) / height - 0.5;
 
-      // Accent budget ~15% overall, concentrated in inner details & corner highlights
+      // ~84% Studio Ink (#000000) base with signature Violet Spark (#0447FF) & Ember Orange (#FF4704) icon accents
       let colorVariant: RawCandidate['colorVariant'] = 'base';
       const roll = rng();
       if (isHighlightAccent && isDetail) {
-        if (roll < 0.34) {
+        if (roll < 0.36) {
           colorVariant = 'iconAccent';
-        } else if (roll < 0.46) {
+        } else if (roll < 0.48) {
           colorVariant = 'teal';
         }
       } else if (isDetail) {
-        if (roll < 0.25) {
+        if (roll < 0.28) {
           colorVariant = 'iconAccent';
-        } else if (roll < 0.36) {
+        } else if (roll < 0.4) {
           colorVariant = 'teal';
         }
-      } else if (!isSubtleFill && roll < 0.032) {
+      } else if (!isSubtleFill && roll < 0.036) {
         colorVariant = 'teal';
       }
 
@@ -548,14 +550,14 @@ export function sampleParticlesFromImageData(
   const centerX = safeW * 0.5;
   const centerY = safeH * 0.5;
   const minDim = Math.min(safeW, safeH);
-  // Generous padding (~13% on each side) keeps scattered particles safely within the stage
-  const drawScale = minDim * 0.78;
+  // Generous padding (~9% per side) maximizes iconic visual weight cleanly inside stage
+  const drawScale = minDim * 0.82;
 
   const palette = COLOR_MAP[iconId];
 
-  // Guarantee high readability: reserve ~34% for detail glyph, ~50% for strong outline/bars, ~16% for airy stipple
-  const detailQuota = detailPool.length > 0 ? Math.floor(count * 0.34) : 0;
-  const stippleQuota = stipplePool.length > 0 ? Math.floor(count * 0.16) : 0;
+  // Guarantee sharp readability: reserve ~40% for detail glyph, ~46% for bold outline/bars, ~14% for airy stipple
+  const detailQuota = detailPool.length > 0 ? Math.floor(count * 0.4) : 0;
+  const stippleQuota = stipplePool.length > 0 ? Math.floor(count * 0.14) : 0;
   const outlineQuota = count - detailQuota - stippleQuota;
 
   const selected: RawCandidate[] = [];
@@ -582,9 +584,8 @@ export function sampleParticlesFromImageData(
 
   for (let i = 0; i < count; i++) {
     const cand = selected[i];
-    // Micro-jitter when reusing a pool entry so overlapping points gain soft dot volume
-    const microX = (rng() - 0.5) * (cand.isDetail ? 1.5 : 2.1);
-    const microY = (rng() - 0.5) * (cand.isDetail ? 1.5 : 2.1);
+    const microX = (rng() - 0.5) * (cand.isDetail ? 1.0 : 1.45);
+    const microY = (rng() - 0.5) * (cand.isDetail ? 1.0 : 1.45);
 
     x[i] = centerX + cand.nx * drawScale + microX;
     y[i] = centerY + cand.ny * drawScale + microY;
@@ -600,19 +601,19 @@ export function sampleParticlesFromImageData(
     g[i] = rgb.g;
     b[i] = rgb.b;
 
-    // Varied point diameter 1.0 - 2.2 CSS px for organic depth
+    // Balanced halftone point diameter 1.05 - 2.3 CSS px for dense solid legibility
     size[i] = cand.isDetail
-      ? 1.25 + rng() * 0.95
+      ? 1.35 + rng() * 0.9
       : cand.isSubtle
-        ? 0.95 + rng() * 0.65
-        : 1.1 + rng() * 1.05;
+        ? 1.05 + rng() * 0.55
+        : 1.2 + rng() * 0.95;
 
-    // Opacity variation for painterly halftone luminance
+    // Higher foreground contrast on Warm Taupe studio paper
     alpha[i] = cand.isDetail
-      ? 0.78 + rng() * 0.22
+      ? 0.84 + rng() * 0.16
       : cand.isSubtle
-        ? 0.34 + rng() * 0.32
-        : 0.64 + rng() * 0.34;
+        ? 0.38 + rng() * 0.3
+        : 0.72 + rng() * 0.28;
 
     isDetailArr[i] = cand.isDetail ? 1 : 0;
   }

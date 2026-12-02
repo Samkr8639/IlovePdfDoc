@@ -399,7 +399,7 @@
    RIGHT SIDEBAR: SETTINGS & ACTION PANEL
    =================================================================== */
 .sidebar-action-panel {
-  width: 380px;
+  width: var(--pt-workspace-sidebar-width, 360px);
   background: var(--color-eggshell, #fdfcfc);
   border-left: 1px solid var(--color-stone, #ebe8e4);
   display: flex;
@@ -870,7 +870,7 @@
     right: 0;
     bottom: 0;
     width: 88vw;
-    max-width: 340px;
+    max-width: 360px;
     height: calc(100vh - 60px);
     height: calc(100dvh - 60px);
     max-height: calc(100vh - 60px);

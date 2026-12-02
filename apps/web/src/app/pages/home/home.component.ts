@@ -27,6 +27,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private translate = inject(TranslateService);
   private translationService = inject(TranslationService);
   private animCtx: any = null;
+  private scrollCtx: any = null;
 
   readonly currentLang = this.translationService.currentLanguage;
 
@@ -55,12 +56,19 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     const el = this.elementRef.nativeElement;
     this.animCtx = this.animationService.animateHero(el);
-    setTimeout(() => this.checkFilterScroll(), 150);
+    setTimeout(() => {
+      this.scrollCtx?.revert?.();
+      this.scrollCtx = this.animationService.animateScrollSections(el);
+      this.checkFilterScroll();
+    }, 60);
   }
 
   ngOnDestroy(): void {
     if (this.animCtx && typeof this.animCtx.revert === 'function') {
       this.animCtx.revert();
+    }
+    if (this.scrollCtx && typeof this.scrollCtx.revert === 'function') {
+      this.scrollCtx.revert();
     }
   }
 
@@ -98,7 +106,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         inline: 'center'
       });
     }
-    setTimeout(() => this.checkFilterScroll(), 300);
+    setTimeout(() => {
+      this.checkFilterScroll();
+      this.animationService.refreshScrollTriggers();
+    }, 300);
   }
 
   onFilterWheel(event: WheelEvent): void {

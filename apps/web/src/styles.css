@@ -246,8 +246,11 @@
   --spacing-96: 96px;
   --spacing-160: 160px;
 
-  /* Layout */
-  --page-max-width: 1280px;
+  /* Layout — Fluid Full-Width Adaptation */
+  --page-max-width: 100%;
+  --page-gutter: clamp(16px, 3vw, 56px);
+  --pt-workspace-sidebar-width: 360px;
+  --pt-workspace-sidebar-width-tablet: 300px;
   --card-padding: 32px;
 
   /* Radii & Shadows */
@@ -379,9 +382,32 @@ body {
   letter-spacing: var(--tracking-body);
   color: var(--color-graphite);
   background-color: var(--color-eggshell);
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+/* Lenis Smooth Scroll Base Integration */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+
+.lenis [data-lenis-prevent],
+.lenis [data-lenis-prevent-wheel],
+.lenis [data-lenis-prevent-touch],
+.lenis [data-lenis-prevent-vertical],
+.lenis [data-lenis-prevent-horizontal] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
 }
 
 button {
@@ -444,33 +470,33 @@ button {
 }
 
 /* ==========================================================================
-   CONTAINER SYSTEM (1280px Max-Width Editorial Grid)
+   CONTAINER SYSTEM (Fluid Full-Width Editorial Grid)
    ========================================================================== */
 .container {
   width: 100%;
   max-width: var(--page-max-width);
   margin-left: auto;
   margin-right: auto;
-  padding-left: 32px;
-  padding-right: 32px;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
 }
 
 .container-narrow {
   width: 100%;
-  max-width: 960px;
+  max-width: min(100%, 1080px);
   margin-left: auto;
   margin-right: auto;
-  padding-left: 32px;
-  padding-right: 32px;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
 }
 
 .container-wide {
   width: 100%;
-  max-width: 1360px;
+  max-width: var(--page-max-width);
   margin-left: auto;
   margin-right: auto;
-  padding-left: 32px;
-  padding-right: 32px;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
 }
 
 @media (max-width: 768px) {
@@ -798,11 +824,11 @@ app-edit-pdf-hero {
 .tool-page .unified-hero-section .hero-container,
 .tool-page .unified-hero-section .hero-content {
   width: 100%;
-  max-width: 960px !important;
+  max-width: var(--page-max-width) !important;
   margin-left: auto !important;
   margin-right: auto !important;
-  padding-left: 24px;
-  padding-right: 24px;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
   box-sizing: border-box;
   display: flex !important;
   flex-direction: column !important;
@@ -816,19 +842,19 @@ app-edit-pdf-hero {
   max-width: var(--page-max-width);
   margin-left: auto;
   margin-right: auto;
-  padding-left: 32px;
-  padding-right: 32px;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
   box-sizing: border-box;
 }
 
 .tool-page .container.container-narrow,
 .tool-page .container-narrow {
   width: 100%;
-  max-width: 960px !important;
+  max-width: min(100%, 1080px) !important;
   margin-left: auto;
   margin-right: auto;
-  padding-left: 24px;
-  padding-right: 24px;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
   box-sizing: border-box;
 }
 
@@ -852,7 +878,7 @@ app-edit-pdf-hero {
   line-height: 1.5;
   letter-spacing: 0.01em;
   color: var(--color-smoke);
-  max-width: 620px;
+  max-width: 680px;
   margin: 0 auto 32px;
   text-align: center;
 }
@@ -862,7 +888,7 @@ app-edit-pdf-hero {
 .unified-hero-section .hero-dropzone-wrap,
 .tool-page .unified-hero-section .hero-dropzone-wrap {
   width: 100% !important;
-  max-width: 680px !important;
+  max-width: min(100%, 920px) !important;
   margin-left: auto !important;
   margin-right: auto !important;
   min-height: 340px;
@@ -882,7 +908,7 @@ app-edit-pdf-hero {
   .unified-hero-section .hero-content,
   .tool-page .unified-hero-section .hero-container,
   .tool-page .unified-hero-section .hero-content {
-    max-width: 960px !important;
+    max-width: var(--page-max-width) !important;
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
@@ -897,7 +923,7 @@ app-edit-pdf-hero {
     grid-row: auto !important;
     margin: 0 auto !important;
     width: 100% !important;
-    max-width: 680px !important;
+    max-width: min(100%, 920px) !important;
     justify-self: center !important;
   }
 }

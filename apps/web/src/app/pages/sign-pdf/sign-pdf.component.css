@@ -711,15 +711,15 @@
    RIGHT SIDEBAR ("Signing options" - matches Edit PDF / Design Spec)
    =================================================================== */
 .right-properties-sidebar {
-  width: 380px;
-  min-width: 380px;
+  width: var(--pt-workspace-sidebar-width, 360px);
+  min-width: var(--pt-workspace-sidebar-width, 360px);
   height: 100%;
-  background: var(--pt-surface-white);
-  border-left: 1px solid var(--pt-soft-outline);
+  background: var(--color-eggshell, #fdfcfc);
+  border-left: 1px solid var(--color-stone, #ebe8e4);
   display: flex;
   flex-direction: column;
   z-index: 20;
-  box-shadow: var(--pt-shadow-sm);
+  box-shadow: none;
   position: relative;
 }
 
@@ -2517,13 +2517,13 @@
     top: auto;
     bottom: 132px;
     right: 16px;
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
-    border: 1.5px solid var(--pt-soft-outline);
-    background: var(--pt-surface-white);
-    color: var(--pt-teal-700);
-    box-shadow: var(--pt-shadow-md);
+    width: 48px;
+    height: 48px;
+    border-radius: 9999px;
+    border: 1px solid var(--color-btn-border, #e5e5e5);
+    background: var(--color-ink, #000000);
+    color: var(--color-eggshell, #fdfcfc);
+    box-shadow: var(--shadow-subtle);
     z-index: 65;
     cursor: pointer;
   }
