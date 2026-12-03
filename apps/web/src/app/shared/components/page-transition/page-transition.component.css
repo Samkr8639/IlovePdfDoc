@@ -1,0 +1,90 @@
+/* ==========================================================================
+   GLOBAL AWWWARDS 4-COLUMN ARCHITECTURAL CURTAIN TRANSITION
+   Strictly adheres to Warm Cream Studio Notebook tokens (#fdfcfc, #f5f3f1, #ebe8e4, #000000).
+   ========================================================================== */
+
+.pt-curtain-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  pointer-events: none;
+  visibility: hidden;
+  overflow: hidden;
+}
+
+.pt-curtain-layer.is-active {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.pt-curtain-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  height: 100%;
+}
+
+.pt-curtain-col {
+  width: 100%;
+  height: 100%;
+  background: var(--color-warm-taupe, #f5f3f1);
+  border-right: 1px solid var(--color-stone, #ebe8e4);
+  border-top: 1px solid var(--color-stone, #ebe8e4);
+  will-change: transform;
+}
+
+.pt-curtain-col-last {
+  border-right: none;
+}
+
+.pt-curtain-caption {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pt-curtain-eyebrow {
+  font-family: var(--font-geist-mono, 'Geist Mono', monospace);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-smoke, #777169);
+}
+
+.pt-curtain-title {
+  font-family: var(--font-waldenburg, 'Inter', sans-serif);
+  font-weight: 300;
+  font-size: clamp(30px, 4.2vw, 48px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--color-ink, #000000);
+}
+
+.pt-curtain-rule {
+  display: block;
+  width: 84px;
+  height: 1px;
+  margin-top: 4px;
+  background: var(--color-ink, #000000);
+  transform: scaleX(0);
+  transform-origin: 0% 50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-curtain-layer {
+    display: none !important;
+  }
+}

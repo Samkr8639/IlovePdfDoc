@@ -3,12 +3,22 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { DropzoneComponent } from './dropzone.component';
 import { ToolRegistryService } from '../../../core/services/tool-registry.service';
+import { PageTransitionService } from '../../../core/services/page-transition.service';
 
 describe('DropzoneComponent', () => {
   let component: DropzoneComponent;
   let fixture: ComponentFixture<DropzoneComponent>;
+  let pageTransitionMock: {
+    canAnimateTransitions: ReturnType<typeof vi.fn>;
+    runWorkspaceCurtainCover: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
+    pageTransitionMock = {
+      canAnimateTransitions: vi.fn().mockReturnValue(false),
+      runWorkspaceCurtainCover: vi.fn().mockResolvedValue(undefined)
+    };
+
     await TestBed.configureTestingModule({
       imports: [DropzoneComponent],
       providers: [
@@ -18,6 +28,10 @@ describe('DropzoneComponent', () => {
           useValue: {
             getToolByRoute: vi.fn().mockReturnValue(null)
           }
+        },
+        {
+          provide: PageTransitionService,
+          useValue: pageTransitionMock
         }
       ]
     }).compileComponents();
@@ -95,6 +109,39 @@ describe('DropzoneComponent', () => {
     expect(component.uploadedCount()).toBe(1);
     expect(component.hasBall()).toBe(false);
 
+    vi.useRealTimers();
+  });
+
+  it('sweeps workspace 4-column curtain before emitting filesSelected when animations are enabled', async () => {
+    vi.useFakeTimers();
+    let resolveCurtain!: () => void;
+    const deferredCurtain = new Promise<void>((res) => {
+      resolveCurtain = res;
+    });
+    pageTransitionMock.canAnimateTransitions.mockReturnValue(true);
+    pageTransitionMock.runWorkspaceCurtainCover.mockReturnValue(deferredCurtain);
+
+    const file = new File(['test'], 'deck.pdf', { type: 'application/pdf' });
+    const emitSpy = vi.fn();
+    component.filesSelected.subscribe(emitSpy);
+
+    component.onFileInputChange({
+      target: { files: [file], value: '' }
+    } as unknown as Event);
+
+    // Trigger post-hoop-score timeline directly and advance past progress bar + 220ms beat
+    (component as any).runScoreTimeline();
+    vi.advanceTimersByTime(1650);
+
+    expect(pageTransitionMock.runWorkspaceCurtainCover).toHaveBeenCalledTimes(1);
+    expect(emitSpy).not.toHaveBeenCalled();
+
+    // Once curtain locks over Dropzone and resolves, filesSelected fires cleanly underneath
+    resolveCurtain();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(emitSpy).toHaveBeenCalledWith([file]);
     vi.useRealTimers();
   });
 });

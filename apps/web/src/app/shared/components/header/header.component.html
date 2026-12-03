@@ -364,7 +364,16 @@
     <!-- 3. SLEEK MINIMAL SEARCH PILL & MOBILE TRIGGER -->
     <div class="header-right">
       <div class="header-search-wrap" #searchWrap>
-        <form class="search-input-box" [class.focused]="isSearchOpen()" toolname="search_pdf_tools" tooldescription="Search and filter through all available PDF Tailor tools and utilities" role="search" toolautosubmit (submit)="$event.preventDefault()">
+        <form
+          class="search-input-box"
+          [class.focused]="isSearchOpen()"
+          toolname="search_pdf_tools"
+          tooldescription="Search and filter through all available PDF Tailor tools and utilities"
+          role="search"
+          toolautosubmit
+          (click)="focusSearchInput($event)"
+          (submit)="$event.preventDefault()"
+        >
           <svg class="search-lens-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="8"/>
             <line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -376,10 +385,11 @@
             data-mcp-input="query"
             data-mcp-description="Search query keyword for PDF tools"
             class="header-search-input"
-            placeholder="Search..."
+            [placeholder]="searchPlaceholder()"
             [value]="searchQuery()"
             (input)="onSearchInput($event)"
             (focus)="onSearchFocus()"
+            (blur)="onSearchBlur()"
             (keydown)="onKeydown($event)"
             autocomplete="off"
             spellcheck="false"
@@ -409,6 +419,13 @@
             role="listbox"
             (mousedown)="$event.preventDefault()"
           >
+            <div class="search-panel-head">
+              <span class="panel-head-label">
+                {{ searchQuery().trim() ? 'SEARCH RESULTS' : 'QUICK JUMP · POPULAR' }}
+              </span>
+              <span class="panel-head-count">{{ filteredTools().length }}</span>
+            </div>
+
             @if (filteredTools().length > 0) {
               <div class="dropdown-items-list" data-lenis-prevent>
                 @for (tool of filteredTools(); track tool.id; let i = $index) {
@@ -475,6 +492,12 @@
                 <span class="empty-text">No matches for "{{ searchQuery() }}"</span>
               </div>
             }
+
+            <div class="search-panel-footer" aria-hidden="true">
+              <span class="footer-shortcut"><kbd>↑↓</kbd> Navigate</span>
+              <span class="footer-shortcut"><kbd>↵</kbd> Open</span>
+              <span class="footer-shortcut"><kbd>Esc</kbd> Close</span>
+            </div>
           </div>
         }
       </div>

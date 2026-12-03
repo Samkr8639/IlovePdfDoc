@@ -12,6 +12,7 @@ import {
   viewChild
 } from '@angular/core';
 import { Router } from '@angular/router';
+import { PageTransitionService } from '../../../core/services/page-transition.service';
 import { ToolRegistryService } from '../../../core/services/tool-registry.service';
 
 export interface UploadProgressItem {
@@ -137,6 +138,7 @@ function buildNetPaths(): { ribs: string; weave: string; rings: string } {
 export class DropzoneComponent {
   private readonly router = inject(Router, { optional: true });
   private readonly toolRegistry = inject(ToolRegistryService, { optional: true });
+  private readonly pageTransition = inject(PageTransitionService, { optional: true });
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -228,6 +230,7 @@ export class DropzoneComponent {
   private grabDX = 0;
   private grabDY = 0;
   private activePointer = -1;
+  private destroyed = false;
 
   constructor() {
     afterNextRender(() => {
@@ -247,6 +250,7 @@ export class DropzoneComponent {
       }
 
       this.destroyRef.onDestroy(() => {
+        this.destroyed = true;
         ro?.disconnect();
         this.cleanup();
       });
@@ -710,10 +714,28 @@ export class DropzoneComponent {
         this.activeUpload.update((u) => (u ? { ...u, isComplete: true } : u));
         this.hasBall.set(false);
         this.hideBall();
-        if (job.files) {
-          this.filesSelected.emit(job.files);
+        const emitFiles = () => {
+          if (this.destroyed) {
+            return;
+          }
+          this.phase.set('idle');
+          if (job.files) {
+            this.filesSelected.emit(job.files);
+          }
+        };
+
+        if (!this.reduceMotion && this.pageTransition?.canAnimateTransitions()) {
+          this.later(220, () => {
+            if (this.destroyed) {
+              return;
+            }
+            void this.pageTransition!
+              .runWorkspaceCurtainCover(this.currentRoute(), job.count)
+              .then(() => this.run(emitFiles));
+          });
+        } else {
+          emitFiles();
         }
-        this.phase.set('idle');
       });
     });
   }

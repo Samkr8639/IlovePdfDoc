@@ -1,9 +1,21 @@
-import { Component, ElementRef, HostListener, inject, signal, computed } from '@angular/core';
-import { RouterLink, RouterLinkActive, Router } from '@angular/router';
+import { isPlatformBrowser } from '@angular/common';
+import { Component, ElementRef, HostListener, inject, NgZone, OnDestroy, OnInit, PLATFORM_ID, signal, computed } from '@angular/core';
+import { NavigationStart, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
 import { TranslatePipe } from '@ngx-translate/core';
+import gsap from 'gsap';
 import { ToolRegistryService } from '../../../core/services/tool-registry.service';
 import { LayoutService } from '../../../core/services/layout.service';
+import { AnimationService } from '../../../core/services/animation.service';
 import { ToolDefinition } from '@paperflow/contracts';
+
+const SEARCH_PLACEHOLDERS = [
+  'Search tools...',
+  'Merge PDF...',
+  'PDF to Word...',
+  'Edit or Sign...',
+] as const;
 
 @Component({
   selector: 'app-header',
@@ -12,9 +24,12 @@ import { ToolDefinition } from '@paperflow/contracts';
   templateUrl: './header.component.html',
   styleUrl: './header.component.css'
 })
-export class HeaderComponent {
+export class HeaderComponent implements OnInit, OnDestroy {
   private readonly elementRef = inject(ElementRef);
   private readonly router = inject(Router);
+  private readonly ngZone = inject(NgZone);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly animationService = inject(AnimationService);
   readonly toolRegistry = inject(ToolRegistryService);
   readonly layoutService = inject(LayoutService);
 
@@ -22,36 +37,108 @@ export class HeaderComponent {
   mobileConvertOpen = signal<boolean>(false);
   readonly mobileMenuOpen = computed(() => this.layoutService.isMobileSidebarOpen());
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
+  private placeholderTimer: ReturnType<typeof setInterval> | null = null;
+  private popoverTl: gsap.core.Timeline | null = null;
+  private navSub: Subscription | null = null;
 
   // In-place Header Search State
   isSearchOpen = signal<boolean>(false);
   searchQuery = signal<string>('');
   selectedIndex = signal<number>(0);
+  placeholderIdx = signal<number>(0);
+
+  readonly searchPlaceholder = computed(() => {
+    if (this.isSearchOpen()) {
+      return 'Filter tools or actions...';
+    }
+    return SEARCH_PLACEHOLDERS[this.placeholderIdx()];
+  });
 
   readonly filteredTools = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
     const all = this.toolRegistry.allTools();
     if (!q) {
-      // When opened without typing, show popular/live tools first
-      return all.slice(0, 8);
+      // Show top 6 live tools cleanly so popover fits without an awkward scrollbar
+      return all.filter((t) => this.toolRegistry.isLive(t.id)).slice(0, 6);
     }
-    return all.filter(tool =>
+    const matches = all.filter(tool =>
       tool.name.toLowerCase().includes(q) ||
       tool.shortDescription.toLowerCase().includes(q) ||
       tool.category.toLowerCase().includes(q)
     );
+    return matches.sort((a, b) => Number(this.isLive(b.id)) - Number(this.isLive(a.id)));
   });
 
+  ngOnInit(): void {
+    this.navSub = this.router.events
+      .pipe(filter((event): event is NavigationStart => event instanceof NavigationStart))
+      .subscribe(() => {
+        this.closeSearch();
+        this.closeMenu();
+        this.closeMobileMenu();
+      });
+
+    if (!this.isBrowser || this.animationService.prefersReducedMotion) {
+      return;
+    }
+    this.ngZone.runOutsideAngular(() => {
+      this.placeholderTimer = setInterval(() => {
+        if (this.isSearchOpen() || this.searchQuery().length > 0) {
+          return;
+        }
+        this.ngZone.run(() => {
+          this.placeholderIdx.set((this.placeholderIdx() + 1) % SEARCH_PLACEHOLDERS.length);
+        });
+      }, 3200);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.navSub?.unsubscribe();
+    this.navSub = null;
+    if (this.closeTimer) {
+      clearTimeout(this.closeTimer);
+      this.closeTimer = null;
+    }
+    if (this.placeholderTimer) {
+      clearInterval(this.placeholderTimer);
+      this.placeholderTimer = null;
+    }
+    this.popoverTl?.kill();
+    this.popoverTl = null;
+  }
+
   onSearchFocus(): void {
+    const wasOpen = this.isSearchOpen();
     this.isSearchOpen.set(true);
     this.closeMenu();
+    if (!wasOpen) {
+      this.animateSearchPopover();
+    }
+  }
+
+  onSearchBlur(): void {
+    this.closeSearch();
+  }
+
+  focusSearchInput(event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.search-clear-btn')) {
+      return;
+    }
+    const input = this.elementRef.nativeElement.querySelector('.header-search-input') as HTMLInputElement | null;
+    input?.focus();
+    this.openSearch();
   }
 
   onSearchInput(event: Event): void {
     const val = (event.target as HTMLInputElement).value;
     this.searchQuery.set(val);
     this.selectedIndex.set(0);
-    this.isSearchOpen.set(true);
+    if (!this.isSearchOpen()) {
+      this.isSearchOpen.set(true);
+      this.animateSearchPopover();
+    }
   }
 
   clearSearch(event?: Event): void {
@@ -63,12 +150,49 @@ export class HeaderComponent {
   }
 
   closeSearch(): void {
+    this.popoverTl?.kill();
+    this.popoverTl = null;
     this.isSearchOpen.set(false);
     this.selectedIndex.set(0);
   }
 
   openSearch(): void {
+    const wasOpen = this.isSearchOpen();
     this.isSearchOpen.set(true);
+    if (!wasOpen) {
+      this.animateSearchPopover();
+    }
+  }
+
+  private animateSearchPopover(): void {
+    if (!this.isBrowser || this.animationService.prefersReducedMotion) {
+      return;
+    }
+    this.ngZone.runOutsideAngular(() => {
+      requestAnimationFrame(() => {
+        const panel = this.elementRef.nativeElement.querySelector('.search-dropdown-panel') as HTMLElement | null;
+        if (!panel) {
+          return;
+        }
+        const items = Array.from(panel.querySelectorAll<HTMLElement>('.dropdown-item'));
+        this.popoverTl?.kill();
+        const tl = gsap.timeline();
+        tl.fromTo(
+          panel,
+          { opacity: 0, y: -6, scale: 0.985 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.2, ease: 'power3.out', clearProps: 'transform,opacity' }
+        );
+        if (items.length > 0) {
+          tl.fromTo(
+            items,
+            { opacity: 0, y: 5 },
+            { opacity: 1, y: 0, duration: 0.18, stagger: 0.02, ease: 'power2.out', clearProps: 'transform,opacity' },
+            0.03
+          );
+        }
+        this.popoverTl = tl;
+      });
+    });
   }
 
   onKeydown(event: KeyboardEvent): void {
@@ -166,6 +290,8 @@ export class HeaderComponent {
   }
 
   cancelCloseMenu(): void {
+    this.navSub?.unsubscribe();
+    this.navSub = null;
     if (this.closeTimer) {
       clearTimeout(this.closeTimer);
       this.closeTimer = null;

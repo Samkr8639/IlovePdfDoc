@@ -1,15 +1,23 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { RouterOutlet, Router, NavigationEnd } from '@angular/router';
-import { filter } from 'rxjs/operators';
+import {
+  NavigationCancel,
+  NavigationEnd,
+  NavigationError,
+  NavigationStart,
+  Router,
+  RouterOutlet
+} from '@angular/router';
 import { Subscription } from 'rxjs';
 import { HeaderComponent } from './shared/components/header/header.component';
 import { FooterComponent } from './shared/components/footer/footer.component';
 import { BackToTopComponent } from './shared/components/back-to-top/back-to-top.component';
+import { PageTransitionComponent } from './shared/components/page-transition/page-transition.component';
 import { UploadConsentDialogComponent } from './shared/components/upload-consent-dialog/upload-consent-dialog.component';
 import { LayoutService } from './core/services/layout.service';
 import { WebMcpService } from './core/services/webmcp.service';
 import { SmoothScrollService } from './core/services/smooth-scroll.service';
 import { AnimationService } from './core/services/animation.service';
+import { PageTransitionService } from './core/services/page-transition.service';
 
 @Component({
   selector: 'app-root',
@@ -19,6 +27,7 @@ import { AnimationService } from './core/services/animation.service';
     HeaderComponent,
     FooterComponent,
     BackToTopComponent,
+    PageTransitionComponent,
     UploadConsentDialogComponent
   ],
   templateUrl: './app.component.html',
@@ -30,6 +39,7 @@ export class App implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly smoothScroll = inject(SmoothScrollService);
   private readonly animationService = inject(AnimationService);
+  private readonly pageTransition = inject(PageTransitionService);
 
   private navSub: Subscription | null = null;
   private routeScrollCtx: { revert?: () => void } | null = null;
@@ -37,36 +47,53 @@ export class App implements OnInit, OnDestroy {
   private scrollInitTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.navSub = this.router.events
-      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
-      .subscribe((event) => {
-        const currentUrl = event.urlAfterRedirects || event.url;
+    this.navSub = this.router.events.subscribe((event) => {
+      if (event instanceof NavigationStart) {
         this.layoutService.closeMobileSidebar();
+        this.pageTransition.abortToolRouteCurtain();
+        return;
+      }
 
-        if (typeof window !== 'undefined') {
-          this.smoothScroll.scrollToTop(true);
-          const main = document.getElementById('main-content');
-          if (main) main.scrollTop = 0;
+      if (event instanceof NavigationCancel || event instanceof NavigationError) {
+        this.pageTransition.abortToolRouteCurtain();
+        return;
+      }
 
-          if (this.scrollInitTimer) {
-            clearTimeout(this.scrollInitTimer);
-          }
+      if (!(event instanceof NavigationEnd)) {
+        return;
+      }
 
-          this.routeScrollCtx?.revert?.();
-          this.routeScrollCtx = null;
-          this.globalScrollCtx?.revert?.();
-          this.globalScrollCtx = null;
+      const currentUrl = event.urlAfterRedirects || event.url;
+      this.layoutService.closeMobileSidebar();
+      this.layoutService.showFooter();
+      this.pageTransition.markInitialNavigation(currentUrl);
 
-          // Schedule ScrollTrigger reveal registration for newly mounted route pages (Home manages its own)
-          this.scrollInitTimer = setTimeout(() => {
-            if (main && currentUrl !== '/' && !currentUrl.startsWith('/#')) {
-              this.routeScrollCtx = this.animationService.animateScrollSections(main);
-            }
-            this.globalScrollCtx = this.animationService.bindGlobalScrollEffects();
-            this.smoothScroll.refresh();
-          }, 110);
+      if (typeof window !== 'undefined') {
+        this.smoothScroll.scrollToTop(true);
+        const main = document.getElementById('main-content');
+        if (main) main.scrollTop = 0;
+
+        this.pageTransition.completeToolRouteCurtain(main);
+
+        if (this.scrollInitTimer) {
+          clearTimeout(this.scrollInitTimer);
         }
-      });
+
+        this.routeScrollCtx?.revert?.();
+        this.routeScrollCtx = null;
+        this.globalScrollCtx?.revert?.();
+        this.globalScrollCtx = null;
+
+        // Schedule ScrollTrigger reveal registration for newly mounted route pages (Home manages its own)
+        this.scrollInitTimer = setTimeout(() => {
+          if (main && currentUrl !== '/' && !currentUrl.startsWith('/#')) {
+            this.routeScrollCtx = this.animationService.animateScrollSections(main);
+          }
+          this.globalScrollCtx = this.animationService.bindGlobalScrollEffects();
+          this.smoothScroll.refresh();
+        }, 110);
+      }
+    });
   }
 
   ngOnInit(): void {

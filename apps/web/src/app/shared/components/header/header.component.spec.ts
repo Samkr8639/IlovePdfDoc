@@ -58,4 +58,31 @@ describe('HeaderComponent', () => {
     expect(layoutService.isMobileSidebarOpen()).toBe(true);
     expect(el.querySelector('.mobile-nav-popover')).toBeTruthy();
   });
+
+  it('opens sleek command search popover with live defaults, filters query, and closes cleanly', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('.header-search-input')!;
+    expect(input).toBeTruthy();
+
+    component.onSearchFocus();
+    fixture.detectChanges();
+
+    const panel = el.querySelector('.search-dropdown-panel');
+    expect(panel).toBeTruthy();
+    expect(panel?.textContent).toContain('QUICK JUMP');
+    expect(panel?.textContent).toContain('Navigate');
+    expect(el.querySelectorAll('.dropdown-item').length).toBe(6);
+
+    input.value = 'watermark';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(panel?.textContent).toContain('SEARCH RESULTS');
+    const items = Array.from(el.querySelectorAll('.dropdown-item'));
+    expect(items.some((item) => item.textContent?.includes('Watermark PDF'))).toBe(true);
+
+    component.closeSearch();
+    fixture.detectChanges();
+    expect(el.querySelector('.search-dropdown-panel')).toBeNull();
+  });
 });

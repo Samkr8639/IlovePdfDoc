@@ -85,11 +85,13 @@ describe('PdfToJpgComponent Integration Tests', () => {
   });
 
   it('should transition to "organize" state when a valid PDF file is uploaded', async () => {
+    const layoutService = TestBed.inject(LayoutService);
     const file = createTestPdfFile('annual-report.pdf');
     component.onFilesSelected([file]);
     fixture.detectChanges();
 
     expect(component.currentState()).toBe('organize');
+    expect(layoutService.isFooterVisible()).toBe(false);
     expect(component.selectedFiles().length).toBe(1);
     expect(component.selectedFiles()[0].name).toBe('annual-report.pdf');
   });

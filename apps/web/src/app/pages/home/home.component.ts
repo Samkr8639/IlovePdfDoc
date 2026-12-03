@@ -1,23 +1,46 @@
-import { Component, inject, OnInit, AfterViewInit, OnDestroy, signal, ElementRef, ViewChild, HostListener } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  HostListener,
+  inject,
+  NgZone,
+  OnDestroy,
+  OnInit,
+  PLATFORM_ID,
+  signal,
+  ViewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ToolRegistryService } from '../../core/services/tool-registry.service';
-import { SeoService } from '../../core/services/seo.service';
-import { AnimationService } from '../../core/services/animation.service';
+import { RouterLink } from '@angular/router';
+import { ToolCategory, ToolDefinition } from '@paperflow/contracts';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import gsap from 'gsap';
+import { SplitText } from 'gsap/SplitText';
+import { AnimationService } from '../../core/services/animation.service';
+import { SeoService } from '../../core/services/seo.service';
+import { ToolRegistryService } from '../../core/services/tool-registry.service';
 import { TranslationService } from '../../core/services/translation.service';
-import { ToolDefinition, ToolCategory } from '@paperflow/contracts';
+import { HERO_PARTICLE_ICONS, HeroParticleIconMeta } from '../../shared/components/hero-particles/hero-particle-icons';
+import {
+  HeroParticlesComponent,
+  HeroSlideTransitionPayload,
+} from '../../shared/components/hero-particles/hero-particles.component';
 import { PtSectionHeaderComponent } from '../../shared/components/pt-section-header/pt-section-header.component';
-import { PtAdSlotComponent } from '../../shared/components/pt-ad-slot/pt-ad-slot.component';
-import { HeroParticlesComponent } from '../../shared/components/hero-particles/hero-particles.component';
 
 type ExtendedFilterCategory = ToolCategory | 'all' | 'workflows' | 'intelligence';
+
+interface SwapSplitHandle {
+  chars: HTMLElement[];
+  revert: () => void;
+}
 
 @Component({
   selector: 'app-home',
   imports: [RouterLink, FormsModule, PtSectionHeaderComponent, HeroParticlesComponent, TranslatePipe],
   templateUrl: './home.component.html',
-  styleUrl: './home.component.css'
+  styleUrl: './home.component.css',
 })
 export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   toolRegistry = inject(ToolRegistryService);
@@ -26,17 +49,41 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private elementRef = inject(ElementRef);
   private translate = inject(TranslateService);
   private translationService = inject(TranslationService);
-  private animCtx: any = null;
-  private scrollCtx: any = null;
+  private ngZone = inject(NgZone);
+  private isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+
+  private animCtx: gsap.Context | null = null;
+  private scrollCtx: gsap.Context | null = null;
+  private swapCtx: gsap.Context | null = null;
+  private activeSplit: SwapSplitHandle | null = null;
+  private splitPluginRegistered = false;
+  private destroyed = false;
 
   readonly currentLang = this.translationService.currentLanguage;
+  readonly activeSlideMeta = signal<HeroParticleIconMeta>(HERO_PARTICLE_ICONS[0]);
+  readonly swapText = signal<string>(HERO_PARTICLE_ICONS[0].headlineWord);
 
   selectedTab = signal<ExtendedFilterCategory>('all');
   isWorkflowModalOpen = signal<boolean>(false);
 
   @ViewChild('filterScrollTrack') filterScrollTrack?: ElementRef<HTMLElement>;
+  @ViewChild('heroGrid') heroGridRef?: ElementRef<HTMLElement>;
+  @ViewChild('swapRoot') swapRootRef?: ElementRef<HTMLElement>;
+  @ViewChild('swapBg') swapBgRef?: ElementRef<HTMLElement>;
+  @ViewChild('swapWord') swapWordRef?: ElementRef<HTMLElement>;
+  @ViewChild('swapUnderline') swapUnderlineRef?: ElementRef<HTMLElement>;
+  @ViewChild('swapMeasure') swapMeasureRef?: ElementRef<HTMLElement>;
+
   canScrollLeft = signal<boolean>(false);
   canScrollRight = signal<boolean>(false);
+
+  /**
+   * Synchronized callback invoked by `<app-hero-particles>` on the exact master GSAP timeline
+   * driving orb colors, particle explosion, and headline word swap together.
+   */
+  readonly onParticleSlideSync = (payload: HeroSlideTransitionPayload): void => {
+    this.syncHeadlineSwapOnTimeline(payload);
+  };
 
   @HostListener('window:resize')
   onResize(): void {
@@ -46,17 +93,31 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnInit(): void {
     this.seo.setSeoData({
       title: 'PDFTailor - Online PDF Converter & Document Tools Free',
-      description: 'The easiest & fastest free online PDF tools. Merge, split, compress, convert, edit, and tailor PDFs with 100% in-browser privacy.',
-      keywords: ['pdf tools', 'merge pdf', 'split pdf', 'compress pdf', 'pdf converter', 'free pdf tools', 'pdftailor'],
+      description:
+        'The easiest & fastest free online PDF tools. Merge, split, compress, convert, edit, and tailor PDFs with 100% in-browser privacy.',
+      keywords: [
+        'pdf tools',
+        'merge pdf',
+        'split pdf',
+        'compress pdf',
+        'pdf converter',
+        'free pdf tools',
+        'pdftailor',
+      ],
       canonical: 'https://pdftailor.in',
-      faqs: []
+      faqs: [],
     });
   }
 
   ngAfterViewInit(): void {
-    const el = this.elementRef.nativeElement;
+    const el = this.elementRef.nativeElement as HTMLElement;
     this.animCtx = this.animationService.animateHero(el);
+    this.initSwapScope();
+
     setTimeout(() => {
+      if (this.destroyed) {
+        return;
+      }
       this.scrollCtx?.revert?.();
       this.scrollCtx = this.animationService.animateScrollSections(el);
       this.checkFilterScroll();
@@ -64,12 +125,266 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.activeSplit?.revert();
+    this.activeSplit = null;
+    this.swapCtx?.revert();
+    this.swapCtx = null;
+
     if (this.animCtx && typeof this.animCtx.revert === 'function') {
       this.animCtx.revert();
     }
     if (this.scrollCtx && typeof this.scrollCtx.revert === 'function') {
       this.scrollCtx.revert();
     }
+  }
+
+  private ensureSplitPlugin(): void {
+    if (this.isBrowser && !this.splitPluginRegistered) {
+      gsap.registerPlugin(SplitText);
+      this.splitPluginRegistered = true;
+    }
+  }
+
+  private initSwapScope(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+    this.ensureSplitPlugin();
+    const gridEl = this.heroGridRef?.nativeElement;
+    if (!gridEl) {
+      return;
+    }
+
+    this.swapCtx?.revert();
+    this.swapCtx = gsap.context(() => {
+      gsap.set(gridEl, { '--accent': this.activeSlideMeta().accentHex });
+    }, gridEl);
+  }
+
+  private splitSwapWord(wordEl: HTMLElement): SwapSplitHandle {
+    const rawText = wordEl.textContent ?? '';
+    this.ensureSplitPlugin();
+
+    try {
+      const split = SplitText.create(wordEl, {
+        type: 'chars',
+        charsClass: 'swap__char',
+        aria: 'auto',
+      });
+      if (split.chars && split.chars.length > 0) {
+        return {
+          chars: split.chars as HTMLElement[],
+          revert: () => split.revert(),
+        };
+      }
+      split.revert();
+    } catch {
+      // Fallback gracefully when minimal DOM lacks full layout metrics (e.g. unit specs)
+    }
+
+    wordEl.textContent = '';
+    const chars: HTMLElement[] = [];
+    for (const ch of Array.from(rawText)) {
+      const span = document.createElement('span');
+      span.className = 'swap__char';
+      span.textContent = ch === ' ' ? '\u00A0' : ch;
+      wordEl.appendChild(span);
+      chars.push(span);
+    }
+
+    return {
+      chars,
+      revert: () => {
+        wordEl.textContent = rawText;
+      },
+    };
+  }
+
+  private measureWordWidth(nextWord: string): number {
+    const measureEl = this.swapMeasureRef?.nativeElement;
+    if (!measureEl) {
+      return 0;
+    }
+    measureEl.textContent = nextWord;
+    return measureEl.getBoundingClientRect().width;
+  }
+
+  private syncHeadlineSwapOnTimeline(payload: HeroSlideTransitionPayload): void {
+    const { timeline, nextMeta } = payload;
+    const nextWord = nextMeta.headlineWord;
+    const gridEl = this.heroGridRef?.nativeElement;
+    const swapRoot = this.swapRootRef?.nativeElement;
+    const swapBg = this.swapBgRef?.nativeElement;
+    const swapWord = this.swapWordRef?.nativeElement;
+    const swapUnderline = this.swapUnderlineRef?.nativeElement;
+
+    this.activeSlideMeta.set(nextMeta);
+    this.swapText.set(nextWord);
+
+    if (!this.isBrowser || !gridEl || !swapRoot || !swapWord || this.currentLang().code !== 'en') {
+      return;
+    }
+
+    if (this.animationService.prefersReducedMotion) {
+      this.swapCtx?.add(() => {
+        gsap.set(gridEl, { '--accent': nextMeta.accentHex });
+        timeline.to(swapWord, { opacity: 0, duration: 0.12, ease: 'power1.out' }, 0);
+        timeline.call(() => {
+          this.activeSplit?.revert();
+          this.activeSplit = null;
+          swapWord.textContent = nextWord;
+        });
+        timeline.to(swapWord, { opacity: 1, duration: 0.16, ease: 'power1.in', clearProps: 'opacity' });
+      });
+      return;
+    }
+
+    if (!this.swapCtx) {
+      this.initSwapScope();
+    }
+
+    this.ngZone.runOutsideAngular(() => {
+      this.swapCtx?.add(() => {
+        // Tween shared --accent across left hero & headline in exact lockstep with liquid-glass orbs (0.8s, power2.inOut)
+        timeline.to(
+          gridEl,
+          {
+            '--accent': nextMeta.accentHex,
+            duration: 0.8,
+            ease: 'power2.inOut',
+          },
+          0
+        );
+
+        // Prepare outgoing chars via SplitText
+        this.activeSplit?.revert();
+        const outSplit = this.splitSwapWord(swapWord);
+        this.activeSplit = outSplit;
+
+        if (outSplit.chars.length > 0) {
+          timeline.to(
+            outSplit.chars,
+            {
+              yPercent: -60,
+              opacity: 0,
+              filter: 'blur(6px)',
+              stagger: 0.02,
+              duration: 0.35,
+              ease: 'power2.in',
+            },
+            0
+          );
+        }
+
+        if (swapBg) {
+          timeline.to(
+            swapBg,
+            {
+              scaleX: 0,
+              transformOrigin: 'right center',
+              duration: 0.35,
+              ease: 'power2.in',
+            },
+            0
+          );
+        }
+
+        if (swapUnderline) {
+          timeline.to(
+            swapUnderline,
+            {
+              scaleX: 0,
+              opacity: 0,
+              transformOrigin: 'right center',
+              duration: 0.3,
+              ease: 'power2.in',
+            },
+            0
+          );
+        }
+
+        // Smoothly morph .swap width using measured target width so adjacent text glides without wrapping
+        const currentWidth = swapRoot.getBoundingClientRect().width;
+        const nextWidth = this.measureWordWidth(nextWord);
+        if (currentWidth > 0 && nextWidth > 0) {
+          timeline.fromTo(
+            swapRoot,
+            { width: currentWidth },
+            {
+              width: nextWidth,
+              duration: 0.5,
+              ease: 'power3.inOut',
+              clearProps: 'width',
+            },
+            0.22
+          );
+        }
+
+        // Midpoint swap: replace word, split incoming chars, and launch synchronized entrance
+        const swapPoint = 0.35;
+        timeline.call(
+          () => {
+            if (this.destroyed) {
+              return;
+            }
+            this.swapCtx?.add(() => {
+              this.activeSplit?.revert();
+              swapWord.textContent = nextWord;
+              const inSplit = this.splitSwapWord(swapWord);
+              this.activeSplit = inSplit;
+
+              if (inSplit.chars.length > 0) {
+                gsap.fromTo(
+                  inSplit.chars,
+                  { yPercent: 60, opacity: 0, filter: 'blur(6px)' },
+                  {
+                    yPercent: 0,
+                    opacity: 1,
+                    filter: 'blur(0px)',
+                    stagger: 0.025,
+                    duration: 0.5,
+                    ease: 'power3.out',
+                    clearProps: 'transform,opacity,filter',
+                  }
+                );
+              }
+
+              if (swapBg) {
+                gsap.fromTo(
+                  swapBg,
+                  { scaleX: 0, transformOrigin: 'left center' },
+                  {
+                    scaleX: 1,
+                    delay: 0.1,
+                    duration: 0.5,
+                    ease: 'expo.out',
+                    clearProps: 'transform',
+                  }
+                );
+              }
+
+              if (swapUnderline) {
+                gsap.fromTo(
+                  swapUnderline,
+                  { scaleX: 0, opacity: 0, transformOrigin: 'left center' },
+                  {
+                    scaleX: 1,
+                    opacity: 1,
+                    delay: 0.12,
+                    duration: 0.5,
+                    ease: 'expo.out',
+                    clearProps: 'transform,opacity',
+                  }
+                );
+              }
+            });
+          },
+          [],
+          swapPoint
+        );
+      });
+    });
   }
 
   isLive(toolId: string): boolean {
@@ -93,9 +408,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   onSelectCategory(tab: ExtendedFilterCategory, event?: MouseEvent): void {
     this.selectedTab.set(tab);
 
-    if (tab === 'workflows') {
-      // Dedicated workflows view
-    } else {
+    if (tab !== 'workflows') {
       this.toolRegistry.setCategory(tab);
     }
 
@@ -103,7 +416,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       (event.currentTarget as HTMLElement).scrollIntoView({
         behavior: 'smooth',
         block: 'nearest',
-        inline: 'center'
+        inline: 'center',
       });
     }
     setTimeout(() => {
@@ -138,7 +451,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     const scrollAmount = Math.max(220, Math.floor(el.clientWidth * 0.65));
     el.scrollBy({
       left: direction === 'left' ? -scrollAmount : scrollAmount,
-      behavior: 'smooth'
+      behavior: 'smooth',
     });
     setTimeout(() => this.checkFilterScroll(), 350);
   }

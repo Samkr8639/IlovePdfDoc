@@ -11,6 +11,12 @@ import {
   resolveParticleBudget,
   sampleParticlesFromImageData,
 } from './hero-particle-icons';
+import {
+  computeExpectedRutherfordDeflection,
+  PHYSICS_FIXED_DT,
+  simulateIsolatedCoulombScattering,
+  stepParticlePhysicsSubstep,
+} from './hero-particle-physics';
 import { HeroParticlesComponent } from './hero-particles.component';
 
 function createSyntheticImageData(width: number, height: number): ImageData {
@@ -19,10 +25,16 @@ function createSyntheticImageData(width: number, height: number): ImageData {
     for (let x = 0; x < width; x++) {
       const idx = (y * width + x) * 4;
       const inOuterBorder =
-        x >= 60 && x <= width - 60 && y >= 40 && y <= height - 40 && (x < 74 || x > width - 74 || y < 54 || y > height - 54);
-      const inInnerDetail = x >= 110 && x <= 210 && y >= 110 && y <= 210;
+        x >= 60 && x <= width - 60 && y >= 40 && y <= height - 130 && (x < 74 || x > width - 74 || y < 54 || y > height - 144);
+      const inInnerDetail = x >= 110 && x <= 210 && y >= 95 && y <= 175;
+      const inBottomWordsBand = x >= 70 && x <= width - 70 && y >= height - 70 && y <= height - 35;
 
-      if (inInnerDetail) {
+      if (inBottomWordsBand) {
+        data[idx] = 255;
+        data[idx + 1] = 255;
+        data[idx + 2] = 0;
+        data[idx + 3] = 255;
+      } else if (inInnerDetail) {
         data[idx] = 0;
         data[idx + 1] = 255;
         data[idx + 2] = 255;
@@ -46,24 +58,27 @@ describe('hero-particle-icons sampling utilities', () => {
     expect(resolveParticleBudget(1440, false, 8, 8)).toBe(FALLBACK_2D_PARTICLE_COUNT);
   });
 
-  it('samples varied per-icon counts centered in canvas bounds with Ocean + per-icon accent colors', () => {
+  it('samples varied per-icon counts centered in canvas bounds with deep accent cores, ~12% sparkles, and #0B1220 label ink', () => {
     const img = createSyntheticImageData(320, 320);
 
     const pdfGeom = sampleParticlesFromImageData('pdf', img, DESKTOP_PARTICLE_COUNT, 520, 500);
     const wordGeom = sampleParticlesFromImageData('word', img, DESKTOP_PARTICLE_COUNT, 520, 500);
     const imageGeom = sampleParticlesFromImageData('image', img, DESKTOP_PARTICLE_COUNT, 520, 500);
 
-    expect(pdfGeom.count).toBeGreaterThanOrEqual(20000);
+    expect(pdfGeom.count).toBeGreaterThanOrEqual(22000);
     expect(pdfGeom.count).toBeLessThanOrEqual(28000);
     expect(wordGeom.count).toBeGreaterThan(pdfGeom.count);
     expect(imageGeom.count).toBeLessThan(pdfGeom.count);
 
-    const navy = hexToRgbNormalized(HERO_PARTICLE_COLORS.baseInkHex);
+    const core = hexToRgbNormalized(HERO_PARTICLE_COLORS.pdfCoreHex);
     const pdfAccent = hexToRgbNormalized(HERO_PARTICLE_COLORS.pdfAccentHex);
-    const teal = hexToRgbNormalized(HERO_PARTICLE_COLORS.accentVioletHex);
+    const sparkle = hexToRgbNormalized(HERO_PARTICLE_COLORS.sparkleWhiteHex);
+    const wordInk = hexToRgbNormalized(HERO_PARTICLE_COLORS.baseInkHex);
 
-    let navyCount = 0;
-    let accentOrTealCount = 0;
+    let coreOrAccentCount = 0;
+    let sparkleCount = 0;
+    let wordInkCount = 0;
+    let bottomWordZoneCount = 0;
     let sumX = 0;
     let sumY = 0;
 
@@ -72,32 +87,143 @@ describe('hero-particle-icons sampling utilities', () => {
       expect(pdfGeom.x[i]).toBeLessThan(520);
       expect(pdfGeom.y[i]).toBeGreaterThan(0);
       expect(pdfGeom.y[i]).toBeLessThan(500);
-      expect(pdfGeom.size[i]).toBeGreaterThanOrEqual(0.9);
-      expect(pdfGeom.size[i]).toBeLessThanOrEqual(2.3);
+      expect(pdfGeom.size[i]).toBeGreaterThanOrEqual(0.8);
+      expect(pdfGeom.size[i]).toBeLessThanOrEqual(2.0);
       expect(pdfGeom.alpha[i]).toBeGreaterThan(0);
       expect(pdfGeom.alpha[i]).toBeLessThanOrEqual(1);
 
       sumX += pdfGeom.x[i];
       sumY += pdfGeom.y[i];
+      if (pdfGeom.y[i] > 320) {
+        bottomWordZoneCount++;
+      }
 
-      const isNavy = Math.abs(pdfGeom.r[i] - navy.r) < 0.01 && Math.abs(pdfGeom.g[i] - navy.g) < 0.01;
-      const isAccent =
-        (Math.abs(pdfGeom.r[i] - pdfAccent.r) < 0.01 && Math.abs(pdfGeom.b[i] - pdfAccent.b) < 0.01) ||
-        (Math.abs(pdfGeom.r[i] - teal.r) < 0.01 && Math.abs(pdfGeom.g[i] - teal.g) < 0.01);
+      const isCoreOrAccent =
+        (Math.abs(pdfGeom.r[i] - core.r) < 0.01 && Math.abs(pdfGeom.b[i] - core.b) < 0.01) ||
+        (Math.abs(pdfGeom.r[i] - pdfAccent.r) < 0.01 && Math.abs(pdfGeom.b[i] - pdfAccent.b) < 0.01);
+      const isSparkle =
+        Math.abs(pdfGeom.r[i] - sparkle.r) < 0.01 &&
+        Math.abs(pdfGeom.g[i] - sparkle.g) < 0.01 &&
+        Math.abs(pdfGeom.b[i] - sparkle.b) < 0.01;
+      const isWordInk =
+        Math.abs(pdfGeom.r[i] - wordInk.r) < 0.01 &&
+        Math.abs(pdfGeom.g[i] - wordInk.g) < 0.01 &&
+        Math.abs(pdfGeom.b[i] - wordInk.b) < 0.01;
 
-      if (isNavy) navyCount++;
-      if (isAccent) accentOrTealCount++;
+      if (isCoreOrAccent) coreOrAccentCount++;
+      if (isSparkle) sparkleCount++;
+      if (isWordInk) {
+        wordInkCount++;
+        // Label typography dots use ~85% opacity
+        expect(pdfGeom.alpha[i]).toBeGreaterThanOrEqual(0.79);
+        expect(pdfGeom.alpha[i]).toBeLessThanOrEqual(0.91);
+      }
     }
 
-    // ~80-92% Studio Ink base & remainder signature accents centered in viewport
-    const navyRatio = navyCount / pdfGeom.count;
-    expect(navyRatio).toBeGreaterThan(0.74);
-    expect(navyRatio).toBeLessThan(0.92);
-    expect(accentOrTealCount).toBeGreaterThan(0);
-    expect(sumX / pdfGeom.count).toBeGreaterThan(200);
-    expect(sumX / pdfGeom.count).toBeLessThan(320);
+    const iconCount = Math.max(1, pdfGeom.count - wordInkCount);
+    const sparkleRatio = sparkleCount / iconCount;
+    expect(sparkleRatio).toBeGreaterThan(0.08);
+    expect(sparkleRatio).toBeLessThan(0.18);
+    expect(coreOrAccentCount).toBeGreaterThan(wordInkCount);
+    expect(wordInkCount).toBeGreaterThan(3000);
+    expect(bottomWordZoneCount).toBeGreaterThan(3000);
+    expect(sumX / pdfGeom.count).toBeGreaterThan(190);
+    expect(sumX / pdfGeom.count).toBeLessThan(330);
     expect(sumY / pdfGeom.count).toBeGreaterThan(190);
-    expect(sumY / pdfGeom.count).toBeLessThan(310);
+    expect(sumY / pdfGeom.count).toBeLessThan(340);
+  });
+
+  it('reproduces hyperbolic Rutherford scattering deflection tan(theta/2) = b0 / b under symplectic integration', () => {
+    const kQ = 1.8e7;
+    const speedVx = 650;
+    const impactB = 110;
+    const mass = 1.0;
+
+    const expectedTheta = computeExpectedRutherfordDeflection(kQ, 1, mass, speedVx, impactB);
+    const sim = simulateIsolatedCoulombScattering({
+      startX: -1200,
+      impactB,
+      speedVx,
+      mass,
+      coulombKQ: kQ,
+      plummerEps: 8,
+      dt: PHYSICS_FIXED_DT,
+      steps: 600,
+    });
+
+    // Finite-range truncation & Plummer softening slightly trim tail impulse; angle matches hyperbolic law closely
+    expect(sim.deflectionAngleRad).toBeGreaterThan(0.25);
+    expect(Math.abs(sim.deflectionAngleRad - expectedTheta) / expectedTheta).toBeLessThan(0.22);
+  });
+
+  it('applies cursor repulsion, momentum transfer wind, boundary restitution, and underdamped spring recovery', () => {
+    const state = {
+      count: 1,
+      width: 400,
+      height: 400,
+      x: new Float32Array([215]),
+      y: new Float32Array([200]),
+      vx: new Float32Array([0]),
+      vy: new Float32Array([0]),
+      mass: new Float32Array([1]),
+      invMass: new Float32Array([1]),
+      homeX: new Float32Array([200]),
+      homeY: new Float32Array([200]),
+      pendingHomeX: new Float32Array([200]),
+      pendingHomeY: new Float32Array([200]),
+      homeAssigned: new Uint8Array([1]),
+      assignDelay: new Float32Array([0]),
+      phase: new Float32Array([0]),
+      fromR: new Float32Array([0.5]),
+      fromG: new Float32Array([0.2]),
+      fromB: new Float32Array([0.2]),
+      toR: new Float32Array([0.5]),
+      toG: new Float32Array([0.2]),
+      toB: new Float32Array([0.2]),
+      curR: new Float32Array([0.5]),
+      curG: new Float32Array([0.2]),
+      curB: new Float32Array([0.2]),
+      fromSize: new Float32Array([1.4]),
+      toSize: new Float32Array([1.4]),
+      curSize: new Float32Array([1.4]),
+      fromAlpha: new Float32Array([0.9]),
+      toAlpha: new Float32Array([0.9]),
+      curAlpha: new Float32Array([0.9]),
+      transitionElapsed: 0,
+      transitionActive: false,
+      rngState: 123456,
+    };
+
+    // Active cursor near (200, 200) pushes dot outward + swipes upward
+    for (let s = 0; s < 12; s++) {
+      stepParticlePhysicsSubstep(state, {
+        dt: PHYSICS_FIXED_DT,
+        pointerActive: true,
+        pointerX: 200,
+        pointerY: 200,
+        pointerVx: 0,
+        pointerVy: -1200,
+        enableThermal: false,
+      });
+    }
+
+    expect(state.x[0]).toBeGreaterThan(218);
+    expect(state.vy[0]).toBeLessThan(-20);
+
+    // Cursor leaves: underdamped spring pulls dot back toward home (200, 200)
+    for (let s = 0; s < 180; s++) {
+      stepParticlePhysicsSubstep(state, {
+        dt: PHYSICS_FIXED_DT,
+        pointerActive: false,
+        pointerX: -9999,
+        pointerY: -9999,
+        pointerVx: 0,
+        pointerVy: 0,
+        enableThermal: false,
+      });
+    }
+
+    expect(Math.hypot(state.x[0] - 200, state.y[0] - 200)).toBeLessThan(4);
   });
 });
 
@@ -159,7 +285,9 @@ describe('HeroParticlesComponent', () => {
     const canvas = el.querySelector('canvas');
     expect(canvas).toBeTruthy();
     expect(canvas?.getAttribute('role')).toBe('img');
-    expect(canvas?.getAttribute('aria-label')).toBe('Dotted PDF icon');
+    expect(canvas?.getAttribute('aria-label')).toBe(
+      'Dotted PDF icon and particle text: Convert to PDF'
+    );
     expect(el.querySelectorAll('.indicator-btn').length).toBe(HERO_PARTICLE_ICONS.length);
     expect(el.querySelector('.caption-label')?.textContent?.trim()).toBe('PDF');
 
@@ -169,6 +297,10 @@ describe('HeroParticlesComponent', () => {
   it('falls back to Canvas 2D when WebGL2 is unavailable, switches icons on indicator click, and cleans up on destroy', async () => {
     const fake2dCtx = {
       clearRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
       beginPath: vi.fn(),
       moveTo: vi.fn(),
       lineTo: vi.fn(),
@@ -180,8 +312,9 @@ describe('HeroParticlesComponent', () => {
       stroke: vi.fn(),
       fillText: vi.fn(),
       strokeText: vi.fn(),
+      measureText: vi.fn(() => ({ width: 18 })),
       setTransform: vi.fn(),
-      getImageData: vi.fn(() => createSyntheticImageData(360, 360)),
+      getImageData: vi.fn(() => createSyntheticImageData(420, 420)),
       lineCap: 'round',
       lineJoin: 'round',
       fillStyle: '',
@@ -224,14 +357,18 @@ describe('HeroParticlesComponent', () => {
     fixture.detectChanges();
     expect(component.activeIndex()).toBe(1);
     expect(el.querySelector('.caption-label')?.textContent?.trim()).toBe('Word');
-    expect(el.querySelector('canvas')?.getAttribute('aria-label')).toBe('Dotted Word icon');
+    expect(el.querySelector('canvas')?.getAttribute('aria-label')).toBe(
+      'Dotted Word icon and particle text: Convert to Word'
+    );
 
     // Jump to Image icon (index 2)
     buttons[2].click();
     fixture.detectChanges();
     expect(component.activeIndex()).toBe(2);
     expect(el.querySelector('.caption-label')?.textContent?.trim()).toBe('Image');
-    expect(el.querySelector('canvas')?.getAttribute('aria-label')).toBe('Dotted Image icon');
+    expect(el.querySelector('canvas')?.getAttribute('aria-label')).toBe(
+      'Dotted Image icon and particle text: Convert to JPG'
+    );
 
     fixture.destroy();
     expect(disconnectResizeSpy).toHaveBeenCalledTimes(1);

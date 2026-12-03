@@ -86,6 +86,7 @@
     opacity: 0;
     transform: translateY(-10px) scale(0.97);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -129,8 +130,8 @@
   font-size: 18px;
   line-height: 1.55;
   color: var(--color-smoke, #777169);
-  max-width: 660px;
-  margin: 0 auto 36px;
+  max-width: 800px;
+  margin: 0 auto 10px;
 }
 
 .hero-dropzone-wrap {
@@ -170,8 +171,8 @@
 .section-subheading {
   text-align: center;
   color: var(--pt-muted);
-  max-width: 660px;
-  margin: 0 auto 36px;
+  max-width: 800px;
+  margin: 0 auto 10px;
   font-size: 15.5px;
 }
 
@@ -2474,20 +2475,25 @@
   .sign-editor-shell {
     height: calc(100vh - 60px);
   }
+
   .features-grid,
   .related-tools-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
   .steps-grid {
     grid-template-columns: 1fr;
   }
+
   :host ::ng-deep .sign-editor-shell .left-thumbnails-panel {
     width: 90px;
   }
+
   :host ::ng-deep .sign-editor-shell .page-mini-sheet {
     width: 60px;
     height: 85px;
   }
+
   .right-properties-sidebar {
     width: 310px;
     min-width: 310px;
@@ -2495,13 +2501,16 @@
 }
 
 @media (max-width: 768px) {
+
   .features-grid,
   .related-tools-grid {
     grid-template-columns: 1fr;
   }
+
   :host ::ng-deep .sign-editor-shell .left-thumbnails-panel {
     display: none;
   }
+
   .toolbar-doc-pill,
   .armed-hint-badge,
   .doc-pages-chip,
@@ -2509,6 +2518,7 @@
   .toolbar-divider {
     display: none !important;
   }
+
   .mobile-gear-btn {
     display: flex;
     align-items: center;
@@ -2527,6 +2537,7 @@
     z-index: 65;
     cursor: pointer;
   }
+
   .mobile-panel-backdrop {
     display: block;
     position: fixed;
@@ -2534,6 +2545,7 @@
     background: rgba(28, 25, 23, 0.45);
     z-index: 68;
   }
+
   .right-properties-sidebar {
     position: fixed;
     top: 60px;
@@ -2555,12 +2567,15 @@
     transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     box-shadow: var(--pt-shadow-float);
   }
+
   .right-properties-sidebar.mobile-open {
     transform: translateX(0);
   }
+
   .sidebar-header {
     flex-shrink: 0;
   }
+
   .sidebar-scrollable-body {
     flex: 1 1 0%;
     min-height: 0;
@@ -2571,6 +2586,7 @@
     touch-action: pan-y;
     padding: 14px 16px 20px;
   }
+
   .sidebar-footer {
     flex-shrink: 0;
     padding: 12px 16px max(14px, env(safe-area-inset-bottom));
@@ -2578,11 +2594,13 @@
     border-top: 1px solid var(--pt-soft-outline);
     box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.05);
   }
+
   .sidebar-mobile-close {
     display: flex;
     align-items: center;
     justify-content: center;
   }
+
   .mobile-convert-bar {
     display: block;
     position: fixed;
@@ -2595,26 +2613,32 @@
     box-shadow: var(--pt-shadow-md);
     z-index: 66;
   }
+
   .mobile-convert-bar.hidden-when-panel-open {
     transform: translateY(100%);
     pointer-events: none;
   }
+
   .mobile-convert-bar .btn-sign-action {
     height: 48px;
     font-size: 15px;
   }
+
   .canvas-viewport {
     padding: 16px 12px 140px;
   }
+
   :host ::ng-deep .sign-editor-shell .bottom-floating-bar {
     bottom: 76px;
     max-width: calc(100vw - 24px);
     padding: 6px 10px;
     gap: 4px;
   }
+
   :host ::ng-deep .sign-editor-shell .page-number-input {
     width: 28px;
   }
+
   :host ::ng-deep .sign-editor-shell .bar-icon-btn {
     padding: 4px;
   }
@@ -2624,13 +2648,16 @@
   .history-btn span {
     display: none !important;
   }
+
   .btn-replace-doc {
     padding: 4px 6px;
     font-size: 11px;
   }
+
   .inspector-inline-equal {
     grid-template-columns: 1fr;
   }
+
   .tracker-top-row,
   .tracker-resend-row {
     flex-direction: column;
@@ -2645,9 +2672,9 @@
     padding-bottom: 6px;
     gap: 6px;
   }
+
   .compact-grid-tile {
     flex: 0 0 auto;
     min-width: 120px;
   }
 }
-

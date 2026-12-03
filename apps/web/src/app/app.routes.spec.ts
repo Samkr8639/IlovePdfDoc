@@ -4,6 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { routes } from './app.routes';
 import { provideTranslateService } from '@ngx-translate/core';
+import { toolTransitionResolver } from './core/resolvers/tool-transition.resolver';
 
 describe('App Routes: Live vs Coming Soon Navigation', () => {
   let router: Router;
@@ -98,5 +99,28 @@ describe('App Routes: Live vs Coming Soon Navigation', () => {
   it('should allow navigation to live tool /merge-pdf', async () => {
     await router.navigateByUrl('/merge-pdf');
     expect(location.path()).toBe('/merge-pdf');
+  });
+
+  it('should attach toolTransitionResolver consistently to every live tool route', () => {
+    const toolPaths = [
+      'merge-pdf',
+      'split-pdf',
+      'compress-pdf',
+      'pdf-to-word',
+      'pdf-to-powerpoint',
+      'pdf-to-excel',
+      'word-to-pdf',
+      'powerpoint-to-pdf',
+      'excel-to-pdf',
+      'edit-pdf',
+      'pdf-to-jpg',
+      'jpg-to-pdf',
+      'sign-pdf',
+      'watermark-pdf'
+    ];
+    for (const p of toolPaths) {
+      const route = routes.find((r) => r.path === p);
+      expect(route?.resolve?.['pageTransition']).toBe(toolTransitionResolver);
+    }
   });
 });

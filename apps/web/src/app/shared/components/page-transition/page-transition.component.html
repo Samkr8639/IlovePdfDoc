@@ -1,0 +1,19 @@
+<!-- Staggered 4-Column Architectural Curtain Wipe (Tool Upload Entry & Workspace Entry) -->
+<div
+  class="pt-curtain-layer"
+  [class.is-active]="transitionService.isCurtainActive()"
+  aria-hidden="true"
+>
+  <div class="pt-curtain-grid">
+    <div #curtainCol class="pt-curtain-col"></div>
+    <div #curtainCol class="pt-curtain-col"></div>
+    <div #curtainCol class="pt-curtain-col"></div>
+    <div #curtainCol class="pt-curtain-col pt-curtain-col-last"></div>
+  </div>
+
+  <div #curtainCaption class="pt-curtain-caption">
+    <span class="pt-curtain-eyebrow">{{ transitionService.curtainEyebrow() }}</span>
+    <span class="pt-curtain-title">{{ transitionService.curtainTitle() }}</span>
+    <span #curtainRule class="pt-curtain-rule"></span>
+  </div>
+</div>

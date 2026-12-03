@@ -225,6 +225,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     this.cancelConversion();
     this.cleanupThumbnails();
     this.cleanupResultUrls();
+    this.layoutService.showFooter();
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -276,6 +277,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
 
     this.selectedFiles.update((curr) => [...curr, ...newFiles]);
     this.currentState.set('organize');
+    this.layoutService.hideFooter();
 
     // Load PDF details for primary file
     this.loadPrimaryPdfDetails(newFiles[0].file);
@@ -582,6 +584,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     this.errorMessage.set(null);
     this.isProcessing.set(true);
     this.currentState.set('processing');
+    this.layoutService.showFooter();
     this.processingProgress.set(0);
     this.processingStatus.set('Starting PDF processing...');
     this.isSidePanelOpen.set(false);
@@ -641,14 +644,17 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
 
       this.isProcessing.set(false);
       this.currentState.set('completed');
+      this.layoutService.showFooter();
     } catch (err: any) {
       if (runId !== this.currentRunId) return;
       this.isProcessing.set(false);
       if (err?.name === 'AbortError') {
         this.currentState.set('organize');
+        this.layoutService.hideFooter();
         this.processingStatus.set('Cancelled');
       } else {
         this.currentState.set('organize');
+        this.layoutService.hideFooter();
         this.errorMessage.set(err?.message || 'Conversion failed. Please try again with a valid PDF.');
       }
     }
@@ -662,6 +668,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     this.isProcessing.set(false);
     if (this.currentState() === 'processing') {
       this.currentState.set('organize');
+      this.layoutService.hideFooter();
     }
   }
 
@@ -754,6 +761,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     this.selectedResultItemIds.set(new Set());
     this.errorMessage.set(null);
     this.currentState.set('upload');
+    this.layoutService.showFooter();
     this.mode.set('convert_pages');
     this.pagesMode.set('all');
     this.pageRangeInput.set('');

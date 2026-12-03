@@ -1,9 +1,12 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { PageTransitionService } from './page-transition.service';
 
 @Injectable({
   providedIn: 'root'
 })
 export class LayoutService {
+  private readonly pageTransition = inject(PageTransitionService, { optional: true });
+
   /**
    * Global flag controlling visibility of the app footer, back-to-top button,
    * and docked navbar transition.
@@ -18,11 +21,18 @@ export class LayoutService {
   readonly isMobileSidebarOpen = signal<boolean>(false);
 
   hideFooter(): void {
+    const wasVisible = this.isFooterVisible();
     this.isFooterVisible.set(false);
     this.isMobileSidebarOpen.set(false);
+    if (wasVisible) {
+      this.pageTransition?.completeWorkspaceCurtain();
+    }
   }
 
   showFooter(): void {
+    if (this.pageTransition?.isWorkspaceCurtainPending()) {
+      this.pageTransition.abortToolRouteCurtain();
+    }
     this.isFooterVisible.set(true);
   }
 

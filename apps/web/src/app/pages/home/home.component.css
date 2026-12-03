@@ -30,6 +30,7 @@
 }
 
 .hero-asymmetric-grid {
+  --accent: #E5322D;
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: clamp(28px, 4vw, 64px);
@@ -71,26 +72,103 @@
   flex-shrink: 0;
 }
 
-/* Display Headline: Waldenburg Weight 300, -0.02em Tracking */
+/* Display Headline: Waldenburg Weight 300, -0.02em Tracking, 2 Stable Lines on Desktop */
 .hero-headline {
-  font-family: var(--font-waldenburg);
-  font-size: clamp(36px, 4.4vw, 60px);
+  font-family: var(--pt-font-heading, var(--font-waldenburg));
+  font-size: clamp(32px, 3.65vw, 54px);
   font-weight: 300;
-  line-height: 1.06;
+  line-height: 1.12;
   letter-spacing: -0.02em;
   font-feature-settings: 'ss01' 1;
-  color: var(--color-ink, #000000);
+  color: var(--pt-text-headline, #000000);
   margin: 0 0 26px;
-  max-width: 680px;
+  max-width: 100%;
 }
 
-.headline-accent {
-  color: var(--color-ink, #000000);
-  background: linear-gradient(180deg, transparent 74%, var(--color-stone, #ebe8e4) 74%);
-  padding: 0 3px 1px;
-  border-radius: 3px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+.hero-headline-line1,
+.hero-headline-line2 {
+  display: inline;
+}
+
+@media (min-width: 961px) {
+  .hero-headline-line1 {
+    display: block;
+  }
+
+  .hero-headline-line2 {
+    display: block;
+    white-space: nowrap;
+  }
+}
+
+.hero-headline-suffix {
+  display: inline-block;
+  margin-left: 0.34em;
+}
+
+/* Borderless GSAP Swap Word: soft highlighter band + unclipped descenders + gradient underline */
+.swap {
+  position: relative;
+  display: inline-block;
+  vertical-align: baseline;
+  white-space: nowrap;
+  isolation: isolate;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+.swap__measure {
+  position: fixed;
+  top: -9999px;
+  left: -9999px;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+}
+
+.swap__bg {
+  position: absolute;
+  inset: 0.1em -0.14em 0.02em;
+  border-radius: 0.28em;
+  background: color-mix(in srgb, var(--accent, #E5322D) 14%, transparent);
+  border: none;
+  outline: none;
+  box-shadow: none;
+  z-index: -1;
+  pointer-events: none;
+  transform-origin: left center;
+}
+
+.swap__word {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  color: var(--accent, #E5322D);
+  padding: 0.12em 0.1em 0.2em;
+  margin: -0.12em -0.1em -0.2em;
+  clip-path: inset(-0.25em -0.15em);
+}
+
+.swap__char {
+  display: inline-block;
+  color: inherit;
+  will-change: transform, opacity, filter;
+}
+
+.swap__underline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.06em;
+  height: 2px;
+  border-radius: var(--pt-radius-pill, 9999px);
+  background: linear-gradient(90deg, var(--accent, #E5322D) 0%, transparent 100%);
+  pointer-events: none;
+  transform-origin: left center;
 }
 
 /* Signature Filled (#000000) + Outline (#fdfcfc) Pill CTAs */

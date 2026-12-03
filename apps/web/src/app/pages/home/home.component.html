@@ -4,7 +4,7 @@
     <!-- 1. ASYMMETRIC EDITORIAL HERO SECTION (Warm Cream + Whispered Waldenburg 300 Headline) -->
     <section class="hero-section" #heroSection (mousemove)="onHeroMouseMove($event)" (mouseleave)="onHeroMouseLeave()">
       <div class="container hero-inner-container">
-        <div class="hero-asymmetric-grid">
+        <div class="hero-asymmetric-grid" #heroGrid>
           <!-- LEFT COLUMN: Kicker + Whisper Headline + Stacked Pill CTAs + Lead Copy & Trust Chips -->
           <div class="hero-left-col">
             <div class="hero-kicker-wrap">
@@ -15,9 +15,29 @@
             </div>
 
             <h1 class="hero-headline">
-              {{ 'HERO.TITLE_MAIN' | translate }}
-              <span class="headline-accent">{{ 'HERO.TITLE_HIGHLIGHT' | translate }}</span>
-              {{ 'HERO.TITLE_SUFFIX' | translate }}
+              <span class="hero-headline-line1">{{ 'HERO.TITLE_MAIN' | translate }}</span>
+              <span class="hero-headline-line2">
+                @if (currentLang().code === 'en') {
+                  <span
+                    #swapRoot
+                    class="swap"
+                    [attr.data-swap-icon]="activeSlideMeta().id"
+                    [attr.data-swap-word]="swapText()"
+                  >
+                    <span #swapMeasure class="swap__measure" aria-hidden="true"></span>
+                    <span #swapBg class="swap__bg" aria-hidden="true"></span>
+                    <span #swapWord class="swap__word">tailor PDFs</span>
+                    <span #swapUnderline class="swap__underline" aria-hidden="true"></span>
+                  </span>
+                } @else {
+                  <span class="swap swap--static">
+                    <span class="swap__bg" aria-hidden="true"></span>
+                    <span class="swap__word">{{ 'HERO.TITLE_HIGHLIGHT' | translate }}</span>
+                    <span class="swap__underline" aria-hidden="true"></span>
+                  </span>
+                }
+                <span class="hero-headline-suffix">{{ 'HERO.TITLE_SUFFIX' | translate }}</span>
+              </span>
             </h1>
 
             <div class="hero-cta-row">
@@ -75,9 +95,9 @@
             </div>
           </div>
 
-          <!-- RIGHT COLUMN: Interactive Dotted File-Icon Particle Canvas -->
+          <!-- RIGHT COLUMN: Liquid Glass Interactive Particle Canvas -->
           <div class="hero-right-col">
-            <app-hero-particles></app-hero-particles>
+            <app-hero-particles [slideSyncHandler]="onParticleSlideSync"></app-hero-particles>
           </div>
         </div>
 

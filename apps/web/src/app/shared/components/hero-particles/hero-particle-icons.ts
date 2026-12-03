@@ -3,45 +3,69 @@ export type HeroParticleIconId = 'pdf' | 'word' | 'image';
 export interface HeroParticleIconMeta {
   readonly id: HeroParticleIconId;
   readonly label: string;
+  readonly actionText: string;
   readonly ariaLabel: string;
   readonly accentHex: string;
+  readonly orbSecondaryHex: string;
+  readonly orbTertiaryHex: string;
+  readonly headlineWord: string;
 }
 
 export const HERO_PARTICLE_ICONS: readonly HeroParticleIconMeta[] = [
   {
     id: 'pdf',
     label: 'PDF',
-    ariaLabel: 'Dotted PDF icon',
-    accentHex: '#FF4704',
+    actionText: 'CONVERT TO PDF',
+    ariaLabel: 'Dotted PDF icon and particle text: Convert to PDF',
+    accentHex: '#E5322D',
+    orbSecondaryHex: '#38BDF8',
+    orbTertiaryHex: '#7C3AED',
+    headlineWord: 'tailor PDFs',
   },
   {
     id: 'word',
     label: 'Word',
-    ariaLabel: 'Dotted Word icon',
-    accentHex: '#0447FF',
+    actionText: 'CONVERT TO WORD',
+    ariaLabel: 'Dotted Word icon and particle text: Convert to Word',
+    accentHex: '#2B5CE6',
+    orbSecondaryHex: '#22D3EE',
+    orbTertiaryHex: '#818CF8',
+    headlineWord: 'tailor Word',
   },
   {
     id: 'image',
     label: 'Image',
-    ariaLabel: 'Dotted Image icon',
-    accentHex: '#FF4704',
+    actionText: 'CONVERT TO JPG',
+    ariaLabel: 'Dotted Image icon and particle text: Convert to JPG',
+    accentHex: '#F97316',
+    orbSecondaryHex: '#38BDF8',
+    orbTertiaryHex: '#A855F7',
+    headlineWord: 'convert files',
   },
 ] as const;
 
+/**
+ * Liquid Glass particle palette tokens:
+ * Deep accent cores from each active --accent family paired with 10-15% near-white glassy
+ * sparkles and #0B1220 slate ink typography dots (~85% opacity).
+ */
 export const HERO_PARTICLE_COLORS = {
-  baseInkHex: '#000000',
-  baseNavyHex: '#000000',
-  accentTealHex: '#0447FF',
-  accentVioletHex: '#0447FF',
-  pdfAccentHex: '#FF4704',
-  wordAccentHex: '#0447FF',
-  imageAccentHex: '#FF4704',
+  baseInkHex: '#0B1220',
+  baseNavyHex: '#0B1220',
+  sparkleWhiteHex: '#F8FAFC',
+  pdfCoreHex: '#8E1915',
+  pdfAccentHex: '#E5322D',
+  wordCoreHex: '#1A368E',
+  wordAccentHex: '#2B5CE6',
+  imageCoreHex: '#9E3808',
+  imageAccentHex: '#F97316',
+  accentVioletHex: '#6366F1',
 } as const;
 
-export const DESKTOP_PARTICLE_COUNT = 24000;
-export const MOBILE_PARTICLE_COUNT = 10500;
-export const FALLBACK_2D_PARTICLE_COUNT = 9600;
-export const FALLBACK_2D_MOBILE_COUNT = 5400;
+export const DESKTOP_PARTICLE_COUNT = 26000;
+export const MOBILE_PARTICLE_COUNT = 13500;
+export const FALLBACK_2D_PARTICLE_COUNT = 10000;
+export const FALLBACK_2D_MOBILE_COUNT = 5500;
 
 export interface RgbColor {
   readonly r: number;
@@ -68,11 +92,12 @@ interface RawCandidate {
   ny: number;
   weight: number;
   isDetail: boolean;
+  isWord: boolean;
   isSubtle: boolean;
-  colorVariant: 'base' | 'teal' | 'iconAccent';
+  colorVariant: 'core' | 'accent' | 'sparkle' | 'wordInk';
 }
 
-const LOGICAL_SIZE = 360;
+const LOGICAL_SIZE = 420;
 
 export function hexToRgbNormalized(hex: string): RgbColor {
   const clean = hex.replace('#', '').trim();
@@ -83,21 +108,27 @@ export function hexToRgbNormalized(hex: string): RgbColor {
   return { r, g, b, hex };
 }
 
-const COLOR_MAP: Record<HeroParticleIconId, { base: RgbColor; teal: RgbColor; accent: RgbColor }> = {
+const COLOR_MAP: Record<
+  HeroParticleIconId,
+  { core: RgbColor; accent: RgbColor; sparkle: RgbColor; wordInk: RgbColor }
+> = {
   pdf: {
-    base: hexToRgbNormalized(HERO_PARTICLE_COLORS.baseNavyHex),
-    teal: hexToRgbNormalized(HERO_PARTICLE_COLORS.accentTealHex),
+    core: hexToRgbNormalized(HERO_PARTICLE_COLORS.pdfCoreHex),
     accent: hexToRgbNormalized(HERO_PARTICLE_COLORS.pdfAccentHex),
+    sparkle: hexToRgbNormalized(HERO_PARTICLE_COLORS.sparkleWhiteHex),
+    wordInk: hexToRgbNormalized(HERO_PARTICLE_COLORS.baseInkHex),
   },
   word: {
-    base: hexToRgbNormalized(HERO_PARTICLE_COLORS.baseNavyHex),
-    teal: hexToRgbNormalized(HERO_PARTICLE_COLORS.accentTealHex),
+    core: hexToRgbNormalized(HERO_PARTICLE_COLORS.wordCoreHex),
     accent: hexToRgbNormalized(HERO_PARTICLE_COLORS.wordAccentHex),
+    sparkle: hexToRgbNormalized(HERO_PARTICLE_COLORS.sparkleWhiteHex),
+    wordInk: hexToRgbNormalized(HERO_PARTICLE_COLORS.baseInkHex),
   },
   image: {
-    base: hexToRgbNormalized(HERO_PARTICLE_COLORS.baseNavyHex),
-    teal: hexToRgbNormalized(HERO_PARTICLE_COLORS.accentTealHex),
+    core: hexToRgbNormalized(HERO_PARTICLE_COLORS.imageCoreHex),
     accent: hexToRgbNormalized(HERO_PARTICLE_COLORS.imageAccentHex),
+    sparkle: hexToRgbNormalized(HERO_PARTICLE_COLORS.sparkleWhiteHex),
+    wordInk: hexToRgbNormalized(HERO_PARTICLE_COLORS.baseInkHex),
   },
 };
 
@@ -115,8 +146,8 @@ function createSeededRng(seed: number): () => number {
 }
 
 /**
- * Resolves an appropriate particle budget scaled by viewport width, device capabilities,
- * and active renderer (WebGL2 vs Canvas 2D fallback).
+ * Resolves an adaptive particle budget scaled by viewport width, device capabilities,
+ * and active renderer (WebGL2 vs Canvas 2D fallback). Mobile reduces count by ~48%.
  */
 export function resolveParticleBudget(
   viewportWidth: number,
@@ -186,11 +217,42 @@ function drawDocumentFoldCrease(
   ctx.lineTo(right, top + foldSize);
 }
 
+function drawParticleActionBanner(ctx: CanvasRenderingContext2D, actionText: string): void {
+  // Hairline dotted rule dividing the icon silhouette above from label typography below
+  ctx.strokeStyle = 'rgba(255, 255, 0, 0.55)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(96, 326);
+  ctx.lineTo(324, 326);
+  ctx.stroke();
+
+  // Yellow channel (R=255, G=255, B=0) tags label typography pixels for #0B1220 ink allocation
+  ctx.fillStyle = 'rgba(255, 255, 0, 1)';
+  ctx.font = '800 31px "Inter", "Segoe UI", system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+
+  const tracking = 3.2;
+  const charWidths = Array.from(actionText).map((ch) =>
+    typeof ctx.measureText === 'function' ? ctx.measureText(ch).width || 18 : 18
+  );
+  const totalWidth =
+    charWidths.reduce((acc, w) => acc + w, 0) + Math.max(0, actionText.length - 1) * tracking;
+  let cursorX = LOGICAL_SIZE * 0.5 - totalWidth * 0.5;
+  const baselineY = 368;
+
+  for (let i = 0; i < actionText.length; i++) {
+    const ch = actionText[i];
+    ctx.fillText(ch, cursorX, baselineY);
+    cursorX += charWidths[i] + tracking;
+  }
+}
+
 /**
- * Encodes icon geometry into RGBA pixel channels on an offscreen canvas:
- *  - Red channel intensity: structural silhouette & border outlines (base #14213D dots)
- *  - Green channel intensity: readable inner icon glyphs/shapes (PDF / W / mountain + sun)
- *  - Blue channel intensity: fold corner / primary accent zones
+ * Encodes icon + bottom particle words into RGBA pixel channels on an offscreen canvas:
+ *  - Red only: structural silhouette & border outlines
+ *  - Green + Blue (no Red): readable inner icon glyphs/shapes (PDF / W / mountain + sun)
+ *  - Red + Green (no Blue / Yellow): action typography label below icon
  */
 export function renderIconMaskToCanvas(
   iconId: HeroParticleIconId,
@@ -208,6 +270,12 @@ export function renderIconMaskToCanvas(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  const meta = HERO_PARTICLE_ICONS.find((m) => m.id === iconId) ?? HERO_PARTICLE_ICONS[0];
+
+  ctx.save();
+  ctx.translate(68, 12);
+  ctx.scale(0.79, 0.79);
+
   if (iconId === 'pdf') {
     const left = 72;
     const top = 36;
@@ -216,25 +284,21 @@ export function renderIconMaskToCanvas(
     const foldSize = 62;
     const radius = 20;
 
-    // Layer 1: Light interior paper body stipple (Red low intensity -> sparse dots)
-    ctx.fillStyle = 'rgba(255, 0, 0, 0.24)';
+    ctx.fillStyle = 'rgba(255, 0, 0, 0.22)';
     drawDocumentBasePath(ctx, left, top, right, bottom, foldSize, radius);
     ctx.fill();
 
-    // Strong outer document perimeter (Red full intensity)
     ctx.strokeStyle = 'rgba(255, 0, 0, 1)';
-    ctx.lineWidth = 11;
+    ctx.lineWidth = 11.5;
     drawDocumentBasePath(ctx, left, top, right, bottom, foldSize, radius);
     ctx.stroke();
 
-    // Inner secondary hairline contour for architectural depth
     ctx.strokeStyle = 'rgba(255, 0, 0, 0.65)';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.2;
     drawDocumentBasePath(ctx, left + 12, top + 12, right - 12, bottom - 12, foldSize - 8, radius - 6);
     ctx.stroke();
 
-    // Folded corner triangle highlight (Green + Blue -> crisp corner detail)
-    ctx.fillStyle = 'rgba(80, 220, 255, 0.72)';
+    ctx.fillStyle = 'rgba(0, 220, 255, 0.78)';
     ctx.beginPath();
     ctx.moveTo(right - foldSize, top);
     ctx.lineTo(right, top + foldSize);
@@ -243,12 +307,11 @@ export function renderIconMaskToCanvas(
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255, 160, 255, 1)';
+    ctx.strokeStyle = 'rgba(0, 195, 255, 1)';
     ctx.lineWidth = 8.5;
     drawDocumentFoldCrease(ctx, right, top, foldSize, 10);
     ctx.stroke();
 
-    // Top document metadata lines above PDF emblem
     ctx.strokeStyle = 'rgba(255, 0, 0, 0.85)';
     ctx.lineWidth = 6.5;
     ctx.beginPath();
@@ -258,21 +321,18 @@ export function renderIconMaskToCanvas(
     ctx.lineTo(154, 106);
     ctx.stroke();
 
-    // Rounded badge frame surrounding "PDF" letters (clean outline only so text stays razor sharp)
     ctx.strokeStyle = 'rgba(0, 255, 255, 0.96)';
-    ctx.lineWidth = 7;
+    ctx.lineWidth = 7.5;
     ctx.beginPath();
     ctx.roundRect(96, 134, 168, 96, 14);
     ctx.stroke();
 
-    // Bold "PDF" lettering inside banner (Green 255 = highest density + accent mix)
     ctx.fillStyle = 'rgba(0, 255, 255, 1)';
     ctx.font = '800 62px "Inter", "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('PDF', 180, 184);
 
-    // Bottom horizontal summary lines
     ctx.strokeStyle = 'rgba(255, 0, 0, 0.88)';
     ctx.lineWidth = 6.5;
     ctx.beginPath();
@@ -289,25 +349,21 @@ export function renderIconMaskToCanvas(
     const foldSize = 62;
     const radius = 20;
 
-    // Subtle interior sheet stipple
     ctx.fillStyle = 'rgba(255, 0, 0, 0.22)';
     drawDocumentBasePath(ctx, left, top, right, bottom, foldSize, radius);
     ctx.fill();
 
-    // Strong outer document perimeter
     ctx.strokeStyle = 'rgba(255, 0, 0, 1)';
-    ctx.lineWidth = 11;
+    ctx.lineWidth = 11.5;
     drawDocumentBasePath(ctx, left, top, right, bottom, foldSize, radius);
     ctx.stroke();
 
-    // Secondary interior border rule
     ctx.strokeStyle = 'rgba(255, 0, 0, 0.62)';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.2;
     drawDocumentBasePath(ctx, left + 12, top + 12, right - 12, bottom - 12, foldSize - 8, radius - 6);
     ctx.stroke();
 
-    // Folded corner crease + subtle highlight
-    ctx.fillStyle = 'rgba(80, 210, 255, 0.68)';
+    ctx.fillStyle = 'rgba(0, 220, 255, 0.78)';
     ctx.beginPath();
     ctx.moveTo(right - foldSize, top);
     ctx.lineTo(right, top + foldSize);
@@ -316,19 +372,17 @@ export function renderIconMaskToCanvas(
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255, 160, 255, 1)';
+    ctx.strokeStyle = 'rgba(0, 195, 255, 1)';
     ctx.lineWidth = 8.5;
     drawDocumentFoldCrease(ctx, right, top, foldSize, 10);
     ctx.stroke();
 
-    // Word monogram shield frame (outline only for crisp internal negative space)
     ctx.strokeStyle = 'rgba(0, 255, 255, 0.96)';
-    ctx.lineWidth = 6.5;
+    ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.roundRect(108, 92, 144, 128, 16);
     ctx.stroke();
 
-    // Bold geometric "W" mark — thick filled + stroked strokes so W is crisp and unmistakable
     ctx.fillStyle = 'rgba(0, 255, 255, 1)';
     ctx.strokeStyle = 'rgba(0, 255, 255, 1)';
     ctx.lineWidth = 3.5;
@@ -338,7 +392,6 @@ export function renderIconMaskToCanvas(
     ctx.strokeText('W', 180, 160);
     ctx.fillText('W', 180, 160);
 
-    // Rich Word document paragraph bars underneath
     ctx.strokeStyle = 'rgba(255, 0, 0, 0.9)';
     ctx.lineWidth = 6.5;
     ctx.beginPath();
@@ -350,47 +403,40 @@ export function renderIconMaskToCanvas(
     ctx.lineTo(208, 292);
     ctx.stroke();
   } else {
-    // 'image' icon — rounded landscape picture frame with sun + mountains
     const frameX = 48;
     const frameY = 64;
     const frameW = 264;
     const frameH = 232;
     const radius = 26;
 
-    // Gentle airy canvas fill inside picture frame
     ctx.fillStyle = 'rgba(255, 0, 0, 0.16)';
     ctx.beginPath();
     ctx.roundRect(frameX, frameY, frameW, frameH, radius);
     ctx.fill();
 
-    // Bold outer picture frame border
     ctx.strokeStyle = 'rgba(255, 0, 0, 1)';
     ctx.lineWidth = 11.5;
     ctx.beginPath();
     ctx.roundRect(frameX, frameY, frameW, frameH, radius);
     ctx.stroke();
 
-    // Inner matte hairline border
     ctx.strokeStyle = 'rgba(255, 0, 0, 0.65)';
     ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.roundRect(frameX + 14, frameY + 14, frameW - 28, frameH - 28, radius - 8);
     ctx.stroke();
 
-    // Radiant Sun circle in top-left sky (dense Green + Blue accent)
     ctx.fillStyle = 'rgba(0, 255, 255, 0.95)';
     ctx.beginPath();
     ctx.arc(118, 130, 24, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sun halo ring
     ctx.strokeStyle = 'rgba(0, 255, 190, 0.85)';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.arc(118, 130, 34, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Primary taller mountain peak
     ctx.fillStyle = 'rgba(0, 255, 220, 0.62)';
     ctx.beginPath();
     ctx.moveTo(72, 272);
@@ -407,7 +453,6 @@ export function renderIconMaskToCanvas(
     ctx.lineTo(256, 272);
     ctx.stroke();
 
-    // Secondary foreground mountain peak
     ctx.fillStyle = 'rgba(0, 235, 190, 0.72)';
     ctx.beginPath();
     ctx.moveTo(168, 272);
@@ -424,7 +469,6 @@ export function renderIconMaskToCanvas(
     ctx.lineTo(294, 272);
     ctx.stroke();
 
-    // Ground horizon rule inside frame
     ctx.strokeStyle = 'rgba(255, 0, 0, 0.92)';
     ctx.lineWidth = 7.5;
     ctx.beginPath();
@@ -433,15 +477,18 @@ export function renderIconMaskToCanvas(
     ctx.stroke();
   }
 
+  ctx.restore();
+  drawParticleActionBanner(ctx, meta.actionText);
+
   return ctx.getImageData(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
 }
 
 /**
- * Samples RGBA image data on a jittered grid into a fixed-length set of centered,
- * padded particle targets mapped to `(targetWidth, targetHeight)`.
+ * Samples RGBA image data on a jittered pixel grid into centered, padded particle targets
+ * mapped to `(canvasWidth, canvasHeight)`.
  *
- * Produces ~85% deep Navy `#14213D` base dots and ~15% Ocean Teal `#0F766E` /
- * per-icon accent dots concentrated cleanly in readable icon details.
+ * Colors icon dots using deep accent family cores + ~12% near-white glassy sparkles,
+ * while rendering the bottom action label in #0B1220 slate ink at ~85% opacity.
  */
 export function sampleParticlesFromImageData(
   iconId: HeroParticleIconId,
@@ -456,7 +503,6 @@ export function sampleParticlesFromImageData(
 
   const candidates: RawCandidate[] = [];
 
-  // Sample every pixel for razor-sharp, rich geometric dot density
   const step = 1;
   for (let py = 0; py < height; py += step) {
     for (let px = 0; px < width; px += step) {
@@ -471,57 +517,60 @@ export function sampleParticlesFromImageData(
         continue;
       }
 
-      const isDetail = gVal * aVal > 0.42;
-      const isHighlightAccent = bVal * aVal > 0.55;
-      const isSubtleFill = !isDetail && totalSignal < 0.45;
+      const isWord = rVal * aVal > 0.5 && gVal * aVal > 0.5 && bVal < 0.25;
+      const isDetail = !isWord && gVal * aVal > 0.42;
+      const isSubtleFill = !isWord && !isDetail && totalSignal < 0.45;
 
-      // Probabilistic retention so soft interior stipple adds volume while outlines & glyphs stay crisp
-      const keepProb = isDetail ? 0.99 : isSubtleFill ? totalSignal * 0.72 : 0.94;
+      const keepProb = isWord || isDetail ? 0.99 : isSubtleFill ? totalSignal * 0.64 : 0.94;
       if (rng() > keepProb) {
         continue;
       }
 
-      // Tight sub-pixel jitter preserves crisp edges while removing scanline banding
-      const jitterRange = isDetail ? 0.85 : 1.35;
+      const jitterRange = isWord ? 0.55 : isDetail ? 0.8 : 1.25;
       const jx = (px + (rng() - 0.5) * jitterRange) / width - 0.5;
       const jy = (py + (rng() - 0.5) * jitterRange) / height - 0.5;
 
-      // ~84% Studio Ink (#000000) base with signature Violet Spark (#0447FF) & Ember Orange (#FF4704) icon accents
-      let colorVariant: RawCandidate['colorVariant'] = 'base';
+      let colorVariant: RawCandidate['colorVariant'] = 'core';
       const roll = rng();
-      if (isHighlightAccent && isDetail) {
-        if (roll < 0.36) {
-          colorVariant = 'iconAccent';
-        } else if (roll < 0.48) {
-          colorVariant = 'teal';
-        }
+
+      if (isWord) {
+        colorVariant = 'wordInk';
       } else if (isDetail) {
-        if (roll < 0.28) {
-          colorVariant = 'iconAccent';
-        } else if (roll < 0.4) {
-          colorVariant = 'teal';
+        if (roll < 0.13) {
+          colorVariant = 'sparkle';
+        } else if (roll < 0.68) {
+          colorVariant = 'accent';
+        } else {
+          colorVariant = 'core';
         }
-      } else if (!isSubtleFill && roll < 0.036) {
-        colorVariant = 'teal';
+      } else if (!isSubtleFill) {
+        if (roll < 0.12) {
+          colorVariant = 'sparkle';
+        } else if (roll < 0.42) {
+          colorVariant = 'accent';
+        } else {
+          colorVariant = 'core';
+        }
+      } else {
+        colorVariant = roll < 0.14 ? 'sparkle' : 'core';
       }
 
       candidates.push({
         nx: jx,
         ny: jy,
-        weight: isDetail ? 2.1 : isSubtleFill ? 0.45 : 1.05,
-        isDetail,
+        weight: isWord ? 2.2 : isDetail ? 2.0 : isSubtleFill ? 0.45 : 1.05,
+        isDetail: isDetail || isWord,
+        isWord,
         isSubtle: isSubtleFill,
         colorVariant,
       });
     }
   }
 
-  // Fallback guard if canvas context returned an unexpectedly empty buffer
   if (candidates.length === 0) {
     return buildFallbackGeometry(iconId, targetCount, canvasWidth, canvasHeight);
   }
 
-  // Re-order candidates semi-randomly via Fisher-Yates so morph streams sweep organically
   for (let i = candidates.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     const tmp = candidates[i];
@@ -529,8 +578,8 @@ export function sampleParticlesFromImageData(
     candidates[j] = tmp;
   }
 
-  // Select or oversample cleanly to per-icon count scaled within budget
-  const detailPool = candidates.filter((c) => c.isDetail);
+  const wordPool = candidates.filter((c) => c.isWord);
+  const detailPool = candidates.filter((c) => c.isDetail && !c.isWord);
   const outlinePool = candidates.filter((c) => !c.isDetail && !c.isSubtle);
   const stipplePool = candidates.filter((c) => c.isSubtle);
 
@@ -550,18 +599,20 @@ export function sampleParticlesFromImageData(
   const centerX = safeW * 0.5;
   const centerY = safeH * 0.5;
   const minDim = Math.min(safeW, safeH);
-  // Generous padding (~9% per side) maximizes iconic visual weight cleanly inside stage
-  const drawScale = minDim * 0.82;
+  const drawScale = minDim * 0.88;
 
   const palette = COLOR_MAP[iconId];
 
-  // Guarantee sharp readability: reserve ~40% for detail glyph, ~46% for bold outline/bars, ~14% for airy stipple
-  const detailQuota = detailPool.length > 0 ? Math.floor(count * 0.4) : 0;
-  const stippleQuota = stipplePool.length > 0 ? Math.floor(count * 0.14) : 0;
-  const outlineQuota = count - detailQuota - stippleQuota;
+  const wordQuota = wordPool.length > 0 ? Math.floor(count * 0.22) : 0;
+  const detailQuota = detailPool.length > 0 ? Math.floor(count * 0.34) : 0;
+  const stippleQuota = stipplePool.length > 0 ? Math.floor(count * 0.11) : 0;
+  const outlineQuota = count - wordQuota - detailQuota - stippleQuota;
 
   const selected: RawCandidate[] = [];
 
+  for (let i = 0; i < wordQuota; i++) {
+    selected.push(wordPool[i % wordPool.length]);
+  }
   for (let i = 0; i < detailQuota; i++) {
     selected.push(detailPool[i % detailPool.length]);
   }
@@ -574,7 +625,6 @@ export function sampleParticlesFromImageData(
     selected.push(activeStipplePool[i % activeStipplePool.length]);
   }
 
-  // Final interleaved shuffle so detail particles don't sit sequentially at the head of index-mapped morphs
   for (let i = selected.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     const tmp = selected[i];
@@ -584,36 +634,43 @@ export function sampleParticlesFromImageData(
 
   for (let i = 0; i < count; i++) {
     const cand = selected[i];
-    const microX = (rng() - 0.5) * (cand.isDetail ? 1.0 : 1.45);
-    const microY = (rng() - 0.5) * (cand.isDetail ? 1.0 : 1.45);
+    const jitterMul = cand.isWord ? 0.45 : cand.isDetail ? 0.85 : 1.25;
+    const microX = (rng() - 0.5) * jitterMul;
+    const microY = (rng() - 0.5) * jitterMul;
 
     x[i] = centerX + cand.nx * drawScale + microX;
     y[i] = centerY + cand.ny * drawScale + microY;
 
     const rgb =
-      cand.colorVariant === 'iconAccent'
-        ? palette.accent
-        : cand.colorVariant === 'teal'
-          ? palette.teal
-          : palette.base;
+      cand.colorVariant === 'wordInk'
+        ? palette.wordInk
+        : cand.colorVariant === 'sparkle'
+          ? palette.sparkle
+          : cand.colorVariant === 'accent'
+            ? palette.accent
+            : palette.core;
 
     r[i] = rgb.r;
     g[i] = rgb.g;
     b[i] = rgb.b;
 
-    // Balanced halftone point diameter 1.05 - 2.3 CSS px for dense solid legibility
-    size[i] = cand.isDetail
-      ? 1.35 + rng() * 0.9
-      : cand.isSubtle
-        ? 1.05 + rng() * 0.55
-        : 1.2 + rng() * 0.95;
+    size[i] = cand.isWord
+      ? 1.0 + rng() * 0.58
+      : cand.isDetail
+        ? 1.1 + rng() * 0.75
+        : cand.isSubtle
+          ? 0.9 + rng() * 0.45
+          : 1.05 + rng() * 0.72;
 
-    // Higher foreground contrast on Warm Taupe studio paper
-    alpha[i] = cand.isDetail
-      ? 0.84 + rng() * 0.16
-      : cand.isSubtle
-        ? 0.38 + rng() * 0.3
-        : 0.72 + rng() * 0.28;
+    alpha[i] = cand.isWord
+      ? 0.81 + rng() * 0.08
+      : cand.colorVariant === 'sparkle'
+        ? 0.86 + rng() * 0.14
+        : cand.isDetail
+          ? 0.84 + rng() * 0.14
+          : cand.isSubtle
+            ? 0.28 + rng() * 0.24
+            : 0.74 + rng() * 0.22;
 
     isDetailArr[i] = cand.isDetail ? 1 : 0;
   }
@@ -685,12 +742,17 @@ function buildFallbackGeometry(
 
   for (let i = 0; i < count; i++) {
     const t = rng();
-    const isAccentZone = i % 7 === 0;
+    const isWordZone = i % 5 === 0;
+    const isAccentZone = !isWordZone && i % 3 === 0;
+    const isSparkle = !isWordZone && i % 8 === 0;
     const edge = i % 4;
     let px = cx;
     let py = cy;
 
-    if (isAccentZone) {
+    if (isWordZone) {
+      px = cx - half * 0.72 + t * half * 1.44;
+      py = cy + half * 0.72;
+    } else if (isAccentZone) {
       const ang = t * Math.PI * 2;
       const rad = rng() * half * 0.42;
       px = cx + Math.cos(ang) * rad;
@@ -712,13 +774,19 @@ function buildFallbackGeometry(
     x[i] = px + (rng() - 0.5) * 6;
     y[i] = py + (rng() - 0.5) * 6;
 
-    const rgb = isAccentZone ? (i % 14 === 0 ? palette.teal : palette.accent) : palette.base;
+    const rgb = isWordZone
+      ? palette.wordInk
+      : isSparkle
+        ? palette.sparkle
+        : isAccentZone
+          ? palette.accent
+          : palette.core;
     r[i] = rgb.r;
     g[i] = rgb.g;
     b[i] = rgb.b;
-    size[i] = 1.1 + rng() * 1.0;
-    alpha[i] = isAccentZone ? 0.85 : 0.72;
-    isDetail[i] = isAccentZone ? 1 : 0;
+    size[i] = 1.05 + rng() * 0.65;
+    alpha[i] = isWordZone ? 0.85 : isSparkle ? 0.92 : isAccentZone ? 0.9 : 0.8;
+    isDetail[i] = isAccentZone || isWordZone ? 1 : 0;
   }
 
   return { iconId, count, x, y, r, g, b, size, alpha, isDetail };

@@ -1,4 +1,4 @@
-<div class="tool-page-container">
+<div class="tool-page tool-page-container" [class.organize-mode]="currentState() === 'organize'">
   <!-- GLOBAL ERROR BANNER (VISIBLE IN ALL STATES) -->
   @if (errorMessage()) {
     <div class="global-error-banner" role="alert">

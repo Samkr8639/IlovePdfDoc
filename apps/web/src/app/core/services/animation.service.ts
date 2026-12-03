@@ -392,6 +392,95 @@ export class AnimationService {
   }
 
   /**
+   * Animates a kinetic headline phrase transition using one of four distinct GSAP motion styles.
+   */
+  animateKineticHeadline(
+    textContainer: HTMLElement,
+    underlineEl: HTMLElement | null,
+    style: 'slot-rise' | 'char-wave' | 'clip-wipe' | 'tilt-focus'
+  ): gsap.core.Timeline | null {
+    if (!this.isBrowser || this.prefersReducedMotion || !textContainer) {
+      return null;
+    }
+
+    const tl = gsap.timeline();
+    const chars = Array.from(textContainer.querySelectorAll<HTMLElement>('.kinetic-char'));
+
+    if (style === 'char-wave' && chars.length > 0) {
+      tl.fromTo(
+        chars,
+        { y: -16, opacity: 0, scale: 0.88 },
+        {
+          y: 0,
+          opacity: 1,
+          scale: 1,
+          duration: 0.46,
+          stagger: 0.024,
+          ease: 'back.out(1.6)',
+          clearProps: 'transform,opacity',
+        }
+      );
+    } else if (style === 'clip-wipe') {
+      tl.fromTo(
+        textContainer,
+        { clipPath: 'inset(0 100% 0 0)', opacity: 0.35, letterSpacing: '0.03em' },
+        {
+          clipPath: 'inset(0 0% 0 0)',
+          opacity: 1,
+          letterSpacing: '-0.02em',
+          duration: 0.62,
+          ease: 'expo.out',
+          clearProps: 'clipPath,opacity,letterSpacing',
+        }
+      );
+    } else if (style === 'tilt-focus') {
+      tl.fromTo(
+        textContainer,
+        { rotationX: 65, y: 10, opacity: 0, filter: 'blur(4px)' },
+        {
+          rotationX: 0,
+          y: 0,
+          opacity: 1,
+          filter: 'blur(0px)',
+          transformOrigin: '50% 78%',
+          duration: 0.6,
+          ease: 'power4.out',
+          clearProps: 'transform,opacity,filter',
+        }
+      );
+    } else {
+      tl.fromTo(
+        textContainer,
+        { y: 20, opacity: 0, skewY: 2.5 },
+        {
+          y: 0,
+          opacity: 1,
+          skewY: 0,
+          duration: 0.56,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+        }
+      );
+    }
+
+    if (underlineEl) {
+      tl.fromTo(
+        underlineEl,
+        { scaleX: 0, transformOrigin: '0% 50%' },
+        {
+          scaleX: 1,
+          duration: 0.52,
+          ease: 'expo.out',
+          clearProps: 'transform',
+        },
+        0.06
+      );
+    }
+
+    return tl;
+  }
+
+  /**
    * Subtle fade in for sections when brought into viewport or initialized.
    */
   fadeSlideIn(element: HTMLElement, y = 16, duration = 0.5, delay = 0): gsap.core.Tween | null {

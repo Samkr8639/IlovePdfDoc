@@ -171,7 +171,7 @@
   position: relative;
   width: 100%;
   max-width: 680px;
-  height: 580px;
+  height: 545px;
   margin: 0 auto;
   overflow: hidden;
   user-select: none;
@@ -311,10 +311,21 @@
 }
 
 @keyframes rimClank {
-  0% { transform: translateY(0); }
-  30% { transform: translateY(3px); }
-  60% { transform: translateY(-1px); }
-  100% { transform: translateY(0); }
+  0% {
+    transform: translateY(0);
+  }
+
+  30% {
+    transform: translateY(3px);
+  }
+
+  60% {
+    transform: translateY(-1px);
+  }
+
+  100% {
+    transform: translateY(0);
+  }
 }
 
 .net {
@@ -332,11 +343,25 @@
 }
 
 @keyframes netSwish {
-  0% { transform: scale(1, 1); }
-  25% { transform: scale(1.14, 0.86) skewX(4deg); }
-  50% { transform: scale(0.93, 1.12) skewX(-3deg); }
-  75% { transform: scale(1.05, 0.97); }
-  100% { transform: scale(1, 1); }
+  0% {
+    transform: scale(1, 1);
+  }
+
+  25% {
+    transform: scale(1.14, 0.86) skewX(4deg);
+  }
+
+  50% {
+    transform: scale(0.93, 1.12) skewX(-3deg);
+  }
+
+  75% {
+    transform: scale(1.05, 0.97);
+  }
+
+  100% {
+    transform: scale(1, 1);
+  }
 }
 
 /* ---------- Aim dots (Product visual accent: Violet / Ember trajectory) ---------- */
@@ -369,10 +394,25 @@
 }
 
 @keyframes popScore {
-  0% { opacity: 0; transform: translateY(8px) scale(0.6); }
-  20% { opacity: 1; transform: translateY(-4px) scale(1.15); }
-  70% { opacity: 1; transform: translateY(-10px) scale(1); }
-  100% { opacity: 0; transform: translateY(-22px) scale(0.95); }
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.6);
+  }
+
+  20% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.15);
+  }
+
+  70% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) scale(0.95);
+  }
 }
 
 /* ---------- The file you throw ---------- */
@@ -471,8 +511,15 @@
 }
 
 @keyframes slideUpFade {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .progress-file-info {
@@ -601,9 +648,17 @@
 }
 
 @keyframes checkPop {
-  0% { transform: scale(0); }
-  70% { transform: scale(1.2); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(0);
+  }
+
+  70% {
+    transform: scale(1.2);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* ==========================================================================
@@ -773,6 +828,7 @@
    ACCESSIBILITY & RESPONSIVE RULES
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
+
   .net.swish,
   .rim.rim-hit,
   .score-plus,

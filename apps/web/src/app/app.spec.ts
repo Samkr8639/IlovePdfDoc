@@ -23,5 +23,6 @@ describe('App Component', () => {
     expect(compiled.querySelector('app-header')).toBeTruthy();
     expect(compiled.querySelector('main.app-main')).toBeTruthy();
     expect(compiled.querySelector('app-footer')).toBeTruthy();
+    expect(compiled.querySelector('app-page-transition')).toBeTruthy();
   });
 });
