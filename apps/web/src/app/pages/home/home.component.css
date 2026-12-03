@@ -134,7 +134,7 @@
   position: absolute;
   inset: 0.1em -0.14em 0.02em;
   border-radius: 0.28em;
-  background: color-mix(in srgb, var(--accent, #E5322D) 14%, transparent);
+  /* background: color-mix(in srgb, var(--accent, #E5322D) 14%, transparent); */
   border: none;
   outline: none;
   box-shadow: none;
