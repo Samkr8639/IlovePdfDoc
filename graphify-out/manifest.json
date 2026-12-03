@@ -552,14 +552,14 @@
     "semantic_hash": ""
   },
   "apps/web/public/.well-known/ai-catalog.json": {
-    "mtime": 1796305737.440151,
-    "seen": 1796305759.8061674,
+    "mtime": 1796305972.3435018,
+    "seen": 1796306505.9344373,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
   "apps/web/public/ai-catalog.json": {
-    "mtime": 1796305737.440151,
-    "seen": 1796305759.8061707,
+    "mtime": 1796305972.3435018,
+    "seen": 1796306505.9344406,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
@@ -1676,14 +1676,14 @@
     "semantic_hash": ""
   },
   "apps/web/public/llms-full.txt": {
-    "mtime": 1796305737.439074,
-    "seen": 1796305759.806539,
+    "mtime": 1796305972.34299,
+    "seen": 1796306505.9348114,
     "ast_hash": "ea179d86a08f06b255683917d1727c8a",
     "semantic_hash": ""
   },
   "apps/web/public/llms.txt": {
-    "mtime": 1796305737.4380324,
-    "seen": 1796305759.8065403,
+    "mtime": 1796305972.342478,
+    "seen": 1796306505.9348128,
     "ast_hash": "87086b49e5f6f03066d2e274df3accc6",
     "semantic_hash": ""
   },
