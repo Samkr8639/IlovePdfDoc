@@ -550,7 +550,7 @@
 
 .search-input-box.focused,
 .search-input-box:focus-within {
-  width: 248px;
+  width: 353px;
   background: var(--color-eggshell, #fdfcfc);
   border-color: #cbc4ba;
   box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.045), 0 8px 20px -8px rgba(0, 0, 0, 0.12);
