@@ -41,12 +41,50 @@ describe('ImageProbeService', () => {
     expect(res.error).toContain('SVG format is not supported');
   });
 
-  it('should reject GIF files', async () => {
-    const gifHeader = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x10, 0x00, 0x10, 0x00]);
-    const file = new File([gifHeader], 'animation.gif', { type: 'image/gif' });
+  it('should parse valid static and animated GIF files cleanly', async () => {
+    // GIF89a header (16x24) + single Image Descriptor 0x2C
+    const staticGif = new Uint8Array([
+      0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // GIF89a
+      0x10, 0x00, // width: 16
+      0x18, 0x00, // height: 24
+      0x00, 0x00, 0x00, // GCT flag=0, bg, aspect
+      0x2c, 0x00, 0x00, 0x00, 0x00 // Image Descriptor 1
+    ]);
+    const staticFile = new File([staticGif], 'icon.gif', { type: 'image/gif' });
+    const staticRes = await service.probeImage(staticFile);
+    expect(staticRes.isValid).toBe(true);
+    expect(staticRes.format).toBe('gif');
+    expect(staticRes.widthPx).toBe(16);
+    expect(staticRes.heightPx).toBe(24);
+    expect(staticRes.isAnimated).toBe(false);
+
+    // Animated GIF with multiple 0x2C descriptors
+    const animGif = new Uint8Array([
+      ...staticGif,
+      0x2c, 0x00, 0x00, 0x00, 0x00 // Image Descriptor 2
+    ]);
+    const animFile = new File([animGif], 'animation.gif', { type: 'image/gif' });
+    const animRes = await service.probeImage(animFile);
+    expect(animRes.isValid).toBe(true);
+    expect(animRes.format).toBe('gif');
+    expect(animRes.isAnimated).toBe(true);
+  });
+
+  it('should not falsely reject a valid JPEG whose metadata contains <svg text', async () => {
+    const xmpSnippet = new TextEncoder().encode('Exif\0\0<svg>meta</svg>');
+    const jpeg = new Uint8Array([
+      0xff, 0xd8, // SOI
+      0xff, 0xe1, 0x00, xmpSnippet.length + 2, ...xmpSnippet,
+      0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x1e, 0x00, 0x28, 0x03,
+      0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+      0xff, 0xd9
+    ]);
+    const file = new File([jpeg], 'xmp-photo.jpg', { type: 'image/jpeg' });
     const res = await service.probeImage(file);
-    expect(res.isValid).toBe(false);
-    expect(res.error).toContain('GIF format is not supported');
+    expect(res.isValid).toBe(true);
+    expect(res.format).toBe('jpeg');
+    expect(res.widthPx).toBe(40);
+    expect(res.heightPx).toBe(30);
   });
 
   it('should reject TIFF files with clear conversion message', async () => {

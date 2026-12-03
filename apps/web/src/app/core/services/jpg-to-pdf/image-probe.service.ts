@@ -30,15 +30,11 @@ export class ImageProbeService {
     const view = new DataView(headerBuffer);
 
     // 1. Check for Polyglots & explicitly rejected formats
-    if (this.isSvg(bytes) || file.name.toLowerCase().endsWith('.svg') || file.type === 'image/svg+xml') {
+    if (this.hasKnownRasterSignature(bytes)) {
+      // Binary raster headers skip XML/SVG text heuristic to avoid false positives in EXIF/XMP text
+    } else if (this.isSvg(bytes) || file.name.toLowerCase().endsWith('.svg') || file.type === 'image/svg+xml') {
       return this.errorResult(
-        'SVG format is not supported. Please use JPG, PNG, WebP, or BMP images.'
-      );
-    }
-
-    if (this.isGif(bytes) || file.name.toLowerCase().endsWith('.gif') || file.type === 'image/gif') {
-      return this.errorResult(
-        'GIF format is not supported. Please use JPG, PNG, WebP, or BMP images.'
+        'SVG format is not supported. Please use JPG, PNG, WebP, GIF, or BMP images.'
       );
     }
 
@@ -62,7 +58,7 @@ export class ImageProbeService {
 
     // 2. Identify and parse supported formats
     if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-      // If full EXIF might exceed 64KB, read up to 256KB
+      // If full EXIF might exceed 64KB, read up to 256KB (and up to 2MB if SOF sits past large XMP/ICC blocks)
       let fullBytes = bytes;
       let fullView = view;
       if (file.size > headerChunkSize) {
@@ -71,10 +67,19 @@ export class ImageProbeService {
         fullBytes = new Uint8Array(largerBuf);
         fullView = new DataView(largerBuf);
       }
-      return this.parseJpeg(fullBytes, fullView);
+      let jpegResult = this.parseJpeg(fullBytes, fullView);
+      if (!jpegResult.isValid && file.size > fullBytes.length) {
+        const extendedChunk = Math.min(file.size, 2 * 1024 * 1024);
+        if (extendedChunk > fullBytes.length) {
+          const extBuf = await file.slice(0, extendedChunk).arrayBuffer();
+          jpegResult = this.parseJpeg(new Uint8Array(extBuf), new DataView(extBuf));
+        }
+      }
+      return jpegResult;
     }
 
     if (
+      bytes.length >= 8 &&
       bytes[0] === 0x89 &&
       bytes[1] === 0x50 &&
       bytes[2] === 0x4e &&
@@ -88,6 +93,7 @@ export class ImageProbeService {
     }
 
     if (
+      bytes.length >= 12 &&
       bytes[0] === 0x52 &&
       bytes[1] === 0x49 &&
       bytes[2] === 0x46 &&
@@ -100,12 +106,12 @@ export class ImageProbeService {
       return this.parseWebp(bytes, view);
     }
 
-    if (bytes[0] === 0x42 && bytes[1] === 0x4d) {
-      return this.parseBmp(bytes, view);
+    if (this.isGif(bytes)) {
+      return this.parseGif(bytes, view);
     }
 
-    if (this.isGif(bytes)) {
-      return this.errorResult('GIF format is not supported. Please use JPG, PNG, WebP, or BMP images.');
+    if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
+      return this.parseBmp(bytes, view);
     }
 
     return this.errorResult('Unrecognized image format or corrupt image header.');
@@ -115,10 +121,32 @@ export class ImageProbeService {
   // FORMAT DETECTORS (Negative validation & Polyglot protection)
   // ---------------------------------------------------------------------------
 
+  private hasKnownRasterSignature(bytes: Uint8Array): boolean {
+    if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true;
+    if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return true;
+    if (this.isGif(bytes)) return true;
+    if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) return true;
+    if (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   private isGif(bytes: Uint8Array): boolean {
     return (
-      (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 && bytes[4] === 0x37 && bytes[5] === 0x61) ||
-      (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 && bytes[4] === 0x39 && bytes[5] === 0x61)
+      bytes.length >= 6 &&
+      ((bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 && bytes[4] === 0x37 && bytes[5] === 0x61) ||
+        (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 && bytes[4] === 0x39 && bytes[5] === 0x61))
     );
   }
 
@@ -436,7 +464,7 @@ export class ImageProbeService {
       const chunkType = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
       const dataOffset = offset + 8;
 
-      if (chunkType === 'IHDR' && length >= 13) {
+      if (chunkType === 'IHDR' && length >= 13 && dataOffset + 13 <= bytes.length) {
         width = view.getUint32(dataOffset, false);
         height = view.getUint32(dataOffset + 4, false);
         colorType = bytes[dataOffset + 9];
@@ -446,7 +474,7 @@ export class ImageProbeService {
         }
       } else if (chunkType === 'tRNS') {
         hasAlpha = true;
-      } else if (chunkType === 'pHYs' && length >= 9) {
+      } else if (chunkType === 'pHYs' && length >= 9 && dataOffset + 9 <= bytes.length) {
         const ppmX = view.getUint32(dataOffset, false);
         const ppmY = view.getUint32(dataOffset + 4, false);
         const unit = bytes[dataOffset + 8];
@@ -591,6 +619,12 @@ export class ImageProbeService {
     }
 
     const megapixels = (width * height) / 1000000;
+    if (megapixels > MAX_MEGAPIXELS) {
+      return this.errorResult(
+        `Decompression bomb guard: Image exceeds the ${MAX_MEGAPIXELS} megapixel limit (${megapixels.toFixed(1)} MP).`
+      );
+    }
+
     return {
       isValid: true,
       format: 'gif',
@@ -647,6 +681,12 @@ export class ImageProbeService {
     }
 
     const megapixels = (width * height) / 1000000;
+    if (megapixels > MAX_MEGAPIXELS) {
+      return this.errorResult(
+        `Decompression bomb guard: Image exceeds the ${MAX_MEGAPIXELS} megapixel limit (${megapixels.toFixed(1)} MP).`
+      );
+    }
+
     return {
       isValid: true,
       format: 'bmp',

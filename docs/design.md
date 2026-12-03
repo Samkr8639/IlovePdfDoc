@@ -129,9 +129,9 @@ All CSS variables are defined inside `:root` in [`apps/web/src/styles.css`](../a
 
 ### 6.3 Tool Page — Workspace State (Organize / Convert / Edit / Sign / Watermark)
 - Full-viewport workspace (`100vh - 64px`) split cleanly across desktop and mobile:
-  - **Optional Top Toolbar (`48–54px`):** Eggshell `#fdfcfc`, `1px solid #ebe8e4` bottom hairline, `9999px` mode/action/zoom pills.
-  - **Center Viewport:** Warm Taupe `#f5f3f1` drafting table canvas with white document cards (`20px` radius for file cards; crisp `#ffffff` paper sheets for interactive PDF viewers), floating `9999px` Eggshell dock or `#000000` Ink bottom capsule navigation bar.
-  - **Unified Right Properties Sidebar (`--pt-workspace-sidebar-width: 360px`):** Consistent across every tool page (`merge-pdf`, `pdf-to-word`, `word-to-pdf`, `pdf-to-excel`, `excel-to-pdf`, `powerpoint-to-pdf`, `pdf-to-powerpoint`, `pdf-to-jpg`, `jpg-to-pdf`, `edit-pdf`, `sign-pdf`, `watermark-pdf`, `tool-placeholder`): Eggshell `#fdfcfc` canvas, `1px solid #ebe8e4` left hairline, Waldenburg `300` `.sidebar-title`/`.sidebar-heading`, Geist Mono section labels, `9999px` `#000000` Filled Pill sticky primary CTA at footer, narrowing to `300px` on tablet (`<= 1024px`) and converting cleanly into a fixed slide-over drawer (`88vw`, max `360px`) with `#000000` mobile gear FAB + bottom sticky action bar on `<= 768px`.
+  - **Optional Top Toolbar (`48–54px`):** Eggshell `#fdfcfc`, `1px solid #ebe8e4` bottom hairline, `Geist Mono` item counter, and `9999px` mode/arrangement/action/zoom pills (`Clear all` danger pill uses `--pt-coral` hover).
+  - **Center Viewport:** Warm Taupe `#f5f3f1` drafting table canvas with white document cards (`20px` radius for file cards and live page-preview cards with `:hover`/`:focus-within` Lucide icon action overlays; crisp `#ffffff` paper sheets for interactive PDF viewers), floating `9999px` Eggshell dock or `#000000` Ink bottom capsule navigation bar.
+  - **Unified Right Properties Sidebar (`--pt-workspace-sidebar-width: 360px`):** Consistent across every tool page (`merge-pdf`, `pdf-to-word`, `word-to-pdf`, `pdf-to-excel`, `excel-to-pdf`, `powerpoint-to-pdf`, `pdf-to-powerpoint`, `pdf-to-jpg`, `jpg-to-pdf`, `edit-pdf`, `sign-pdf`, `watermark-pdf`, `tool-placeholder`): Eggshell `#fdfcfc` canvas, `1px solid #ebe8e4` left hairline, Waldenburg `300` `.sidebar-title`/`.sidebar-heading` (`28px`), Geist Mono section labels, `4px` inputs/selects with `--pt-coral` (`#c53030`) invalid border + inline helper message when validation fails, `9999px` `#000000` Filled Pill sticky primary CTA at footer, narrowing to `300px` on tablet (`<= 1024px`) and converting cleanly into a fixed slide-over drawer (`88vw`, max `360px`) with `#000000` mobile gear FAB + bottom sticky action bar on `<= 768px`.
 
 ### 6.4 Processing & Result States
 - **Processing (`<app-processing-state>`):** Centered Eggshell card, `36px` Waldenburg `300` status heading, SVG orbital spark spinner (`#0447ff` -> `#ff4704`) rotating inside `#ebe8e4` ring track, Outline Pill cancel button.
@@ -147,7 +147,7 @@ All CSS variables are defined inside `:root` in [`apps/web/src/styles.css`](../a
 - **Filled Pill Button:** `#000000` fill, `#fdfcfc` text, `1px solid #e5e5e5`, `border-radius: 9999px`, `Inter` `14px/500`. Hover `#24211e`.
 - **Outline Pill Button:** `#fdfcfc` fill, `#000000` text, `1px solid #e5e5e5`, `border-radius: 9999px`, `Inter` `14px/500`. Hover `#f5f3f1` with `#000000` border.
 - **Feature / Step / File Card (Flat Taupe):** `#f5f3f1` fill, `20px` radius, zero shadow/border.
-- **Showcase Card / Modal Dialog:** `#fdfcfc` fill, `24px` radius, `1px solid #ebe8e4`, `--shadow-subtle`. Backdrop `rgba(28, 25, 23, 0.45)`.
+- **Showcase Card / Modal Dialog:** `#fdfcfc` fill, `24px` radius, `1px solid #ebe8e4`, `--shadow-subtle`. Backdrop `rgba(28, 25, 23, 0.45)`. Used for tool result cards, upload consent, and destructive confirmation prompts (e.g., `Clear all` confirmation).
 - **Badge / Counter (`<app-pt-badge>`):** `9999px` pill, `Geist Mono` `400`, `#f5f3f1` / `#ebe8e4` or `#000000` / `#fdfcfc`.
 
 ---

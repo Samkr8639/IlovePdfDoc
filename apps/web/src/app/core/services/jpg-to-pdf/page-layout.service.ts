@@ -33,12 +33,24 @@ export interface MiniPreviewStyle {
     overflow: 'hidden';
   };
   imageElement: {
+    position?: 'static' | 'absolute';
+    left?: string;
+    top?: string;
     width: string;
     height: string;
-    objectFit: 'contain' | 'cover' | 'scale-down';
+    maxWidth?: string;
+    objectFit: 'contain' | 'cover' | 'scale-down' | 'fill';
     objectPosition: string;
     transform: string;
   };
+}
+
+export interface OptionsValidationErrors {
+  customPageWidthError?: string;
+  customPageHeightError?: string;
+  customMarginError?: string;
+  backgroundColorError?: string;
+  hasErrors: boolean;
 }
 
 @Injectable({
@@ -50,7 +62,12 @@ export class PageLayoutService {
    */
   computeLayout(item: JpgToPdfImageItem, options: JpgToPdfOptions): ComputedPageLayout {
     // 1. Determine effective image rotation and dimensions
-    const { effectiveRotationDeg, needsHorizontalFlip } = this.calculateEffectiveRotation(item, options);
+    const {
+      effectiveRotationDeg,
+      exifRotationDeg,
+      manualRotationDeg,
+      needsHorizontalFlip
+    } = this.calculateEffectiveRotation(item, options);
     const isRotated90or270 = effectiveRotationDeg === 90 || effectiveRotationDeg === 270;
 
     const naturalWidthPx = isRotated90or270 ? item.probe.heightPx : item.probe.widthPx;
@@ -160,6 +177,10 @@ export class PageLayoutService {
       clipYPt = marginBottomPt;
       clipWidthPt = contentBoxWidthPt;
       clipHeightPt = contentBoxHeightPt;
+    } else if (options.fit === 'stretch') {
+      // Fill entire content box independently on X and Y
+      drawWidthPt = contentBoxWidthPt;
+      drawHeightPt = contentBoxHeightPt;
     } else {
       // 'original': 1:1 at DPI, scaled down only if larger than content box
       let origW = imageNaturalWidthPt;
@@ -207,57 +228,191 @@ export class PageLayoutService {
       clipWidthPt,
       clipHeightPt,
       effectiveRotationDeg,
+      exifRotationDeg,
+      manualRotationDeg,
       needsHorizontalFlip,
       clampedDueToPdfLimit
     };
   }
 
   /**
+   * Validates sidebar numeric & color inputs and returns user-facing field messages.
+   */
+  validateOptions(options: JpgToPdfOptions): OptionsValidationErrors {
+    const errors: OptionsValidationErrors = { hasErrors: false };
+
+    if (options.pageSize === 'custom') {
+      const w = Number(options.customPageWidth);
+      const h = Number(options.customPageHeight);
+      const unit = options.customPageUnit;
+      const minVal = unit === 'mm' ? 4 : unit === 'in' ? 0.2 : 10;
+      const maxVal = unit === 'mm' ? 5080 : unit === 'in' ? 200 : MAX_PDF_PAGE_DIM_PT;
+
+      if (
+        options.customPageWidth === null ||
+        options.customPageWidth === undefined ||
+        String(options.customPageWidth).trim() === '' ||
+        !Number.isFinite(w) ||
+        w <= 0
+      ) {
+        errors.customPageWidthError = 'Width must be greater than 0.';
+      } else if (w < minVal || w > maxVal) {
+        errors.customPageWidthError = `Width must be ${minVal}–${maxVal} ${unit}.`;
+      }
+
+      if (
+        options.customPageHeight === null ||
+        options.customPageHeight === undefined ||
+        String(options.customPageHeight).trim() === '' ||
+        !Number.isFinite(h) ||
+        h <= 0
+      ) {
+        errors.customPageHeightError = 'Height must be greater than 0.';
+      } else if (h < minVal || h > maxVal) {
+        errors.customPageHeightError = `Height must be ${minVal}–${maxVal} ${unit}.`;
+      }
+    }
+
+    if (options.margin === 'custom') {
+      const m = Number(options.customMarginValue);
+      const unit = options.customMarginUnit;
+      const maxMargin = unit === 'mm' ? 1270 : unit === 'in' ? 50 : 3600;
+      if (
+        options.customMarginValue === null ||
+        options.customMarginValue === undefined ||
+        String(options.customMarginValue).trim() === '' ||
+        !Number.isFinite(m) ||
+        m < 0
+      ) {
+        errors.customMarginError = 'Margin must be 0 or greater.';
+      } else if (m > maxMargin) {
+        errors.customMarginError = `Max margin is ${maxMargin} ${unit}.`;
+      }
+    }
+
+    if (options.backgroundColor && !this.isValidHexColor(options.backgroundColor)) {
+      errors.backgroundColorError = 'Enter a hex colour like #ffffff.';
+    }
+
+    errors.hasErrors = Boolean(
+      errors.customPageWidthError ||
+        errors.customPageHeightError ||
+        errors.customMarginError ||
+        errors.backgroundColorError
+    );
+    return errors;
+  }
+
+  normalizeHexColor(raw: string | null | undefined, fallback = '#ffffff'): string {
+    if (!raw) return fallback;
+    let clean = raw.trim();
+    if (!clean.startsWith('#')) {
+      clean = `#${clean}`;
+    }
+    if (/^#[0-9a-fA-F]{6}$/.test(clean)) {
+      return clean.toLowerCase();
+    }
+    if (/^#[0-9a-fA-F]{3}$/.test(clean)) {
+      return `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`.toLowerCase();
+    }
+    return fallback;
+  }
+
+  isValidHexColor(raw: string | null | undefined): boolean {
+    if (!raw) return false;
+    return /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(raw.trim());
+  }
+
+  /**
    * Generates CSS styles for the live card preview.
-   * Matches the computed PDF layout 1:1 visually.
+   * Matches the computed PDF layout 1:1 visually (including margin clipping & 90/270° rotation).
    */
   computeMiniPreviewStyle(layout: ComputedPageLayout, options: JpgToPdfOptions): MiniPreviewStyle {
-    const { pageWidthPt, pageHeightPt, marginLeftPt, marginRightPt, marginTopPt, marginBottomPt } = layout;
+    const {
+      pageWidthPt,
+      pageHeightPt,
+      marginLeftPt,
+      marginRightPt,
+      marginTopPt,
+      marginBottomPt,
+      contentBoxWidthPt,
+      contentBoxHeightPt
+    } = layout;
 
     const leftPct = (marginLeftPt / pageWidthPt) * 100;
     const rightPct = (marginRightPt / pageWidthPt) * 100;
     const topPct = (marginTopPt / pageHeightPt) * 100;
     const bottomPct = (marginBottomPt / pageHeightPt) * 100;
 
-    const imgLeftPct = (layout.drawXPt / pageWidthPt) * 100;
-    const imgWidthPct = (layout.drawWidthPt / pageWidthPt) * 100;
+    // Position image relative to the margin/content clip box so 'fill' mode clips cleanly at margins
+    const safeContentW = Math.max(1, contentBoxWidthPt);
+    const safeContentH = Math.max(1, contentBoxHeightPt);
 
-    // Convert PDF bottom-up Y to CSS top-down percentage
-    const imgTopPt = pageHeightPt - (layout.drawYPt + layout.drawHeightPt);
-    const imgTopPct = (imgTopPt / pageHeightPt) * 100;
-    const imgHeightPct = (layout.drawHeightPt / pageHeightPt) * 100;
+    const imgLeftPct = ((layout.drawXPt - marginLeftPt) / safeContentW) * 100;
+    const imgWidthPct = (layout.drawWidthPt / safeContentW) * 100;
 
-    let objectFit: 'contain' | 'cover' | 'scale-down' = 'contain';
+    const contentTopOriginPt = pageHeightPt - marginTopPt;
+    const imgTopPtInContent = contentTopOriginPt - (layout.drawYPt + layout.drawHeightPt);
+    const imgTopPct = (imgTopPtInContent / safeContentH) * 100;
+    const imgHeightPct = (layout.drawHeightPt / safeContentH) * 100;
+
+    let objectFit: 'contain' | 'cover' | 'scale-down' | 'fill' = 'contain';
     if (options.fit === 'fill') {
       objectFit = 'cover';
+    } else if (options.fit === 'stretch') {
+      objectFit = 'fill';
     } else if (options.fit === 'original') {
       objectFit = 'scale-down';
     }
 
     const objectPosition = options.alignment === 'top' ? 'center top' : 'center center';
 
-    let transform = `rotate(${layout.effectiveRotationDeg}deg)`;
-    if (layout.needsHorizontalFlip) {
-      transform += ' scaleX(-1)';
-    }
+    const exifDeg = layout.exifRotationDeg ?? (layout.needsHorizontalFlip ? 0 : layout.effectiveRotationDeg);
+    const manualDeg = layout.manualRotationDeg ?? 0;
+    const rotTransform = layout.needsHorizontalFlip
+      ? `rotate(${manualDeg}deg) scaleX(-1) rotate(${exifDeg}deg)`.trim()
+      : layout.effectiveRotationDeg !== 0
+        ? `rotate(${layout.effectiveRotationDeg}deg)`
+        : 'none';
 
-    const maxPreviewW = 132;
-    const maxPreviewH = 144;
+    const maxPreviewW = 236;
+    const maxPreviewH = 268;
     const previewScale = Math.min(maxPreviewW / pageWidthPt, maxPreviewH / pageHeightPt);
     const previewWidthPx = Math.max(24, Math.round(pageWidthPt * previewScale));
     const previewHeightPx = Math.max(24, Math.round(pageHeightPt * previewScale));
+
+    const isRot90or270 = layout.effectiveRotationDeg === 90 || layout.effectiveRotationDeg === 270;
+    const wrapperPxW = Math.max(8, previewWidthPx * (layout.drawWidthPt / pageWidthPt));
+    const wrapperPxH = Math.max(8, previewHeightPx * (layout.drawHeightPt / pageHeightPt));
+
+    const imageElement: MiniPreviewStyle['imageElement'] = isRot90or270
+      ? {
+          position: 'absolute',
+          left: '50%',
+          top: '50%',
+          width: `${wrapperPxH.toFixed(1)}px`,
+          height: `${wrapperPxW.toFixed(1)}px`,
+          maxWidth: 'none',
+          objectFit: 'fill',
+          objectPosition: 'center center',
+          transform: rotTransform === 'none' ? 'translate(-50%, -50%)' : `translate(-50%, -50%) ${rotTransform}`
+        }
+      : {
+          position: 'static',
+          width: '100%',
+          height: '100%',
+          maxWidth: '100%',
+          objectFit,
+          objectPosition,
+          transform: rotTransform
+        };
 
     return {
       pageContainer: {
         width: `${previewWidthPx}px`,
         height: `${previewHeightPx}px`,
         aspectRatio: `${pageWidthPt} / ${pageHeightPt}`,
-        backgroundColor: options.backgroundColor || '#ffffff'
+        backgroundColor: this.normalizeHexColor(options.backgroundColor, '#ffffff')
       },
       marginBox: {
         top: `${topPct}%`,
@@ -273,13 +428,7 @@ export class PageLayoutService {
         height: `${imgHeightPct}%`,
         overflow: 'hidden'
       },
-      imageElement: {
-        width: '100%',
-        height: '100%',
-        objectFit,
-        objectPosition,
-        transform
-      }
+      imageElement
     };
   }
 
@@ -360,8 +509,8 @@ export class PageLayoutService {
       case 'tabloid':
         return { width: 11 * INCH_TO_PT, height: 17 * INCH_TO_PT }; // 792 x 1224
       case 'custom': {
-        const w = Math.max(20 * MM_TO_PT, this.toPt(options.customPageWidth, options.customPageUnit));
-        const h = Math.max(20 * MM_TO_PT, this.toPt(options.customPageHeight, options.customPageUnit));
+        const w = Math.max(10, this.toPt(options.customPageWidth, options.customPageUnit));
+        const h = Math.max(10, this.toPt(options.customPageHeight, options.customPageUnit));
         return { width: w, height: h };
       }
       default:
@@ -386,7 +535,12 @@ export class PageLayoutService {
   private calculateEffectiveRotation(
     item: JpgToPdfImageItem,
     options: JpgToPdfOptions
-  ): { effectiveRotationDeg: number; needsHorizontalFlip: boolean } {
+  ): {
+    effectiveRotationDeg: number;
+    exifRotationDeg: number;
+    manualRotationDeg: number;
+    needsHorizontalFlip: boolean;
+  } {
     let exifDeg = 0;
     let needsHorizontalFlip = false;
 
@@ -419,10 +573,15 @@ export class PageLayoutService {
       }
     }
 
-    const manualDeg = item.manualRotationDeg || 0;
+    const manualDeg = (((item.manualRotationDeg || 0) % 360) + 360) % 360;
     const effectiveRotationDeg = (exifDeg + manualDeg) % 360;
 
-    return { effectiveRotationDeg, needsHorizontalFlip };
+    return {
+      effectiveRotationDeg,
+      exifRotationDeg: exifDeg,
+      manualRotationDeg: manualDeg,
+      needsHorizontalFlip
+    };
   }
 }
 

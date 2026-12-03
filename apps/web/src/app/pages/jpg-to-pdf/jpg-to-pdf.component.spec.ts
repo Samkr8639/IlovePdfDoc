@@ -100,7 +100,9 @@ describe('JpgToPdfComponent Unit Tests', () => {
         }
       }),
       estimateTotalSize: vi.fn().mockReturnValue(125000),
-      formatEstimatedSize: vi.fn().mockReturnValue('≈ 122 KB')
+      formatEstimatedSize: vi.fn().mockReturnValue('≈ 122 KB'),
+      validateOptions: vi.fn().mockReturnValue({ hasErrors: false }),
+      normalizeHexColor: vi.fn((c: string) => c || '#ffffff')
     };
 
     jpgToPdfServiceMock = {
@@ -205,17 +207,45 @@ describe('JpgToPdfComponent Unit Tests', () => {
     expect(component.errorMessage()).toContain('Unrecognized image format');
   });
 
-  it('should reject GIF and SVG files with clear error message', async () => {
+  it('should accept GIF images via probe and reject SVG files cleanly', async () => {
     const gifFile = new File(['GIF89a...'], 'animation.gif', { type: 'image/gif' });
-    const svgFile = new File(['<svg></svg>'], 'vector.svg', { type: 'image/svg+xml' });
+    imageProbeServiceMock.probeImage.mockResolvedValueOnce({
+      ...validProbeResult,
+      format: 'gif',
+      mimeType: 'image/gif',
+      isAnimated: true
+    });
 
     await component.onFilesAdded([gifFile]);
-    expect(component.selectedFiles().length).toBe(0);
-    expect(component.errorMessage()).toBe('GIF and SVG formats are not supported. Please select JPG, PNG, WebP, or BMP images.');
+    expect(component.selectedFiles().length).toBe(1);
+    expect(component.selectedFiles()[0].probe.format).toBe('gif');
+
+    const svgFile = new File(['<svg></svg>'], 'vector.svg', { type: 'image/svg+xml' });
+    imageProbeServiceMock.probeImage.mockResolvedValueOnce({
+      isValid: false,
+      error: 'SVG format is not supported. Please use JPG, PNG, WebP, GIF, or BMP images.',
+      widthPx: 0,
+      heightPx: 0,
+      dpiX: 0,
+      dpiY: 0,
+      hasDpi: false,
+      exifOrientation: 1,
+      megapixels: 0
+    });
 
     await component.onFilesAdded([svgFile]);
-    expect(component.selectedFiles().length).toBe(0);
-    expect(component.errorMessage()).toBe('GIF and SVG formats are not supported. Please select JPG, PNG, WebP, or BMP images.');
+    expect(component.selectedFiles().length).toBe(1);
+    expect(component.warnings()[0]).toContain('SVG format is not supported');
+  });
+
+  it('should skip in-batch duplicate files', async () => {
+    const file1 = createMockImageFile('dup.jpg', 12000);
+    const file2 = createMockImageFile('dup.jpg', 12000);
+
+    await component.onFilesAdded([file1, file2]);
+    expect(component.selectedFiles().length).toBe(1);
+    expect(component.warnings().length).toBe(1);
+    expect(component.warnings()[0]).toContain('already added');
   });
 
   it('should reorder files with move left and move right', async () => {
@@ -310,10 +340,87 @@ describe('JpgToPdfComponent Unit Tests', () => {
     component.rotateAll(90);
     expect(component.selectedFiles().every(f => f.manualRotationDeg === 90)).toBe(true);
 
-    // Clear all
-    component.clearAll();
+    // Clear all requires confirmation modal
+    component.requestClearAll();
+    expect(component.showClearConfirm()).toBe(true);
+    expect(component.selectedFiles().length).toBe(3);
+
+    // Cancelling keeps all files intact
+    component.cancelClearAll();
+    expect(component.showClearConfirm()).toBe(false);
+    expect(component.selectedFiles().length).toBe(3);
+
+    // Confirming clears files and returns to upload state
+    component.requestClearAll();
+    component.confirmClearAll();
+    expect(component.showClearConfirm()).toBe(false);
     expect(component.selectedFiles().length).toBe(0);
     expect(component.currentState()).toBe('upload');
+  });
+
+  it('should add pasted clipboard images cleanly', async () => {
+    const pastedPng = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], '', { type: 'image/png' });
+    const pasteEvent = {
+      clipboardData: {
+        items: [{ kind: 'file', getAsFile: () => pastedPng }],
+        files: [pastedPng],
+        types: []
+      },
+      preventDefault: vi.fn()
+    } as unknown as ClipboardEvent;
+
+    component.onWindowPaste(pasteEvent);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(pasteEvent.preventDefault).toHaveBeenCalled();
+    expect(component.selectedFiles().length).toBe(1);
+    expect(component.selectedFiles()[0].name).toMatch(/^pasted-image-.*\.png$/);
+    expect(component.currentState()).toBe('organize');
+  });
+
+  it('should add files dropped onto the organize workspace and ignore invalid options on convert', async () => {
+    const file = createMockImageFile('initial.jpg', 5000);
+    await component.onFilesAdded([file]);
+
+    const droppedFile = createMockImageFile('dropped.jpg', 8000);
+    const dropEvent = {
+      dataTransfer: {
+        files: [droppedFile],
+        types: ['Files']
+      },
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn()
+    } as unknown as DragEvent;
+
+    component.onWorkspaceDrop(dropEvent);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(component.selectedFiles().length).toBe(2);
+
+    pageLayoutServiceMock.validateOptions.mockReturnValueOnce({
+      hasErrors: true,
+      customPageWidthError: 'Width must be greater than 0.'
+    });
+    component.updateOptions({ pageSize: 'custom', customPageWidth: -10 });
+
+    await component.executeConvert();
+    expect(component.errorMessage()).toBe('Width must be greater than 0.');
+    expect(jpgToPdfServiceMock.buildPdf).not.toHaveBeenCalled();
+  });
+
+  it('should open Drive/Dropbox cleanly with inline notice instead of alert()', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const evt = { stopPropagation: vi.fn(), preventDefault: vi.fn() } as unknown as Event;
+
+    component.openGoogleDrive(evt);
+    expect(openSpy).toHaveBeenCalledWith('https://drive.google.com/', '_blank', 'noopener,noreferrer');
+    expect(component.infoNotice()).toContain('Google Drive');
+
+    component.openDropbox(evt);
+    expect(openSpy).toHaveBeenCalledWith('https://www.dropbox.com/home', '_blank', 'noopener,noreferrer');
+    expect(component.infoNotice()).toContain('Dropbox');
   });
 
   it('should update sidebar options properly', () => {
@@ -427,5 +534,34 @@ describe('JpgToPdfComponent Unit Tests', () => {
     expect(component.isSidePanelOpen()).toBe(true);
     component.closeSidePanel();
     expect(component.isSidePanelOpen()).toBe(false);
+  });
+
+  it('should display explicit margin labels (0 mm, 10 mm, 20 mm) and toggle has-margin preview frame', async () => {
+    const file = createMockImageFile('landscape.jpg', 12000);
+    await component.onFilesAdded([file]);
+    fixture.detectChanges();
+
+    const hostEl: HTMLElement = fixture.nativeElement;
+    const marginText = hostEl.textContent || '';
+    expect(marginText).toContain('No margin');
+    expect(marginText).toContain('0 mm');
+    expect(marginText).toContain('Small margin');
+    expect(marginText).toContain('10 mm');
+    expect(marginText).toContain('Big margin');
+    expect(marginText).toContain('20 mm');
+
+    const previewEl = hostEl.querySelector('.preview-page-container')!;
+    expect(previewEl.classList.contains('has-margin')).toBe(false);
+
+    pageLayoutServiceMock.computeMiniPreviewStyle.mockReturnValueOnce({
+      pageContainer: { width: '236px', height: '167px', aspectRatio: '297 / 210', backgroundColor: '#ffffff' },
+      marginBox: { top: '9.5%', right: '6.7%', bottom: '9.5%', left: '6.7%' },
+      imageWrapper: { position: 'absolute', left: '0%', top: '0%', width: '100%', height: '100%', overflow: 'hidden' },
+      imageElement: { width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center center', transform: 'none' }
+    });
+    component.setMargin('big');
+    fixture.detectChanges();
+
+    expect(previewEl.classList.contains('has-margin')).toBe(true);
   });
 });

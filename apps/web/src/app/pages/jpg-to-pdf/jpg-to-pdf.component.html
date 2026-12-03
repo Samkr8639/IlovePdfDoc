@@ -1,32 +1,40 @@
 <div class="tool-page" [class.organize-mode]="currentState() === 'organize'">
+  <!-- GLOBAL TOAST ERROR BANNER (Visible across all states, styled by global styles.css) -->
+  @if (errorMessage()) {
+    <div class="global-error-container" role="alert">
+      <div class="error-banner">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <span>{{ errorMessage() }}</span>
+        <button type="button" class="error-close" (click)="errorMessage.set(null)" aria-label="Dismiss error">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  }
+
   <!-- ═══════════════════════════════════════════════════════════════ -->
-  <!-- 1. UPLOAD STATE: HERO, DROPZONE, ADS, FEATURES, GUIDE, FAQS     -->
+  <!-- 1. UPLOAD STATE: HERO, DROPZONE, FEATURES, GUIDE, FAQS          -->
   <!-- ═══════════════════════════════════════════════════════════════ -->
   @if (currentState() === 'upload') {
     <section class="unified-hero-section">
       <div class="container hero-content">
         <h1 class="tool-h1">JPG to PDF</h1>
         <p class="hero-subtitle">
-          Convert JPG, PNG, WebP, and BMP images into PDF documents with custom margins, orientations, and 100% in-browser privacy.
+          Convert JPG, PNG, WebP, GIF, and BMP images into PDF documents with custom margins, orientations, and 100% in-browser privacy.
         </p>
-
-        @if (errorMessage()) {
-          <div class="error-banner">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="8" x2="12" y2="12"></line>
-              <line x1="12" y1="16" x2="12.01" y2="16"></line>
-            </svg>
-            <span>{{ errorMessage() }}</span>
-            <button class="error-close" (click)="errorMessage.set(null)">✕</button>
-          </div>
-        }
 
         <div class="hero-dropzone-wrap">
           <app-dropzone
             title="Select JPG images"
-            subtitle="or drop images here (JPG, PNG, WebP, BMP)"
-            acceptedTypes="image/jpeg,image/png,image/webp,image/bmp,.jpg,.jpeg,.png,.webp,.bmp"
+            subtitle="or drop JPG, PNG, WebP, GIF, BMP images here (or Ctrl+V to paste)"
+            acceptedTypes="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
             [multiple]="true"
             limitInfo="Up to 300 images • Max 50 MB per image"
             (filesSelected)="onFilesAdded($event)"
@@ -35,27 +43,19 @@
       </div>
     </section>
 
-    <!-- ADSENSE / ADVERTISEMENT (Temporarily commented until AdSense approval)
-    <section class="adsense-section">
-      <div class="container">
-        <app-pt-ad-slot slotType="leaderboard"></app-pt-ad-slot>
-      </div>
-    </section>
-    -->
-
     <!-- FEATURES SECTION -->
     <section class="features-section">
       <div class="container">
         <div class="features-header">
-          <h2 class="features-title">The fastest & most private JPG to PDF converter</h2>
+          <h2 class="features-title">The fastest &amp; most private JPG to PDF converter</h2>
           <p class="features-subtitle">Engineered for security, speed, and precision formatting.</p>
         </div>
 
         <div class="features-grid">
           <div class="feature-item-card">
-            <div class="feature-icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <div class="feature-icon-box" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               </svg>
             </div>
             <h3>100% In-Browser Privacy</h3>
@@ -63,9 +63,9 @@
           </div>
 
           <div class="feature-item-card">
-            <div class="feature-icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="20 6 9 17 4 12"/>
+            <div class="feature-icon-box" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
             </div>
             <h3>Lossless JPEG Embedding</h3>
@@ -73,11 +73,11 @@
           </div>
 
           <div class="feature-item-card">
-            <div class="feature-icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                <line x1="3" y1="9" x2="21" y2="9"/>
-                <line x1="9" y1="21" x2="9" y2="9"/>
+            <div class="feature-icon-box" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="3" y1="9" x2="21" y2="9"></line>
+                <line x1="9" y1="21" x2="9" y2="9"></line>
               </svg>
             </div>
             <h3>Complete Page Layout Control</h3>
@@ -85,8 +85,8 @@
           </div>
 
           <div class="feature-item-card">
-            <div class="feature-icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <div class="feature-icon-box" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="10"></circle>
                 <path d="m4.93 4.93 4.24 4.24"></path>
                 <path d="m14.83 9.17 4.24-4.24"></path>
@@ -94,7 +94,7 @@
                 <path d="m9.17 14.83-4.24 4.24"></path>
               </svg>
             </div>
-            <h3>Free & Unlimited</h3>
+            <h3>Free &amp; Unlimited</h3>
             <p>Convert up to 300 pictures at a time with zero watermarks, registration gates, or file size paywalls.</p>
           </div>
         </div>
@@ -113,19 +113,19 @@
           <div class="step-guide-card">
             <div class="step-num">01</div>
             <h3>Select images</h3>
-            <p>Click "Select JPG images" or drag and drop JPG, PNG, WebP, or BMP files directly into the converter.</p>
+            <p>Click &ldquo;Select JPG images&rdquo;, paste from clipboard, or drag and drop JPG, PNG, WebP, GIF, or BMP files directly into the converter.</p>
           </div>
 
           <div class="step-guide-card">
             <div class="step-num">02</div>
-            <h3>Arrange & customize</h3>
+            <h3>Arrange &amp; customize</h3>
             <p>Reorder pages, rotate pictures, and select your preferred page size, orientation, margins, and quality in the sidebar.</p>
           </div>
 
           <div class="step-guide-card">
             <div class="step-num">03</div>
-            <h3>Convert & download</h3>
-            <p>Click "Convert to PDF". Your browser compiles the PDF instantly for immediate, secure download.</p>
+            <h3>Convert &amp; download</h3>
+            <p>Click &ldquo;Convert to PDF&rdquo;. Your browser compiles the PDF instantly for immediate, secure download.</p>
           </div>
         </div>
       </div>
@@ -148,12 +148,12 @@
 
           <div class="faq-card-item">
             <h4>Does converting images to PDF reduce photo quality?</h4>
-            <p>By default, the "Original" setting preserves the exact original pixels and DCT quantization tables with zero compression loss. You can also select "Optimised" or "Small file" to reduce file size.</p>
+            <p>By default, the &ldquo;Original&rdquo; setting preserves the exact original pixels and DCT quantization tables with zero compression loss. You can also select &ldquo;Optimised&rdquo; or &ldquo;Small file&rdquo; to reduce file size.</p>
           </div>
 
           <div class="faq-card-item">
             <h4>Can I convert each image into a separate PDF?</h4>
-            <p>Yes! Uncheck "Merge all images into one PDF" in the sidebar options, and PDFTailor will package individual PDFs for each photo into a convenient ZIP archive.</p>
+            <p>Yes! Uncheck &ldquo;Merge all images into one PDF file&rdquo; in the sidebar options, and PDFTailor will package individual PDFs for each photo into a convenient ZIP archive.</p>
           </div>
         </div>
       </div>
@@ -164,26 +164,22 @@
   }
 
   <!-- ═══════════════════════════════════════════════════════════════ -->
-  <!-- 2. ORGANIZE WORKSPACE: CANVAS GRID + RIGHT SIDEBAR OPTIONS     -->
+  <!-- 2. ORGANIZE WORKSPACE: TOOLBAR, CANVAS GRID & RIGHT SIDEBAR     -->
   <!-- ═══════════════════════════════════════════════════════════════ -->
   @if (currentState() === 'organize') {
-    <div class="organize-workspace-screen">
-      <!-- MAIN CANVAS AREA -->
-      <div class="canvas-main-area">
-        @if (errorMessage()) {
-          <div class="error-banner">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="8" x2="12" y2="12"></line>
-              <line x1="12" y1="16" x2="12.01" y2="16"></line>
-            </svg>
-            <span>{{ errorMessage() }}</span>
-            <button class="error-close" (click)="errorMessage.set(null)">✕</button>
-          </div>
-        }
+    <div
+      class="organize-workspace-screen"
+      [class.workspace-drag-over]="isWorkspaceDragOver()"
+      (dragover)="onWorkspaceDragOver($event)"
+      (dragleave)="onWorkspaceDragLeave($event)"
+      (drop)="onWorkspaceDrop($event)"
+    >
+      <h1 class="visually-hidden">JPG to PDF Workspace</h1>
 
-        <!-- TOOLBAR ABOVE GRID -->
-        <div class="canvas-toolbar" role="toolbar" aria-label="Image arrangement actions">
+      <!-- LEFT WORKSPACE STAGE -->
+      <div class="workspace-stage">
+        <!-- ANCHORED TOP TOOLBAR STRIP (Eggshell + 1px Stone Hairline) -->
+        <div class="top-toolbar-strip" role="toolbar" aria-label="Image arrangement actions">
           <div class="toolbar-left">
             <span class="toolbar-stat">
               <strong>{{ totalFilesCount() }}</strong> {{ totalFilesCount() === 1 ? 'image' : 'images' }} ({{ formattedTotalSize() }})
@@ -192,222 +188,338 @@
 
           <div class="toolbar-right">
             <button type="button" class="pt-btn-secondary btn-sm" (click)="sortByName('asc')" title="Sort images A to Z">
-              Sort A–Z
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m3 16 4 4 4-4"></path>
+                <path d="M7 20V4"></path>
+                <path d="M20 8h-5"></path>
+                <path d="M15 10V6.5a2.5 2.5 0 0 1 5 0V10"></path>
+                <path d="M15 14h5l-5 6h5"></path>
+              </svg>
+              <span>Sort A&ndash;Z</span>
             </button>
             <button type="button" class="pt-btn-secondary btn-sm" (click)="sortByName('desc')" title="Sort images Z to A">
-              Sort Z–A
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m3 8 4-4 4 4"></path>
+                <path d="M7 4v16"></path>
+                <path d="M15 4h5l-5 6h5"></path>
+                <path d="M15 20v-3.5a2.5 2.5 0 0 1 5 0V20"></path>
+                <path d="M20 18h-5"></path>
+              </svg>
+              <span>Sort Z&ndash;A</span>
             </button>
             <button type="button" class="pt-btn-secondary btn-sm" (click)="reverseOrder()" title="Reverse sequence">
-              Reverse
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m17 2 4 4-4 4"></path>
+                <path d="M3 11v-1a4 4 0 0 1 4-4h14"></path>
+                <path d="m7 22-4-4 4-4"></path>
+                <path d="M21 13v1a4 4 0 0 1-4 4H3"></path>
+              </svg>
+              <span>Reverse</span>
             </button>
-            <button type="button" class="pt-btn-secondary btn-sm" (click)="rotateAll(90)" title="Rotate all 90° CW">
-              Rotate all
+            <button type="button" class="pt-btn-secondary btn-sm" (click)="rotateAll(90)" title="Rotate all 90° clockwise">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+                <path d="M21 3v5h-5"></path>
+              </svg>
+              <span>Rotate all</span>
             </button>
-            <button type="button" class="pt-btn-secondary btn-sm text-danger" (click)="clearAll()" title="Remove all images">
-              Clear all
+            <button type="button" class="pt-btn-secondary btn-sm btn-danger" (click)="requestClearAll()" title="Remove all images">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+              <span>Clear all</span>
             </button>
           </div>
         </div>
 
-        <!-- IMAGE CARDS GRID -->
-        <div class="image-cards-canvas" role="list">
-          @for (item of selectedFiles(); track item.id; let idx = $index; let first = $first; let last = $last) {
-            @let preview = getCardPreviewStyle(item);
-            <div
-              class="image-document-card"
-              draggable="true"
-              tabindex="0"
-              (dragstart)="onDragStart(idx)"
-              (dragover)="onDragOverCard($event, idx)"
-              (drop)="onDropCard($event, idx)"
-              (keydown)="onCardKeyDown($event, idx)"
-              title="Drag or press Alt+Arrow to reorder"
-              role="listitem"
-            >
-              <!-- Card Action Controls -->
-              <div class="card-action-bar">
-                <button
-                  type="button"
-                  class="card-action-btn"
-                  (click)="onRotateCard(idx, -90)"
-                  title="Rotate 90° CCW"
-                  aria-label="Rotate left"
-                >
-                  ↺
-                </button>
-                <button
-                  type="button"
-                  class="card-action-btn"
-                  (click)="onRotateCard(idx, 90)"
-                  title="Rotate 90° CW"
-                  aria-label="Rotate right"
-                >
-                  ↻
-                </button>
-                <button
-                  type="button"
-                  class="card-action-btn delete-action"
-                  (click)="onRemoveCard(idx)"
-                  title="Remove image"
-                  aria-label="Remove image"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <!-- Live Mini Page Preview (matches layout geometry) -->
-              <div class="preview-page-stage">
-                <div
-                  class="preview-page-container"
-                  [style.width]="preview.pageContainer.width"
-                  [style.height]="preview.pageContainer.height"
-                  [style.aspectRatio]="preview.pageContainer.aspectRatio"
-                  [style.backgroundColor]="preview.pageContainer.backgroundColor"
-                >
-                  <!-- Margin box outline -->
-                  <div
-                    class="preview-margin-box"
-                    [style.top]="preview.marginBox.top"
-                    [style.right]="preview.marginBox.right"
-                    [style.bottom]="preview.marginBox.bottom"
-                    [style.left]="preview.marginBox.left"
-                  ></div>
-
-                  <!-- Fitted image element -->
-                  <div
-                    class="preview-image-wrapper"
-                    [style.left]="preview.imageWrapper.left"
-                    [style.top]="preview.imageWrapper.top"
-                    [style.width]="preview.imageWrapper.width"
-                    [style.height]="preview.imageWrapper.height"
-                  >
-                    <img
-                      [src]="item.thumbnailUrl"
-                      [alt]="item.name"
-                      class="preview-img"
-                      [style.objectFit]="preview.imageElement.objectFit"
-                      [style.objectPosition]="preview.imageElement.objectPosition"
-                      [style.transform]="preview.imageElement.transform"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <!-- Card Metadata -->
-              <div class="card-meta">
-                <span class="meta-filename" [title]="item.name">{{ item.name }}</span>
-                <span class="meta-subinfo">
-                  {{ item.probe.widthPx }} × {{ item.probe.heightPx }} px • {{ formatBytes(item.sizeBytes) }}
-                </span>
-              </div>
-
-              <!-- Reorder Pill Buttons -->
-              <div class="card-reorder-pills">
-                <button
-                  type="button"
-                  class="pill-arrow-btn"
-                  [disabled]="first"
-                  (click)="onMoveLeft(idx)"
-                  title="Move left (Alt+Left)"
-                  aria-label="Move image left"
-                >
-                  ‹
-                </button>
-                <span class="pill-order-num">{{ idx + 1 }}</span>
-                <button
-                  type="button"
-                  class="pill-arrow-btn"
-                  [disabled]="last"
-                  (click)="onMoveRight(idx)"
-                  title="Move right (Alt+Right)"
-                  aria-label="Move image right"
-                >
-                  ›
-                </button>
+        <!-- MAIN CANVAS VIEWPORT -->
+        <div class="canvas-main-area">
+          @if (isWorkspaceDragOver()) {
+            <div class="workspace-drop-overlay" aria-hidden="true">
+              <div class="drop-overlay-card">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <span>Drop images to add them to your PDF</span>
               </div>
             </div>
           }
-        </div>
 
-        <!-- FLOATING ADD-FILES DOCK -->
-        <div class="floating-tools-dock" role="toolbar" aria-label="Add more images">
-          <div class="dock-btn-wrap">
-            <button
-              type="button"
-              class="dock-square-btn add-more-action"
-              (click)="fileInput.click()"
-              title="Add more images"
-              aria-label="Add more images"
-            >
-              <span class="dock-count-badge">{{ selectedFiles().length }}</span>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
+          @if (infoNotice()) {
+            <div class="canvas-notice-banner" role="status">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
               </svg>
-            </button>
-            <span class="dock-tooltip-label">Add images</span>
+              <span class="notice-text">{{ infoNotice() }}</span>
+              <button type="button" class="banner-dismiss-btn" (click)="infoNotice.set(null)" aria-label="Dismiss notice">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+          }
+
+          @if (warnings().length > 0) {
+            <div class="canvas-warnings" role="status">
+              <div class="canvas-warnings-header">
+                <span class="warnings-count-label">{{ warnings().length }} file {{ warnings().length === 1 ? 'notice' : 'notices' }}</span>
+                <button type="button" class="banner-dismiss-btn" (click)="warnings.set([])" aria-label="Dismiss notices">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+              </div>
+              @for (warning of warnings(); track $index) {
+                <div class="canvas-warning-item">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                  </svg>
+                  <span>{{ warning }}</span>
+                </div>
+              }
+            </div>
+          }
+
+          <!-- IMAGE CARDS GRID -->
+          <div class="image-cards-canvas" role="list">
+            @for (item of selectedFiles(); track item.id; let idx = $index; let first = $first; let last = $last) {
+              @let preview = getCardPreviewStyle(item);
+              <div
+                class="image-document-card"
+                draggable="true"
+                tabindex="0"
+                (dragstart)="onDragStart(idx)"
+                (dragend)="onDragEnd()"
+                (dragover)="onDragOverCard($event, idx)"
+                (drop)="onDropCard($event, idx)"
+                (keydown)="onCardKeyDown($event, idx)"
+                title="Drag or press Alt+Arrow to reorder"
+                role="listitem"
+              >
+                <span class="card-page-badge">{{ idx + 1 }}</span>
+
+                <!-- Card Action Controls (Lucide SVGs, visible on hover & keyboard focus) -->
+                <div class="card-action-bar">
+                  <button
+                    type="button"
+                    class="card-action-btn"
+                    (click)="onRotateCard(idx, -90)"
+                    title="Rotate 90° counter-clockwise"
+                    aria-label="Rotate left"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                      <path d="M3 3v5h5"></path>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="card-action-btn"
+                    (click)="onRotateCard(idx, 90)"
+                    title="Rotate 90° clockwise"
+                    aria-label="Rotate right"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+                      <path d="M21 3v5h-5"></path>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="card-action-btn delete-action"
+                    (click)="onRemoveCard(idx)"
+                    title="Remove image"
+                    aria-label="Remove image"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                  </button>
+                </div>
+
+                <!-- Live Mini Page Preview (matches PDF geometry 1:1) -->
+                <div class="preview-page-stage">
+                  <div
+                    class="preview-page-container"
+                    [class.has-margin]="preview.marginBox.top !== '0%' || preview.marginBox.right !== '0%' || preview.marginBox.bottom !== '0%' || preview.marginBox.left !== '0%'"
+                    [style.width]="preview.pageContainer.width"
+                    [style.height]="preview.pageContainer.height"
+                    [style.aspectRatio]="preview.pageContainer.aspectRatio"
+                    [style.backgroundColor]="preview.pageContainer.backgroundColor"
+                  >
+                    <!-- Clipped Content Stage matching margin boundaries -->
+                    <div
+                      class="preview-content-clip"
+                      [style.top]="preview.marginBox.top"
+                      [style.right]="preview.marginBox.right"
+                      [style.bottom]="preview.marginBox.bottom"
+                      [style.left]="preview.marginBox.left"
+                    >
+                      <div
+                        class="preview-image-wrapper"
+                        [style.left]="preview.imageWrapper.left"
+                        [style.top]="preview.imageWrapper.top"
+                        [style.width]="preview.imageWrapper.width"
+                        [style.height]="preview.imageWrapper.height"
+                      >
+                        <img
+                          [src]="item.thumbnailUrl"
+                          [alt]="item.name"
+                          class="preview-img"
+                          [style.position]="preview.imageElement.position || 'static'"
+                          [style.left]="preview.imageElement.left || 'auto'"
+                          [style.top]="preview.imageElement.top || 'auto'"
+                          [style.maxWidth]="preview.imageElement.maxWidth || '100%'"
+                          [style.width]="preview.imageElement.width"
+                          [style.height]="preview.imageElement.height"
+                          [style.objectFit]="preview.imageElement.objectFit"
+                          [style.objectPosition]="preview.imageElement.objectPosition"
+                          [style.transform]="preview.imageElement.transform"
+                        />
+                      </div>
+                    </div>
+
+                    <!-- Margin guide border above clipped image -->
+                    <div
+                      class="preview-margin-box"
+                      [style.top]="preview.marginBox.top"
+                      [style.right]="preview.marginBox.right"
+                      [style.bottom]="preview.marginBox.bottom"
+                      [style.left]="preview.marginBox.left"
+                    ></div>
+                  </div>
+                </div>
+
+                <!-- Card Metadata -->
+                <div class="card-meta">
+                  <span class="meta-filename" [title]="item.name">{{ item.name }}</span>
+                  <span class="meta-subinfo">
+                    {{ item.probe.widthPx }} &times; {{ item.probe.heightPx }} px &bull; {{ formatBytes(item.sizeBytes) }}
+                  </span>
+                </div>
+
+                <!-- Reorder Pill Buttons -->
+                <div class="card-reorder-pills">
+                  <button
+                    type="button"
+                    class="pill-arrow-btn"
+                    [disabled]="first"
+                    (click)="onMoveLeft(idx)"
+                    title="Move left (Alt+Left)"
+                    aria-label="Move image left"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                  </button>
+                  <span class="pill-order-num">{{ idx + 1 }}</span>
+                  <button
+                    type="button"
+                    class="pill-arrow-btn"
+                    [disabled]="last"
+                    (click)="onMoveRight(idx)"
+                    title="Move right (Alt+Right)"
+                    aria-label="Move image right"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            }
           </div>
 
-          <div class="dock-btn-wrap">
-            <button
-              type="button"
-              class="dock-icon-btn pc-action"
-              (click)="fileInput.click()"
-              title="Upload from PC"
-              aria-label="Upload from PC"
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="3" width="20" height="14" rx="3"></rect>
-                <line x1="8" y1="21" x2="16" y2="21"></line>
-                <line x1="12" y1="17" x2="12" y2="21"></line>
-              </svg>
-            </button>
-            <span class="dock-tooltip-label">From PC</span>
-          </div>
+          <!-- FLOATING ADD-FILES DOCK -->
+          <div class="floating-tools-dock" role="toolbar" aria-label="Add more images">
+            <div class="dock-btn-wrap">
+              <button
+                type="button"
+                class="dock-square-btn add-more-action"
+                (click)="fileInput.click()"
+                title="Add more images"
+                aria-label="Add more images"
+              >
+                <span class="dock-count-badge">{{ selectedFiles().length }}</span>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </button>
+              <span class="dock-tooltip-label">Add images</span>
+            </div>
 
-          <div class="dock-btn-wrap">
-            <button
-              type="button"
-              class="dock-icon-btn drive-action"
-              (click)="openGoogleDrive($event)"
-              title="Google Drive"
-              aria-label="Add from Google Drive"
-            >
-              <svg width="24" height="21" viewBox="0 0 87.3 78" fill="none">
-                <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H0c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
-                <path d="M43.65 25 29.9 1.2c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44A8.9 8.9 0 0 0 0 53h27.5z" fill="#00ac47"/>
-                <path d="M73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5H59.8l5.85 10.15z" fill="#ea4335"/>
-                <path d="M43.65 25 57.4 1.2C56.05.4 54.5 0 52.9 0H34.4c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
-                <path d="M59.8 53H27.5L13.75 76.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
-                <path d="M73.4 26.5l-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28h27.5c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
-              </svg>
-            </button>
-            <span class="dock-tooltip-label">Google Drive</span>
-          </div>
+            <div class="dock-btn-wrap">
+              <button
+                type="button"
+                class="dock-icon-btn pc-action"
+                (click)="fileInput.click()"
+                title="Upload from device"
+                aria-label="Upload from device"
+              >
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="3" width="20" height="14" rx="3"></rect>
+                  <line x1="8" y1="21" x2="16" y2="21"></line>
+                  <line x1="12" y1="17" x2="12" y2="21"></line>
+                </svg>
+              </button>
+              <span class="dock-tooltip-label">From device</span>
+            </div>
 
-          <div class="dock-btn-wrap">
-            <button
-              type="button"
-              class="dock-icon-btn dropbox-action"
-              (click)="openDropbox($event)"
-              title="Dropbox"
-              aria-label="Add from Dropbox"
-            >
-              <svg width="22" height="20" viewBox="0 0 24 22" fill="#0061FF">
-                <path d="M6 1.8L0 5.7L6 9.6L12 5.7L6 1.8ZM18 1.8L12 5.7L18 9.6L24 5.7L18 1.8ZM0 13.5L6 17.4L12 13.5L6 9.6L0 13.5ZM24 13.5L18 9.6L12 13.5L18 17.4L24 13.5ZM6 18.7L12 22.6L18 18.7L12 14.8L6 18.7Z"/>
-              </svg>
-            </button>
-            <span class="dock-tooltip-label">Dropbox</span>
-          </div>
+            <div class="dock-btn-wrap">
+              <button
+                type="button"
+                class="dock-icon-btn drive-action"
+                (click)="openGoogleDrive($event)"
+                title="Open Google Drive in new tab"
+                aria-label="Open Google Drive in new tab"
+              >
+                <svg width="24" height="21" viewBox="0 0 87.3 78" fill="none" aria-hidden="true">
+                  <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H0c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
+                  <path d="M43.65 25 29.9 1.2c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44A8.9 8.9 0 0 0 0 53h27.5z" fill="#00ac47"/>
+                  <path d="M73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5H59.8l5.85 10.15z" fill="#ea4335"/>
+                  <path d="M43.65 25 57.4 1.2C56.05.4 54.5 0 52.9 0H34.4c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
+                  <path d="M59.8 53H27.5L13.75 76.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
+                  <path d="M73.4 26.5l-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28h27.5c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
+                </svg>
+              </button>
+              <span class="dock-tooltip-label">Google Drive</span>
+            </div>
 
-          <input
-            #fileInput
-            type="file"
-            hidden
-            multiple
-            accept="image/jpeg,image/png,image/webp,image/bmp,.jpg,.jpeg,.png,.webp,.bmp"
-            (change)="onFileInputChange($event)"
-          />
+            <div class="dock-btn-wrap">
+              <button
+                type="button"
+                class="dock-icon-btn dropbox-action"
+                (click)="openDropbox($event)"
+                title="Open Dropbox in new tab"
+                aria-label="Open Dropbox in new tab"
+              >
+                <svg width="22" height="20" viewBox="0 0 24 22" fill="#0061FF" aria-hidden="true">
+                  <path d="M6 1.8L0 5.7L6 9.6L12 5.7L6 1.8ZM18 1.8L12 5.7L18 9.6L24 5.7L18 1.8ZM0 13.5L6 17.4L12 13.5L6 9.6L0 13.5ZM24 13.5L18 9.6L12 13.5L18 17.4L24 13.5ZM6 18.7L12 22.6L18 18.7L12 14.8L6 18.7Z"/>
+                </svg>
+              </button>
+              <span class="dock-tooltip-label">Dropbox</span>
+            </div>
+
+            <input
+              #fileInput
+              type="file"
+              hidden
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
+              (change)="onFileInputChange($event)"
+            />
+          </div>
         </div>
       </div>
 
@@ -431,18 +543,21 @@
         <div class="mobile-panel-backdrop" (click)="closeSidePanel()" aria-hidden="true"></div>
       }
 
-      <!-- RIGHT SIDEBAR (SIMPLIFIED OPTIONS & CONVERT BUTTON) -->
-      <aside class="sidebar-action-panel" [class.panel-open]="isSidePanelOpen()">
+      <!-- RIGHT SIDEBAR (CANONICAL OPTIONS & STICKY CONVERT CTA) -->
+      <aside class="sidebar-action-panel" [class.panel-open]="isSidePanelOpen()" data-lenis-prevent aria-label="Image to PDF options">
         <button type="button" class="sidebar-mobile-close" (click)="closeSidePanel()" aria-label="Close settings panel">
-          ✕
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
         </button>
 
         <div class="sidebar-header">
-          <h2 class="sidebar-heading">Image to PDF options</h2>
+          <h2 class="sidebar-heading">JPG to PDF</h2>
         </div>
 
-        <div class="sidebar-body">
-          <!-- 1. PAGE ORIENTATION (Visual Icon Cards) -->
+        <div class="sidebar-body" data-lenis-prevent>
+          <!-- 1. PAGE ORIENTATION -->
           <div class="option-section">
             <span class="option-label-clean">Page orientation</span>
 
@@ -491,45 +606,55 @@
 
           <!-- 2. PAGE SIZE -->
           <div class="option-section">
-            <span class="option-label-clean">Page size</span>
+            <label for="page-size-select" class="option-label-clean">Page size</label>
             <select
+              id="page-size-select"
               class="pt-select"
               [ngModel]="options().pageSize"
               (ngModelChange)="setPageSize($event)"
             >
               <option value="same-as-image">Fit (Same page size as image)</option>
-              <option value="a4">A4 (210 × 297 mm)</option>
-              <option value="letter">US Letter (8.5 × 11 in)</option>
-              <option value="a3">A3 (297 × 420 mm)</option>
-              <option value="a5">A5 (148 × 210 mm)</option>
-              <option value="legal">Legal (8.5 × 14 in)</option>
-              <option value="tabloid">Tabloid (11 × 17 in)</option>
+              <option value="a4">A4 (210 &times; 297 mm)</option>
+              <option value="letter">US Letter (8.5 &times; 11 in)</option>
+              <option value="a3">A3 (297 &times; 420 mm)</option>
+              <option value="a5">A5 (148 &times; 210 mm)</option>
+              <option value="legal">Legal (8.5 &times; 14 in)</option>
+              <option value="tabloid">Tabloid (11 &times; 17 in)</option>
               <option value="custom">Custom size...</option>
             </select>
 
             @if (options().pageSize === 'custom') {
               <div class="custom-dimensions-grid mt-2">
                 <div class="input-col">
-                  <label class="sub-label">Width</label>
+                  <label for="custom-page-w" class="sub-label">Width</label>
                   <input
+                    id="custom-page-w"
                     type="number"
                     class="pt-text-input"
+                    [class.input-invalid]="validationErrors().customPageWidthError"
+                    min="1"
+                    step="any"
                     [ngModel]="options().customPageWidth"
                     (ngModelChange)="updateOptions({ customPageWidth: $event })"
                   />
                 </div>
                 <div class="input-col">
-                  <label class="sub-label">Height</label>
+                  <label for="custom-page-h" class="sub-label">Height</label>
                   <input
+                    id="custom-page-h"
                     type="number"
                     class="pt-text-input"
+                    [class.input-invalid]="validationErrors().customPageHeightError"
+                    min="1"
+                    step="any"
                     [ngModel]="options().customPageHeight"
                     (ngModelChange)="updateOptions({ customPageHeight: $event })"
                   />
                 </div>
                 <div class="input-col">
-                  <label class="sub-label">Unit</label>
+                  <label for="custom-page-unit" class="sub-label">Unit</label>
                   <select
+                    id="custom-page-unit"
                     class="pt-select"
                     [ngModel]="options().customPageUnit"
                     (ngModelChange)="updateOptions({ customPageUnit: $event })"
@@ -540,10 +665,15 @@
                   </select>
                 </div>
               </div>
+              @if (validationErrors().customPageWidthError || validationErrors().customPageHeightError) {
+                <span class="field-error-text">
+                  {{ validationErrors().customPageWidthError || validationErrors().customPageHeightError }}
+                </span>
+              }
             }
           </div>
 
-          <!-- 3. MARGIN (Visual Icon Cards) -->
+          <!-- 3. MARGIN -->
           <div class="option-section">
             <div class="option-title-row">
               <span class="option-label-clean">Margin</span>
@@ -563,6 +693,7 @@
                 class="visual-option-card"
                 [class.selected]="options().margin === 'none'"
                 (click)="setMargin('none')"
+                title="Full bleed with no page margin (0 mm)"
               >
                 <svg class="visual-card-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <rect x="3" y="3" width="18" height="18" rx="2"></rect>
@@ -570,6 +701,7 @@
                   <polyline points="21 15 16 10 5 21"></polyline>
                 </svg>
                 <span class="visual-card-title">No margin</span>
+                <span class="visual-card-meta">0 mm</span>
               </button>
 
               <button
@@ -577,14 +709,16 @@
                 class="visual-option-card"
                 [class.selected]="options().margin === 'small'"
                 (click)="setMargin('small')"
+                title="Small border margin (10 mm around edges)"
               >
                 <svg class="visual-card-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="3" width="18" height="18" rx="2" stroke-opacity="0.35" stroke-dasharray="2 2"></rect>
-                  <rect x="6" y="6" width="12" height="12" rx="1"></rect>
-                  <circle cx="9.5" cy="9.5" r="1"></circle>
-                  <polyline points="18 14.5 14.5 11.5 7 18"></polyline>
+                  <rect x="2.5" y="2.5" width="19" height="19" rx="2" stroke-opacity="0.35" stroke-dasharray="2 2"></rect>
+                  <rect x="5" y="5" width="14" height="14" rx="1"></rect>
+                  <circle cx="9" cy="9" r="1"></circle>
+                  <polyline points="19 14.5 15 11 6.5 18.5"></polyline>
                 </svg>
-                <span class="visual-card-title">Small</span>
+                <span class="visual-card-title">Small margin</span>
+                <span class="visual-card-meta">10 mm</span>
               </button>
 
               <button
@@ -592,32 +726,37 @@
                 class="visual-option-card"
                 [class.selected]="options().margin === 'big'"
                 (click)="setMargin('big')"
+                title="Wide border margin (20 mm around edges, smaller inner image)"
               >
                 <svg class="visual-card-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="3" width="18" height="18" rx="2" stroke-opacity="0.35" stroke-dasharray="2 2"></rect>
-                  <rect x="7.5" y="7.5" width="9" height="9" rx="1"></rect>
-                  <polyline points="16.5 14 13.5 11.5 8 16.5"></polyline>
+                  <rect x="2.5" y="2.5" width="19" height="19" rx="2" stroke-opacity="0.45" stroke-dasharray="2 2"></rect>
+                  <rect x="8" y="8" width="8" height="8" rx="1"></rect>
+                  <polyline points="15.5 14 13 11.5 8.5 15.5"></polyline>
                 </svg>
-                <span class="visual-card-title">Big</span>
+                <span class="visual-card-title">Big margin</span>
+                <span class="visual-card-meta">20 mm</span>
               </button>
             </div>
 
             @if (options().margin === 'custom') {
               <div class="custom-dimensions-grid mt-2">
                 <div class="input-col span-2">
-                  <label class="sub-label">Custom margin</label>
+                  <label for="custom-margin-val" class="sub-label">Custom margin</label>
                   <input
+                    id="custom-margin-val"
                     type="number"
                     class="pt-text-input"
+                    [class.input-invalid]="validationErrors().customMarginError"
                     min="0"
-                    max="100"
+                    step="any"
                     [ngModel]="options().customMarginValue"
                     (ngModelChange)="updateOptions({ customMarginValue: $event })"
                   />
                 </div>
                 <div class="input-col">
-                  <label class="sub-label">Unit</label>
+                  <label for="custom-margin-unit" class="sub-label">Unit</label>
                   <select
+                    id="custom-margin-unit"
                     class="pt-select"
                     [ngModel]="options().customMarginUnit"
                     (ngModelChange)="updateOptions({ customMarginUnit: $event })"
@@ -628,10 +767,13 @@
                   </select>
                 </div>
               </div>
+              @if (validationErrors().customMarginError) {
+                <span class="field-error-text">{{ validationErrors().customMarginError }}</span>
+              }
             }
           </div>
 
-          <!-- 4. MERGE CHECKBOX (Core primary toggle) -->
+          <!-- 4. MERGE CHECKBOX -->
           <div class="option-section">
             <label class="pt-checkbox-label primary-checkbox">
               <input
@@ -647,8 +789,9 @@
           <!-- 5. OUTPUT FILE NAME & METADATA -->
           <div class="option-section">
             <div class="input-wrap">
-              <label class="sub-label">Custom PDF File Name</label>
+              <label for="custom-pdf-title" class="sub-label">Custom PDF File Name</label>
               <input
+                id="custom-pdf-title"
                 type="text"
                 class="pt-text-input"
                 placeholder="Defaults to first file name"
@@ -657,8 +800,9 @@
               />
             </div>
             <div class="input-wrap mt-2">
-              <label class="sub-label">Author Name</label>
+              <label for="custom-pdf-author" class="sub-label">Author Name</label>
               <input
+                id="custom-pdf-author"
                 type="text"
                 class="pt-text-input"
                 placeholder="Optional author name"
@@ -668,7 +812,7 @@
             </div>
           </div>
 
-          <!-- 6. MORE OPTIONS (Collapsed by default to keep sidebar simple) -->
+          <!-- 6. MORE OPTIONS -->
           <div class="option-section advanced-section">
             <button
               type="button"
@@ -691,6 +835,7 @@
                 stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
+                aria-hidden="true"
               >
                 <polyline points="6 9 12 15 18 9"></polyline>
               </svg>
@@ -700,8 +845,8 @@
               <div class="advanced-content">
                 <!-- Quality -->
                 <div class="input-wrap">
-                  <label class="sub-label">Image quality</label>
-                  <div class="segmented-row">
+                  <span class="sub-label">Image quality</span>
+                  <div class="segmented-row" role="group" aria-label="Image quality">
                     <button
                       type="button"
                       class="segmented-btn"
@@ -732,24 +877,27 @@
 
                 <!-- Image Fit & Alignment -->
                 <div class="input-wrap">
-                  <label class="sub-label">Image fit</label>
+                  <label for="image-fit-select" class="sub-label">Image fit</label>
                   <select
+                    id="image-fit-select"
                     class="pt-select"
                     [ngModel]="options().fit"
                     (ngModelChange)="setFit($event)"
                   >
                     <option value="fit">Fit inside margins</option>
                     <option value="fill">Fill page (crop to fit)</option>
+                    <option value="stretch">Stretch to fill</option>
                     <option value="original">Original size (1:1 DPI)</option>
                   </select>
 
-                  <div class="alignment-row mt-2">
+                  <div class="alignment-row mt-2" [class.disabled-group]="options().fit === 'stretch'">
                     <span class="sub-label">Align:</span>
                     <div class="radio-pill-group">
                       <button
                         type="button"
                         class="pill-sm"
                         [class.active]="options().alignment === 'center'"
+                        [disabled]="options().fit === 'stretch'"
                         (click)="setAlignment('center')"
                       >
                         Centre
@@ -758,6 +906,7 @@
                         type="button"
                         class="pill-sm"
                         [class.active]="options().alignment === 'top'"
+                        [disabled]="options().fit === 'stretch'"
                         (click)="setAlignment('top')"
                       >
                         Top
@@ -768,22 +917,29 @@
 
                 <!-- Background Colour -->
                 <div class="input-wrap">
-                  <label class="sub-label">Background colour</label>
+                  <label for="bg-color-hex" class="sub-label">Background colour</label>
                   <div class="color-picker-row">
                     <input
                       type="color"
                       class="pt-color-input"
-                      [ngModel]="options().backgroundColor"
-                      (ngModelChange)="updateOptions({ backgroundColor: $event })"
-                      title="Select background color"
+                      aria-label="Pick background colour"
+                      [ngModel]="pageLayoutService.normalizeHexColor(options().backgroundColor, '#ffffff')"
+                      (ngModelChange)="updateBackgroundColor($event)"
+                      title="Select background colour"
                     />
                     <input
+                      id="bg-color-hex"
                       type="text"
                       class="pt-text-input color-hex-text"
+                      [class.input-invalid]="validationErrors().backgroundColorError"
                       [ngModel]="options().backgroundColor"
-                      (ngModelChange)="updateOptions({ backgroundColor: $event })"
+                      (ngModelChange)="updateBackgroundColor($event)"
+                      (blur)="normalizeBackgroundColorOnBlur()"
                     />
                   </div>
+                  @if (validationErrors().backgroundColorError) {
+                    <span class="field-error-text">{{ validationErrors().backgroundColorError }}</span>
+                  }
                 </div>
 
                 <!-- Privacy & Pagination Checkboxes -->
@@ -795,7 +951,7 @@
                       [ngModel]="options().removeExif"
                       (ngModelChange)="updateOptions({ removeExif: $event })"
                     />
-                    <span>Remove location & camera data (EXIF)</span>
+                    <span>Remove location &amp; camera data (EXIF)</span>
                   </label>
 
                   <label class="pt-checkbox-label">
@@ -820,8 +976,9 @@
                 </div>
 
                 <div class="input-wrap">
-                  <label class="sub-label">DPI Fallback (Same as image)</label>
+                  <label for="dpi-fallback-select" class="sub-label">DPI Fallback (Same as image)</label>
                   <select
+                    id="dpi-fallback-select"
                     class="pt-select"
                     [ngModel]="options().dpiFallback"
                     (ngModelChange)="updateOptions({ dpiFallback: $event })"
@@ -841,11 +998,11 @@
           <button
             type="button"
             class="giant-convert-submit-btn"
-            [disabled]="selectedFiles().length === 0 || isProcessing()"
+            [disabled]="selectedFiles().length === 0 || isProcessing() || validationErrors().hasErrors"
             (click)="executeConvert()"
           >
             <span>Convert to PDF</span>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="10"></circle>
               <polyline points="12 16 16 12 12 8"></polyline>
               <line x1="8" y1="12" x2="16" y2="12"></line>
@@ -859,22 +1016,53 @@
         <button
           type="button"
           class="giant-convert-submit-btn"
-          [disabled]="selectedFiles().length === 0 || isProcessing()"
+          [disabled]="selectedFiles().length === 0 || isProcessing() || validationErrors().hasErrors"
           (click)="executeConvert()"
         >
           <span>Convert to PDF</span>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"></circle>
             <polyline points="12 16 16 12 12 8"></polyline>
             <line x1="8" y1="12" x2="16" y2="12"></line>
           </svg>
         </button>
       </div>
+
+      <!-- CLEAR ALL CONFIRMATION MODAL (24px Eggshell Showcase Modal) -->
+      @if (showClearConfirm()) {
+        <div class="confirm-modal-backdrop" (click)="cancelClearAll()" role="presentation">
+          <div
+            class="confirm-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clear-confirm-title"
+            aria-describedby="clear-confirm-desc"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="confirm-modal-header">
+              <h3 id="clear-confirm-title" class="confirm-modal-title">Remove all images?</h3>
+              <button type="button" class="confirm-close-btn" (click)="cancelClearAll()" aria-label="Close confirmation dialog">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+            <p id="clear-confirm-desc" class="confirm-modal-desc">
+              This will remove all {{ totalFilesCount() }} {{ totalFilesCount() === 1 ? 'image' : 'images' }} from the workspace and return to the upload screen.
+            </p>
+            <div class="confirm-modal-actions">
+              <button type="button" class="el-btn-secondary" (click)="cancelClearAll()">Keep images</button>
+              <button type="button" class="el-btn-primary confirm-danger-btn" (click)="confirmClearAll()">Clear all</button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   }
 
   <!-- ═══════════════════════════════════════════════════════════════ -->
-  <!-- 3. PROCESSING STATE                                            -->
+  <!-- 3. PROCESSING STATE                                             -->
   <!-- ═══════════════════════════════════════════════════════════════ -->
   @if (currentState() === 'processing') {
     <div class="processing-workspace-screen">
@@ -884,26 +1072,34 @@
           [message]="processingMessage()"
           [percent]="processingProgress()"
         ></app-processing-state>
-        <button class="btn-cancel" (click)="cancelProcessing()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+        <button type="button" class="btn-cancel" (click)="cancelProcessing()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
-          Cancel Conversion
+          <span>Cancel Conversion</span>
         </button>
       </div>
     </div>
   }
 
   <!-- ═══════════════════════════════════════════════════════════════ -->
-  <!-- 4. COMPLETED RESULT STATE                                      -->
+  <!-- 4. COMPLETED RESULT STATE                                       -->
   <!-- ═══════════════════════════════════════════════════════════════ -->
   @if (currentState() === 'completed' && buildResult() && resultViewData()) {
     <div class="completed-workspace-screen">
       <div class="container result-container">
         @if (buildResult()!.warnings.length > 0) {
-          <div class="canvas-warnings">
+          <div class="canvas-warnings" role="status">
             @for (w of buildResult()!.warnings; track w.fileName + w.reason) {
-              <div class="canvas-warning-item">⚠ {{ w.fileName }}: {{ w.reason }}</div>
+              <div class="canvas-warning-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+                  <line x1="12" y1="9" x2="12" y2="13"></line>
+                  <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+                <span>{{ w.fileName }}: {{ w.reason }}</span>
+              </div>
             }
           </div>
         }
@@ -924,4 +1120,3 @@
     </div>
   }
 </div>
-

@@ -3,6 +3,10 @@ import { JpgToPdfService } from './jpg-to-pdf.service';
 import { PageLayoutService } from './page-layout.service';
 import { JpgToPdfImageItem, JpgToPdfOptions } from './jpg-to-pdf.models';
 import { PDFDocument } from 'pdf-lib';
+import { unzipSync } from 'fflate';
+import * as zlib from 'node:zlib';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
 describe('JpgToPdfService', () => {
   let service: JpgToPdfService;
@@ -103,12 +107,102 @@ describe('JpgToPdfService', () => {
     const resultWithoutTitle = await service.buildPdf([item], { ...defaultOptions, pdfTitle: '' });
     expect(resultWithoutTitle.downloadFilename).toBe('landscape-photo.pdf');
 
-    // Verify it loads with pdf-lib and check metadata
-    const parsedPdf = await PDFDocument.load(await result.blob.arrayBuffer());
+    // Verify it loads with pdf-lib and check metadata (updateMetadata: false preserves file's actual Producer)
+    const parsedPdf = await PDFDocument.load(await result.blob.arrayBuffer(), { updateMetadata: false });
     expect(parsedPdf.getPageCount()).toBe(1);
     expect(parsedPdf.getTitle()).toBe('My Test PDF');
     expect(parsedPdf.getAuthor()).toBe('Test Author');
     expect(parsedPdf.getCreator()).toBe('PDFTailor');
+    expect(parsedPdf.getProducer()).toBe('PDFTailor');
+  });
+
+  it('should preserve dots in custom PDF file names while avoiding double .pdf extension', async () => {
+    const item = createTestItem('1', 'scan.jpg');
+    const result = await service.buildPdf([item], {
+      ...defaultOptions,
+      pdfTitle: 'Invoice v1.2.pdf'
+    });
+    expect(result.downloadFilename).toBe('Invoice v1.2.pdf');
+
+    const parsedPdf = await PDFDocument.load(await result.blob.arrayBuffer());
+    expect(parsedPdf.getTitle()).toBe('Invoice v1.2');
+  });
+
+  it('should apply A4 portrait, US Letter landscape, custom size, and stretch dimensions accurately', async () => {
+    const item = createTestItem('1', 'wide.jpg');
+    item.probe = { ...item.probe, widthPx: 1200, heightPx: 600 };
+
+    const a4Result = await service.buildPdf([item], {
+      ...defaultOptions,
+      pageSize: 'a4',
+      orientation: 'portrait',
+      fit: 'stretch'
+    });
+    const a4Pdf = await PDFDocument.load(await a4Result.blob.arrayBuffer());
+    const a4Size = a4Pdf.getPage(0).getSize();
+    expect(a4Size.width).toBeCloseTo(595.28, 0.5);
+    expect(a4Size.height).toBeCloseTo(841.89, 0.5);
+
+    const letterLandscape = await service.buildPdf([item], {
+      ...defaultOptions,
+      pageSize: 'letter',
+      orientation: 'landscape'
+    });
+    const letterPdf = await PDFDocument.load(await letterLandscape.blob.arrayBuffer());
+    const letterSize = letterPdf.getPage(0).getSize();
+    expect(letterSize.width).toBeCloseTo(792, 0.5);
+    expect(letterSize.height).toBeCloseTo(612, 0.5);
+
+    const customIn = await service.buildPdf([item], {
+      ...defaultOptions,
+      pageSize: 'custom',
+      orientation: 'portrait',
+      customPageWidth: 5,
+      customPageHeight: 7,
+      customPageUnit: 'in'
+    });
+    const customPdf = await PDFDocument.load(await customIn.blob.arrayBuffer());
+    const customSize = customPdf.getPage(0).getSize();
+    expect(customSize.width).toBeCloseTo(360, 0.5);
+    expect(customSize.height).toBeCloseTo(504, 0.5);
+  });
+
+  it('should strip EXIF GPS/COM metadata from JPEG bytes when removeExif is enabled', async () => {
+    // Inject COM segment ("SECRET-CAMERA-ID") before SOF0 inside tinyJpegBytes
+    const secretPayload = new TextEncoder().encode('SECRET-CAMERA-ID');
+    const comSeg = new Uint8Array(4 + secretPayload.length);
+    comSeg[0] = 0xff;
+    comSeg[1] = 0xfe;
+    const len = secretPayload.length + 2;
+    comSeg[2] = (len >> 8) & 0xff;
+    comSeg[3] = len & 0xff;
+    comSeg.set(secretPayload, 4);
+
+    const jpegWithSecret = new Uint8Array(tinyJpegBytes.length + comSeg.length);
+    jpegWithSecret.set(tinyJpegBytes.subarray(0, 2), 0);
+    jpegWithSecret.set(comSeg, 2);
+    jpegWithSecret.set(tinyJpegBytes.subarray(2), 2 + comSeg.length);
+
+    const item = createTestItem('1', 'camera.jpg');
+    item.file = new File([jpegWithSecret], 'camera.jpg', { type: 'image/jpeg' });
+    item.sizeBytes = jpegWithSecret.length;
+
+    const cleanResult = await service.buildPdf([item], { ...defaultOptions, removeExif: true });
+    const rawPdfText = new TextDecoder('latin1').decode(new Uint8Array(await cleanResult.blob.arrayBuffer()));
+    expect(rawPdfText).not.toContain('SECRET-CAMERA-ID');
+  });
+
+  it('should merge 24 images reliably in a single PDF with dark background page numbering', async () => {
+    const items = Array.from({ length: 24 }, (_, idx) => createTestItem(`img-${idx}`, `batch (${idx + 1}).jpg`));
+    const result = await service.buildPdf(items, {
+      ...defaultOptions,
+      backgroundColor: '#111111',
+      addPageNumbers: true
+    });
+
+    expect(result.pageCount).toBe(24);
+    const parsedPdf = await PDFDocument.load(await result.blob.arrayBuffer());
+    expect(parsedPdf.getPageCount()).toBe(24);
   });
 
   it('should merge multiple images into one multi-page PDF', async () => {
@@ -119,6 +213,7 @@ describe('JpgToPdfService', () => {
     ];
     const optsWithPageNumbers: JpgToPdfOptions = {
       ...defaultOptions,
+      pageSize: 'a4',
       addPageNumbers: true
     };
     const result = await service.buildPdf(items, optsWithPageNumbers);
@@ -126,11 +221,96 @@ describe('JpgToPdfService', () => {
     expect(result.isZip).toBe(false);
     expect(result.pageCount).toBe(3);
 
-    const parsedPdf = await PDFDocument.load(await result.blob.arrayBuffer());
+    const pdfBytes = new Uint8Array(await result.blob.arrayBuffer());
+    const parsedPdf = await PDFDocument.load(pdfBytes, { updateMetadata: false });
     expect(parsedPdf.getPageCount()).toBe(3);
+
+    // Inspect rendered text layer & metadata via Mozilla pdfjs-dist
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const prevWorkerSrc = pdfjs.GlobalWorkerOptions.workerSrc;
+    const workerPath = createRequire(import.meta.url).resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+    try {
+      const loadingTask = pdfjs.getDocument({ data: pdfBytes, verbosity: 0 });
+      const pdfDocProxy = await loadingTask.promise;
+      const meta = await pdfDocProxy.getMetadata();
+      expect((meta.info as any).Producer).toBe('PDFTailor');
+      expect((meta.info as any).Creator).toBe('PDFTailor');
+
+      const p1 = await pdfDocProxy.getPage(1);
+      const p3 = await pdfDocProxy.getPage(3);
+      const p1Text = await p1.getTextContent();
+      const p3Text = await p3.getTextContent();
+      expect(p1Text.items.map((i: any) => i.str).join('')).toContain('1 / 3');
+      expect(p3Text.items.map((i: any) => i.str).join('')).toContain('3 / 3');
+      await pdfDocProxy.destroy();
+    } finally {
+      pdfjs.GlobalWorkerOptions.workerSrc = prevWorkerSrc;
+    }
   });
 
-  it('should output a ZIP containing individual PDFs when mergeAll is false', async () => {
+  it('should strip secret tEXt metadata on lossless PNG embedding cleanly', async () => {
+    // Build minimal valid zlib-compressed 2x2 RGBA PNG with a secret tEXt chunk
+    const raw = Buffer.from([
+      0, 255, 0, 0, 255, 0, 0, 255, 0,
+      0, 0, 0, 255, 255, 255, 255, 255, 128
+    ]);
+    const idatData = zlib.deflateSync(raw);
+    const makeChunk = (type: string, data: Uint8Array) => {
+      const out = new Uint8Array(12 + data.length);
+      new DataView(out.buffer).setUint32(0, data.length, false);
+      for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+      out.set(data, 8);
+      return out;
+    };
+    const ihdr = new Uint8Array(13);
+    const iv = new DataView(ihdr.buffer);
+    iv.setUint32(0, 2, false);
+    iv.setUint32(4, 2, false);
+    ihdr[8] = 8;
+    ihdr[9] = 6; // RGBA
+    const secretText = new TextEncoder().encode('Comment\0PRIVATE-LOCATION-TAG');
+    const pngBytes = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      makeChunk('IHDR', ihdr),
+      makeChunk('tEXt', secretText),
+      makeChunk('IDAT', idatData),
+      makeChunk('IEND', new Uint8Array(0))
+    ]);
+
+    const item: JpgToPdfImageItem = {
+      id: 'png-1',
+      file: new File([pngBytes], 'alpha.png', { type: 'image/png' }),
+      name: 'alpha.png',
+      sizeBytes: pngBytes.length,
+      thumbnailUrl: 'blob:png',
+      probe: {
+        isValid: true,
+        format: 'png',
+        mimeType: 'image/png',
+        widthPx: 2,
+        heightPx: 2,
+        dpiX: 96,
+        dpiY: 96,
+        hasDpi: true,
+        exifOrientation: 1,
+        hasAlpha: true,
+        megapixels: 0.000004
+      },
+      manualRotationDeg: 0
+    };
+
+    const result = await service.buildPdf([item], { ...defaultOptions, removeExif: true, pdfTitle: 'Alpha PNG' });
+    const outBytes = new Uint8Array(await result.blob.arrayBuffer());
+    const outText = new TextDecoder('latin1').decode(outBytes);
+    expect(outText).not.toContain('PRIVATE-LOCATION-TAG');
+
+    const loaded = await PDFDocument.load(outBytes, { updateMetadata: false });
+    expect(loaded.getPageCount()).toBe(1);
+    expect(loaded.getProducer()).toBe('PDFTailor');
+  });
+
+  it('should output a ZIP containing valid individual PDFs when mergeAll is false', async () => {
     const items = [
       createTestItem('1', 'doc.jpg'),
       createTestItem('2', 'doc.jpg') // duplicate name to test disambiguation
@@ -147,5 +327,13 @@ describe('JpgToPdfService', () => {
     expect(result.downloadFilename).toBe('images.zip');
     expect(result.blob.type).toBe('application/zip');
     expect(result.blob.size).toBeGreaterThan(100);
+
+    const extracted = unzipSync(new Uint8Array(await result.blob.arrayBuffer()));
+    expect(Object.keys(extracted).sort()).toEqual(['doc-1.pdf', 'doc.pdf']);
+
+    const firstPdf = await PDFDocument.load(extracted['doc.pdf'], { updateMetadata: false });
+    expect(firstPdf.getPageCount()).toBe(1);
+    expect(firstPdf.getProducer()).toBe('PDFTailor');
+    expect(firstPdf.getTitle()).toBe('doc');
   });
 });

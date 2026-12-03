@@ -268,3 +268,84 @@ export class JpegSanitizer {
   }
 }
 
+export interface PngSanitizeResult {
+  bytes: Uint8Array;
+  strippedMetadata: boolean;
+}
+
+const PNG_METADATA_CHUNKS = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME']);
+
+/**
+ * Lossless PNG metadata sanitizer.
+ * Removes ancillary metadata chunks (eXIf, tEXt, zTXt, iTXt, tIME) while preserving
+ * critical image, palette, transparency, color profile, and resolution chunks.
+ */
+export class PngSanitizer {
+  static sanitize(bytes: Uint8Array): PngSanitizeResult {
+    if (
+      bytes.length < 24 ||
+      bytes[0] !== 0x89 ||
+      bytes[1] !== 0x50 ||
+      bytes[2] !== 0x4e ||
+      bytes[3] !== 0x47 ||
+      bytes[4] !== 0x0d ||
+      bytes[5] !== 0x0a ||
+      bytes[6] !== 0x1a ||
+      bytes[7] !== 0x0a
+    ) {
+      return { bytes, strippedMetadata: false };
+    }
+
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const keptChunks: Uint8Array[] = [bytes.subarray(0, 8)];
+    let totalLength = 8;
+    let strippedMetadata = false;
+    let offset = 8;
+
+    while (offset + 12 <= bytes.length) {
+      const length = view.getUint32(offset, false);
+      const chunkTotalLen = 12 + length;
+      if (chunkTotalLen < 12 || offset + chunkTotalLen > bytes.length) {
+        const remainder = bytes.subarray(offset);
+        keptChunks.push(remainder);
+        totalLength += remainder.length;
+        break;
+      }
+
+      const chunkType = String.fromCharCode(
+        bytes[offset + 4],
+        bytes[offset + 5],
+        bytes[offset + 6],
+        bytes[offset + 7]
+      );
+
+      if (PNG_METADATA_CHUNKS.has(chunkType)) {
+        strippedMetadata = true;
+        offset += chunkTotalLen;
+        continue;
+      }
+
+      keptChunks.push(bytes.subarray(offset, offset + chunkTotalLen));
+      totalLength += chunkTotalLen;
+      offset += chunkTotalLen;
+
+      if (chunkType === 'IEND') {
+        break;
+      }
+    }
+
+    if (!strippedMetadata) {
+      return { bytes, strippedMetadata: false };
+    }
+
+    const output = new Uint8Array(totalLength);
+    let writePos = 0;
+    for (const chunk of keptChunks) {
+      output.set(chunk, writePos);
+      writePos += chunk.length;
+    }
+
+    return { bytes: output, strippedMetadata: true };
+  }
+}
+

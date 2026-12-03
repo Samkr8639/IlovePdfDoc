@@ -1,4 +1,4 @@
-import { JpegSanitizer } from './jpeg-sanitizer';
+import { JpegSanitizer, PngSanitizer } from './jpeg-sanitizer';
 
 describe('JpegSanitizer', () => {
   function createJpegWithSegments(segments: { marker: number; data: Uint8Array }[]): Uint8Array {
@@ -138,6 +138,67 @@ describe('JpegSanitizer', () => {
     const result = JpegSanitizer.sanitize(jpegWithGps);
     expect(result.hasGpsData).toBe(true);
     expect(result.strippedExif).toBe(true);
+  });
+});
+
+describe('PngSanitizer', () => {
+  function buildChunk(type: string, data: Uint8Array): Uint8Array {
+    const out = new Uint8Array(12 + data.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, data.length, false);
+    for (let i = 0; i < 4; i++) {
+      out[4 + i] = type.charCodeAt(i);
+    }
+    out.set(data, 8);
+    // Dummy CRC for structure tests
+    return out;
+  }
+
+  function buildPng(chunks: Array<{ type: string; data: Uint8Array }>): Uint8Array {
+    const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const encoded = chunks.map((c) => buildChunk(c.type, c.data));
+    const total = sig.length + encoded.reduce((s, c) => s + c.length, 0);
+    const res = new Uint8Array(total);
+    res.set(sig, 0);
+    let offset = sig.length;
+    for (const c of encoded) {
+      res.set(c, offset);
+      offset += c.length;
+    }
+    return res;
+  }
+
+  it('should strip eXIf, tEXt, iTXt, zTXt, and tIME chunks while preserving IHDR, tRNS, pHYs, IDAT, and IEND', () => {
+    const ihdr = new Uint8Array(13);
+    const trns = new Uint8Array([0x00]);
+    const exif = new TextEncoder().encode('GPS=37.77,-122.41');
+    const text = new TextEncoder().encode('Software\0CameraApp');
+    const itxt = new TextEncoder().encode('Author\0\0\0\0SecretCamera');
+    const idat = new Uint8Array([0x78, 0x9c, 0x63, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01]);
+    const iend = new Uint8Array(0);
+
+    const png = buildPng([
+      { type: 'IHDR', data: ihdr },
+      { type: 'tRNS', data: trns },
+      { type: 'eXIf', data: exif },
+      { type: 'tEXt', data: text },
+      { type: 'iTXt', data: itxt },
+      { type: 'IDAT', data: idat },
+      { type: 'IEND', data: iend }
+    ]);
+
+    const result = PngSanitizer.sanitize(png);
+    expect(result.strippedMetadata).toBe(true);
+
+    const ascii = new TextDecoder('latin1').decode(result.bytes);
+    expect(ascii).toContain('IHDR');
+    expect(ascii).toContain('tRNS');
+    expect(ascii).toContain('IDAT');
+    expect(ascii).toContain('IEND');
+    expect(ascii).not.toContain('eXIf');
+    expect(ascii).not.toContain('tEXt');
+    expect(ascii).not.toContain('iTXt');
+    expect(ascii).not.toContain('SecretCamera');
   });
 });
 

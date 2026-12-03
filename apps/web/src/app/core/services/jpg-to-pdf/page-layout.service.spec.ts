@@ -174,5 +174,79 @@ describe('PageLayoutService', () => {
     expect(optSize).toBeGreaterThan(smallSize);
     expect(service.formatEstimatedSize(origSize)).toContain('≈');
   });
+
+  it('should stretch image to full content box in stretch mode', () => {
+    const stretchOpts: JpgToPdfOptions = {
+      ...defaultOptions,
+      pageSize: 'a4',
+      orientation: 'portrait',
+      margin: 'small',
+      fit: 'stretch'
+    };
+    const layout = service.computeLayout(sampleImageItem, stretchOpts);
+    expect(layout.isClipped).toBe(false);
+    expect(layout.drawWidthPt).toBeCloseTo(layout.contentBoxWidthPt, 1);
+    expect(layout.drawHeightPt).toBeCloseTo(layout.contentBoxHeightPt, 1);
+
+    const preview = service.computeMiniPreviewStyle(layout, stretchOpts);
+    expect(preview.imageElement.objectFit).toBe('fill');
+  });
+
+  it('should size rotated 90-deg mini preview image accurately without shrinking', () => {
+    const rotatedItem: JpgToPdfImageItem = {
+      ...sampleImageItem,
+      manualRotationDeg: 90
+    };
+    const a4Opts: JpgToPdfOptions = {
+      ...defaultOptions,
+      pageSize: 'a4',
+      orientation: 'portrait'
+    };
+    const layout = service.computeLayout(rotatedItem, a4Opts);
+    expect(layout.effectiveRotationDeg).toBe(90);
+
+    const preview = service.computeMiniPreviewStyle(layout, a4Opts);
+    expect(preview.imageElement.position).toBe('absolute');
+    expect(preview.imageElement.transform).toContain('translate(-50%, -50%) rotate(90deg)');
+  });
+
+  it('should validate invalid custom dimensions, margins, and hex colors', () => {
+    const invalidCustom = service.validateOptions({
+      ...defaultOptions,
+      pageSize: 'custom',
+      customPageWidth: -5,
+      customPageHeight: 6000,
+      margin: 'custom',
+      customMarginValue: -2,
+      backgroundColor: 'not-a-color'
+    });
+
+    expect(invalidCustom.hasErrors).toBe(true);
+    expect(invalidCustom.customPageWidthError).toBeTruthy();
+    expect(invalidCustom.customPageHeightError).toBeTruthy();
+    expect(invalidCustom.customMarginError).toBeTruthy();
+    expect(invalidCustom.backgroundColorError).toBeTruthy();
+    expect(service.normalizeHexColor('abc')).toBe('#aabbcc');
+    expect(service.normalizeHexColor('invalid', '#ffffff')).toBe('#ffffff');
+  });
+
+  it('should render enlarged preview dimensions and double margin inset for big (20mm) vs small (10mm)', () => {
+    const baseOpts: JpgToPdfOptions = {
+      ...defaultOptions,
+      pageSize: 'a4',
+      orientation: 'landscape'
+    };
+    const smallLayout = service.computeLayout(sampleImageItem, { ...baseOpts, margin: 'small' });
+    const bigLayout = service.computeLayout(sampleImageItem, { ...baseOpts, margin: 'big' });
+
+    expect(bigLayout.marginLeftPt).toBeCloseTo(smallLayout.marginLeftPt * 2, 1);
+    expect(bigLayout.drawWidthPt).toBeLessThan(smallLayout.drawWidthPt);
+
+    const smallPreview = service.computeMiniPreviewStyle(smallLayout, { ...baseOpts, margin: 'small' });
+    const bigPreview = service.computeMiniPreviewStyle(bigLayout, { ...baseOpts, margin: 'big' });
+
+    expect(parseInt(smallPreview.pageContainer.width, 10)).toBeGreaterThanOrEqual(220);
+    expect(parseFloat(bigPreview.marginBox.left)).toBeCloseTo(parseFloat(smallPreview.marginBox.left) * 2, 1);
+  });
 });
 

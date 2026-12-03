@@ -14,7 +14,7 @@ export type MarginOption = 'none' | 'small' | 'big' | 'custom';
 
 export type MeasurementUnit = 'mm' | 'in' | 'pt';
 
-export type ImageFitOption = 'fit' | 'fill' | 'original';
+export type ImageFitOption = 'fit' | 'fill' | 'stretch' | 'original';
 
 export type ImageAlignmentOption = 'center' | 'top';
 
@@ -97,6 +97,8 @@ export interface ComputedPageLayout {
   clipHeightPt?: number;
   // Source crop or scale
   effectiveRotationDeg: number;
+  exifRotationDeg?: number;
+  manualRotationDeg?: number;
   // Whether the image has been flipped horizontally due to EXIF correction
   needsHorizontalFlip: boolean;
   // Whether page was clamped to PDF max 14,400 pt limit
