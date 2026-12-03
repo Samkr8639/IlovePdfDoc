@@ -73,12 +73,12 @@ export class PageLayoutService {
     const naturalWidthPx = isRotated90or270 ? item.probe.heightPx : item.probe.widthPx;
     const naturalHeightPx = isRotated90or270 ? item.probe.widthPx : item.probe.heightPx;
 
-    // 2. Determine DPI
-    const dpi = this.resolveDpi(item, options);
+    // 2. Determine DPI (respect full practical scanner/print range and anisotropic Y DPI if present)
+    const { dpiX, dpiY } = this.resolveDpiPair(item, options);
 
-    // Natural dimensions in points at this DPI
-    const imageNaturalWidthPt = (naturalWidthPx / dpi) * 72;
-    const imageNaturalHeightPt = (naturalHeightPx / dpi) * 72;
+    // Natural dimensions in points at image DPI
+    const imageNaturalWidthPt = (naturalWidthPx / dpiX) * 72;
+    const imageNaturalHeightPt = (naturalHeightPx / dpiY) * 72;
 
     // 3. Compute Margin in Points
     const marginPt = this.resolveMarginPt(options);
@@ -87,6 +87,7 @@ export class PageLayoutService {
     let pageWidthPt: number;
     let pageHeightPt: number;
     let clampedDueToPdfLimit = false;
+    let limitScaleFactor = 1;
 
     if (options.pageSize === 'same-as-image') {
       // Page size equals image natural size + margins on every side
@@ -94,8 +95,8 @@ export class PageLayoutService {
       pageHeightPt = imageNaturalHeightPt + marginPt * 2;
     } else {
       const standard = this.getStandardPageDimensionsPt(options.pageSize, options);
-      let baseW = standard.width;
-      let baseH = standard.height;
+      const baseW = standard.width;
+      const baseH = standard.height;
 
       // Orientation adjustment
       let isTargetLandscape = false;
@@ -120,21 +121,26 @@ export class PageLayoutService {
     if (pageWidthPt > MAX_PDF_PAGE_DIM_PT || pageHeightPt > MAX_PDF_PAGE_DIM_PT) {
       clampedDueToPdfLimit = true;
       const maxDim = Math.max(pageWidthPt, pageHeightPt);
-      const scaleFactor = MAX_PDF_PAGE_DIM_PT / maxDim;
-      pageWidthPt *= scaleFactor;
-      pageHeightPt *= scaleFactor;
+      limitScaleFactor = MAX_PDF_PAGE_DIM_PT / maxDim;
+      pageWidthPt *= limitScaleFactor;
+      pageHeightPt *= limitScaleFactor;
     }
 
-    // 6. Compute Safe Margins (ensuring content area is at least 20% of page)
-    const maxAllowedMarginX = (pageWidthPt * 0.4);
-    const maxAllowedMarginY = (pageHeightPt * 0.4);
-    const safeMarginX = Math.min(marginPt, maxAllowedMarginX);
-    const safeMarginY = Math.min(marginPt, maxAllowedMarginY);
+    // 6. Compute Safe Margins (preserve exact image box on 'same-as-image', and keep uniform margins on fixed sizes)
+    let safeMargin: number;
+    if (options.pageSize === 'same-as-image') {
+      const scaledMargin = marginPt * limitScaleFactor;
+      const maxForPage = Math.min((pageWidthPt - 1) / 2, (pageHeightPt - 1) / 2);
+      safeMargin = Math.max(0, Math.min(scaledMargin, maxForPage));
+    } else {
+      const maxUniformMargin = Math.min(pageWidthPt * 0.4, pageHeightPt * 0.4);
+      safeMargin = Math.max(0, Math.min(marginPt, maxUniformMargin));
+    }
 
-    const marginLeftPt = safeMarginX;
-    const marginRightPt = safeMarginX;
-    const marginTopPt = safeMarginY;
-    const marginBottomPt = safeMarginY;
+    const marginLeftPt = safeMargin;
+    const marginRightPt = safeMargin;
+    const marginTopPt = safeMargin;
+    const marginBottomPt = safeMargin;
 
     const contentBoxWidthPt = Math.max(1, pageWidthPt - marginLeftPt - marginRightPt);
     const contentBoxHeightPt = Math.max(1, pageHeightPt - marginTopPt - marginBottomPt);
@@ -290,7 +296,7 @@ export class PageLayoutService {
       }
     }
 
-    if (options.backgroundColor && !this.isValidHexColor(options.backgroundColor)) {
+    if (!options.backgroundColor || !options.backgroundColor.trim() || !this.isValidHexColor(options.backgroundColor)) {
       errors.backgroundColorError = 'Enter a hex colour like #ffffff.';
     }
 
@@ -469,11 +475,16 @@ export class PageLayoutService {
     return `≈ ${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
-  private resolveDpi(item: JpgToPdfImageItem, options: JpgToPdfOptions): number {
-    if (item.probe.hasDpi && item.probe.dpiX >= 72 && item.probe.dpiX <= 600) {
-      return item.probe.dpiX;
+  private resolveDpiPair(item: JpgToPdfImageItem, options: JpgToPdfOptions): { dpiX: number; dpiY: number } {
+    const fallback = options.dpiFallback || 96;
+    if (!item.probe.hasDpi) {
+      return { dpiX: fallback, dpiY: fallback };
     }
-    return options.dpiFallback || 96;
+    const rawX = item.probe.dpiX;
+    const rawY = item.probe.dpiY;
+    const dpiX = rawX >= 24 && rawX <= 2400 ? rawX : fallback;
+    const dpiY = rawY >= 24 && rawY <= 2400 ? rawY : dpiX;
+    return { dpiX, dpiY };
   }
 
   private resolveMarginPt(options: JpgToPdfOptions): number {

@@ -3,6 +3,7 @@ import {
   clip,
   endPath,
   PDFDocument,
+  PDFPage,
   popGraphicsState,
   pushGraphicsState,
   rectangle,
@@ -89,7 +90,11 @@ export class JpgToPdfService {
       helveticaFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
     }
 
-    const totalPages = items.length;
+    const renderedPages: Array<{
+      page: PDFPage;
+      layout: ComputedPageLayout;
+      bgColor: { r: number; g: number; b: number };
+    }> = [];
 
     for (let i = 0; i < total; i++) {
       if (signal?.aborted) {
@@ -114,7 +119,8 @@ export class JpgToPdfService {
           });
         }
 
-        await this.renderImageToPage(pdfDoc, item, layout, options, i + 1, totalPages, helveticaFont, signal);
+        const rendered = await this.renderImageToPage(pdfDoc, item, layout, options, signal);
+        renderedPages.push(rendered);
       } catch (err: any) {
         if (err?.name === 'AbortError') {
           throw err;
@@ -126,6 +132,10 @@ export class JpgToPdfService {
       }
 
       await this.yieldToMainThread();
+    }
+
+    if (options.addPageNumbers && helveticaFont && renderedPages.length > 0) {
+      this.stampPageNumbers(renderedPages, helveticaFont);
     }
 
     if (signal?.aborted) {
@@ -223,7 +233,16 @@ export class JpgToPdfService {
         }
 
         const layout = this.layoutService.computeLayout(item, options);
-        await this.renderImageToPage(singleDoc, item, layout, options, 1, 1, font, signal);
+        if (layout.clampedDueToPdfLimit) {
+          warnings.push({
+            fileName: item.name,
+            reason: 'Image dimensions exceeded PDF 200-inch limit (14,400 pt) and were proportionally scaled down.'
+          });
+        }
+        const rendered = await this.renderImageToPage(singleDoc, item, layout, options, signal);
+        if (options.addPageNumbers && font) {
+          this.stampPageNumbers([rendered], font);
+        }
 
         const pdfBytes = await singleDoc.save();
         const pdfBlob = new Blob([pdfBytes as any], { type: 'application/pdf' });
@@ -306,11 +325,11 @@ export class JpgToPdfService {
     item: JpgToPdfImageItem,
     layout: ComputedPageLayout,
     options: JpgToPdfOptions,
-    pageNumber: number,
-    totalPages: number,
-    font?: any,
     signal?: AbortSignal
-  ): Promise<void> {
+  ): Promise<{ page: PDFPage; layout: ComputedPageLayout; bgColor: { r: number; g: number; b: number } }> {
+    // Decode/embed image BEFORE calling addPage() so a corrupt image never leaves an orphan blank page
+    const embeddedImage = await this.getOrEncodeEmbeddedImage(pdfDoc, item, layout, options, signal);
+
     const page = pdfDoc.addPage([layout.pageWidthPt, layout.pageHeightPt]);
 
     // 1. Draw solid background color (for transparency or letterbox margins)
@@ -324,10 +343,7 @@ export class JpgToPdfService {
       color: rgb(bgColor.r, bgColor.g, bgColor.b)
     });
 
-    // 2. Obtain embedded PDF image
-    const embeddedImage = await this.getOrEncodeEmbeddedImage(pdfDoc, item, layout, options, signal);
-
-    // 3. Handle clipping for 'fill' mode
+    // 2. Handle clipping for 'fill' mode and draw image
     if (layout.isClipped && layout.clipXPt !== undefined && layout.clipYPt !== undefined) {
       page.pushOperators(
         pushGraphicsState(),
@@ -353,8 +369,21 @@ export class JpgToPdfService {
       });
     }
 
-    // 4. Page Numbering with background contrast & tiny-page safe bounds
-    if (options.addPageNumbers && font) {
+    return { page, layout, bgColor };
+  }
+
+  /**
+   * Stamps contiguous n / N page numbers after all valid pages have been embedded,
+   * adding a translucent backdrop badge when bottom margins are too narrow to clear the image.
+   */
+  private stampPageNumbers(
+    renderedPages: Array<{ page: PDFPage; layout: ComputedPageLayout; bgColor: { r: number; g: number; b: number } }>,
+    font: any
+  ): void {
+    const totalPages = renderedPages.length;
+    for (let i = 0; i < totalPages; i++) {
+      const { page, layout, bgColor } = renderedPages[i];
+      const pageNumber = i + 1;
       const pageText = `${pageNumber} / ${totalPages}`;
       const baseFontSize = layout.pageWidthPt >= 160 && layout.pageHeightPt >= 160
         ? 9
@@ -365,11 +394,26 @@ export class JpgToPdfService {
         fontSize = Math.max(2.5, fontSize * ((layout.pageWidthPt * 0.9) / Math.max(1, textWidth)));
         textWidth = font.widthOfTextAtSize(pageText, fontSize);
       }
+
       const textX = Math.max(2, (layout.pageWidthPt - textWidth) / 2);
       const preferredY = layout.marginBottomPt > 20 ? layout.marginBottomPt / 2 : Math.min(14, layout.pageHeightPt * 0.05);
       const textY = Math.max(2, Math.min(layout.pageHeightPt - fontSize - 2, preferredY));
       const luminance = 0.2126 * bgColor.r + 0.7152 * bgColor.g + 0.0722 * bgColor.b;
       const textColor = luminance < 0.45 ? rgb(0.92, 0.92, 0.92) : rgb(0.3, 0.3, 0.3);
+
+      // When the label sits directly over image content (e.g. No margin), paint a subtle backdrop
+      if (layout.marginBottomPt < fontSize + 6) {
+        const padX = Math.max(3, fontSize * 0.45);
+        const padY = Math.max(2, fontSize * 0.28);
+        page.drawRectangle({
+          x: Math.max(1, textX - padX),
+          y: Math.max(1, textY - padY),
+          width: Math.min(layout.pageWidthPt - 2, textWidth + padX * 2),
+          height: Math.min(layout.pageHeightPt - 2, fontSize + padY * 2),
+          color: rgb(bgColor.r, bgColor.g, bgColor.b),
+          opacity: 0.78
+        });
+      }
 
       page.drawText(pageText, {
         x: textX,
@@ -450,10 +494,14 @@ export class JpgToPdfService {
       }
 
       const manualDeg = layout.manualRotationDeg ?? (((item.manualRotationDeg || 0) % 360 + 360) % 360);
+      const undoBrowserExif =
+        alreadyOrientedByBrowser && !options.fixExifRotation && item.probe.exifOrientation > 1
+          ? this.getInverseExifTransform(item.probe.exifOrientation)
+          : { rotDeg: 0, flipX: false };
       const exifDeg = alreadyOrientedByBrowser
-        ? 0
+        ? undoBrowserExif.rotDeg
         : (layout.exifRotationDeg ?? (layout.needsHorizontalFlip ? 0 : (layout.effectiveRotationDeg - manualDeg + 360) % 360));
-      const applyFlip = alreadyOrientedByBrowser ? false : layout.needsHorizontalFlip;
+      const applyFlip = alreadyOrientedByBrowser ? undoBrowserExif.flipX : layout.needsHorizontalFlip;
       const effectiveTransformDeg = (exifDeg + manualDeg) % 360;
       const isBitmapRotated90or270 = effectiveTransformDeg === 90 || effectiveTransformDeg === 270;
 
@@ -567,6 +615,27 @@ export class JpgToPdfService {
       };
       img.src = url;
     });
+  }
+
+  private getInverseExifTransform(exifOrientation: number): { rotDeg: number; flipX: boolean } {
+    switch (exifOrientation) {
+      case 2:
+        return { rotDeg: 0, flipX: true };
+      case 3:
+        return { rotDeg: 180, flipX: false };
+      case 4:
+        return { rotDeg: 180, flipX: true };
+      case 5:
+        return { rotDeg: 90, flipX: true };
+      case 6:
+        return { rotDeg: 270, flipX: false };
+      case 7:
+        return { rotDeg: 270, flipX: true };
+      case 8:
+        return { rotDeg: 90, flipX: false };
+      default:
+        return { rotDeg: 0, flipX: false };
+    }
   }
 
   private yieldToMainThread(): Promise<void> {

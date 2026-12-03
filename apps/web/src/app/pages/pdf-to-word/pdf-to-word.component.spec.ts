@@ -120,4 +120,19 @@ describe('PdfToWordComponent Integration Test', () => {
     expect(component.currentState()).toBe('upload');
     expect(component.conversionResult()).toBeNull();
   });
+
+  it('enforces 5-file count limit and 50 MB size limit', async () => {
+    const tooMany = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => createTestPdfFile(1, `w-${i}.pdf`))
+    );
+    await component.onFilesAdded(tooMany);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('Maximum 5 PDF files');
+
+    const huge = await createTestPdfFile(1, 'huge.pdf');
+    Object.defineProperty(huge, 'size', { value: 60 * 1024 * 1024 });
+    await component.onFilesAdded([huge]);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('50 MB');
+  });
 });

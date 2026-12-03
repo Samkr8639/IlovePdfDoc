@@ -19,6 +19,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import gsap from 'gsap';
 import { SplitText } from 'gsap/SplitText';
 import { AnimationService } from '../../core/services/animation.service';
+import { PageTransitionService } from '../../core/services/page-transition.service';
 import { SeoService } from '../../core/services/seo.service';
 import { ToolRegistryService } from '../../core/services/tool-registry.service';
 import { TranslationService } from '../../core/services/translation.service';
@@ -46,6 +47,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   toolRegistry = inject(ToolRegistryService);
   private seo = inject(SeoService);
   private animationService = inject(AnimationService);
+  private pageTransition = inject(PageTransitionService, { optional: true });
   private elementRef = inject(ElementRef);
   private translate = inject(TranslateService);
   private translationService = inject(TranslationService);
@@ -111,7 +113,10 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     const el = this.elementRef.nativeElement as HTMLElement;
-    this.animCtx = this.animationService.animateHero(el);
+    // Defer entrance reveals to the active route curtain when navigating back Home from a tool page.
+    if (!this.pageTransition?.isCurtainActive()) {
+      this.animCtx = this.animationService.animateHero(el);
+    }
     this.initSwapScope();
 
     setTimeout(() => {

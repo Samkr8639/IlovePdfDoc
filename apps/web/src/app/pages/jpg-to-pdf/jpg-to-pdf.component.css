@@ -6,6 +6,11 @@
   display: block;
 }
 
+:host:has(.tool-page.organize-mode) {
+  height: 100%;
+  overflow: hidden;
+}
+
 .tool-page {
   background: var(--color-eggshell, #fdfcfc);
   min-height: calc(100vh - 72px);
@@ -16,24 +21,59 @@
 
 .tool-page.organize-mode {
   background: var(--color-warm-taupe, #f5f3f1);
-  overflow-x: hidden;
+  height: calc(100vh - var(--header-height, 64px));
+  height: calc(100dvh - var(--header-height, 64px));
+  max-height: calc(100vh - var(--header-height, 64px));
+  max-height: calc(100dvh - var(--header-height, 64px));
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 1025px) {
+  .tool-page.organize-mode .global-error-container {
+    right: calc(var(--pt-workspace-sidebar-width, 360px) + 20px) !important;
+    top: 76px !important;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .tool-page.organize-mode .global-error-container {
+    right: calc(var(--pt-workspace-sidebar-width-tablet, 300px) + 20px) !important;
+    top: 72px !important;
+  }
 }
 
 /* ORGANIZE WORKSPACE — SHELL */
 .organize-workspace-screen {
   display: flex;
-  flex: 1;
-  min-height: calc(100vh - var(--header-height, 64px));
+  flex: 1 1 auto;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
   width: 100%;
   background: var(--color-warm-taupe, #f5f3f1);
   position: relative;
+  overflow: hidden;
 }
 
 .workspace-stage {
   flex: 1 1 0%;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.canvas-scroll-frame {
+  flex: 1 1 0%;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* ANCHORED TOP TOOLBAR STRIP (Eggshell + 1px Stone Hairline per design.md §6.3) */
@@ -86,9 +126,14 @@
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.pt-btn-secondary:hover {
+.pt-btn-secondary:hover:not(:disabled) {
   border-color: var(--color-ink, #000000);
   background: var(--color-warm-taupe, #f5f3f1);
+}
+
+.pt-btn-secondary:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .pt-btn-secondary.btn-sm {
@@ -108,16 +153,20 @@
   color: var(--pt-coral-hover, #9b2c2c);
 }
 
-/* MAIN CANVAS VIEWPORT (left/centre) */
+/* MAIN CANVAS VIEWPORT (scrollable stage inside locked workspace frame) */
 .canvas-main-area {
-  flex: 1;
-  padding: 32px 96px;
+  flex: 1 1 0%;
+  min-height: 0;
+  padding: 32px 104px 36px 40px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
   position: relative;
-  min-height: 540px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-stone, #ebe8e4) transparent;
 }
 
 /* EXTERNAL FILE DROP OVERLAY IN WORKSPACE */
@@ -294,7 +343,7 @@
   z-index: 6;
 }
 
-/* CARD ACTION BAR (Floating top-right pill capsule so it never overlaps badge) */
+/* CARD ACTION BAR (Floating top-right pill capsule so controls stay discoverable & crisp) */
 .card-action-bar {
   position: absolute;
   top: 8px;
@@ -306,23 +355,16 @@
   border-radius: 9999px;
   background: rgba(13, 12, 11, 0.82);
   backdrop-filter: blur(4px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease;
+  opacity: 0.78;
+  pointer-events: auto;
+  transition: opacity 0.18s ease, background-color 0.18s ease;
   z-index: 8;
 }
 
 .image-document-card:hover .card-action-bar,
 .image-document-card:focus-within .card-action-bar {
   opacity: 1;
-  pointer-events: auto;
-}
-
-@media (hover: none) {
-  .card-action-bar {
-    opacity: 1;
-    pointer-events: auto;
-  }
+  background: rgba(13, 12, 11, 0.92);
 }
 
 .card-action-btn {
@@ -614,11 +656,12 @@
   border-left: 1px solid var(--color-stone, #ebe8e4);
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--header-height, 64px));
-  max-height: calc(100vh - var(--header-height, 64px));
+  height: 100%;
+  max-height: 100%;
   box-shadow: none;
-  position: sticky;
-  top: var(--header-height, 64px);
+  position: relative;
+  top: auto;
+  overflow: hidden;
   z-index: 10;
 }
 
@@ -794,6 +837,20 @@
   font-size: 12px;
   color: var(--pt-coral, #c53030);
   line-height: 1.35;
+}
+
+.sidebar-hint-note {
+  font-size: 11.5px;
+  color: var(--color-smoke, #777169);
+  line-height: 1.4;
+}
+
+.input-wrap.disabled-group {
+  opacity: 0.5;
+}
+
+.input-wrap.disabled-group .pt-select {
+  cursor: not-allowed;
 }
 
 /* CUSTOM DIMENSIONS GRID */
@@ -1018,10 +1075,27 @@
 
 /* SIDEBAR FOOTER — CONVERT BUTTON */
 .sidebar-footer {
-  padding: 16px 24px 20px;
+  padding: 12px 24px 18px;
   border-top: 1px solid var(--color-stone, #ebe8e4);
   background: var(--color-eggshell, #fdfcfc);
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sidebar-estimate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-geist-mono, monospace);
+  font-size: 11.5px;
+  color: var(--color-smoke, #777169);
+}
+
+.sidebar-estimate-row strong {
+  color: var(--color-ink, #000000);
+  font-weight: 500;
 }
 
 .giant-convert-submit-btn {
@@ -1142,8 +1216,7 @@
 }
 
 /* PROCESSING & COMPLETED SCREENS */
-.processing-workspace-screen,
-.completed-workspace-screen {
+.processing-workspace-screen {
   padding: 60px 20px;
   display: flex;
   align-items: center;
@@ -1151,6 +1224,16 @@
   flex: 1;
   width: 100%;
   min-height: calc(100vh - 72px);
+  background: var(--color-eggshell, #fdfcfc);
+}
+
+.completed-workspace-screen {
+  padding: clamp(28px, 4vw, 48px) 0 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  width: 100%;
   background: var(--color-eggshell, #fdfcfc);
 }
 
@@ -1187,7 +1270,7 @@
 
 .result-container {
   width: 100%;
-  max-width: 1020px;
+  max-width: 1080px;
   margin: 0 auto;
 }
 
@@ -1200,15 +1283,27 @@
 
 /* RESPONSIVE — TABLET (<= 1024px) */
 @media (max-width: 1024px) {
+  .tool-page.organize-mode {
+    height: calc(100vh - 60px);
+    height: calc(100dvh - 60px);
+    max-height: calc(100vh - 60px);
+    max-height: calc(100dvh - 60px);
+  }
+
+  .organize-workspace-screen {
+    height: 100%;
+    max-height: 100%;
+  }
+
   .sidebar-action-panel {
     width: var(--pt-workspace-sidebar-width-tablet, 300px);
-    height: calc(100vh - 60px);
-    max-height: calc(100vh - 60px);
-    top: 60px;
+    height: 100%;
+    max-height: 100%;
+    top: auto;
   }
 
   .canvas-main-area {
-    padding: 24px 88px;
+    padding: 24px 96px 32px 24px;
   }
 
   .image-document-card {
@@ -1226,9 +1321,11 @@
   .organize-workspace-screen {
     flex-direction: column;
     position: relative;
-    height: auto;
-    min-height: calc(100vh - 60px);
-    overflow-x: hidden;
+    height: calc(100vh - 60px);
+    height: calc(100dvh - 60px);
+    max-height: calc(100dvh - 60px);
+    min-height: 0;
+    overflow: hidden;
   }
 
   .top-toolbar-strip {
@@ -1246,11 +1343,24 @@
     font-size: 12px;
   }
 
+  .canvas-scroll-frame {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-bottom: 140px;
+  }
+
   .canvas-main-area {
-    flex: 1;
-    padding: 20px 16px 140px;
+    flex: 0 0 auto;
+    padding: 20px 16px 8px;
     min-height: unset;
     width: 100%;
+    overflow: visible;
     box-sizing: border-box;
   }
 
@@ -1272,7 +1382,7 @@
 
   .floating-tools-dock {
     position: static;
-    margin-top: 20px;
+    margin: 16px auto 0;
     flex-direction: row;
     width: auto;
     padding: 8px 16px;
@@ -1315,9 +1425,9 @@
     width: 46px;
     height: 46px;
     border-radius: 9999px;
-    background: var(--color-eggshell, #fdfcfc);
+    background: var(--color-ink, #000000);
     border: 1px solid var(--color-btn-border, #e5e5e5);
-    color: var(--color-ink, #000000);
+    color: var(--color-eggshell, #fdfcfc);
     cursor: pointer;
     box-shadow: var(--shadow-subtle);
     z-index: 35;
@@ -1326,13 +1436,13 @@
 
   .mobile-gear-btn:hover,
   .mobile-gear-btn:active {
-    background: var(--color-warm-taupe, #f5f3f1);
+    background: var(--pt-primary-hover, #24211e);
     border-color: var(--color-ink, #000000);
   }
 
   .mobile-gear-btn.active {
-    background: var(--color-ink, #000000);
-    color: var(--color-eggshell, #fdfcfc);
+    background: var(--color-eggshell, #fdfcfc);
+    color: var(--color-ink, #000000);
     border-color: var(--color-ink, #000000);
   }
 

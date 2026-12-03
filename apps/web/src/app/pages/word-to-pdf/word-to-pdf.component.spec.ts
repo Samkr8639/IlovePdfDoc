@@ -148,5 +148,18 @@ describe('WordToPdfComponent Integration Test', () => {
     expect(component.errorMessage()).not.toBe('Failed to fetch');
     expect(component.errorMessage()).toContain('Unable to connect to conversion server');
   });
+
+  it('rejects batches exceeding 10 files or 50 MB per file', async () => {
+    const tooMany = Array.from({ length: 11 }, (_, i) => createTestWordFile(`doc-${i}.docx`));
+    await component.onFilesAdded(tooMany);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('Maximum 10 Word files');
+
+    const huge = createTestWordFile('huge.docx');
+    Object.defineProperty(huge, 'size', { value: 60 * 1024 * 1024 });
+    await component.onFilesAdded([huge]);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('50 MB');
+  });
 });
 

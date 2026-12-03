@@ -793,11 +793,11 @@
   justify-content: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin-top: 10px;
-  padding-top: 14px;
+  margin-top: 6px;
+  padding-top: 12px;
   border-top: 1px solid var(--color-stone, #ebe8e4);
   width: 100%;
-  max-width: 640px;
+  max-width: 820px;
 }
 
 .trust-badge-chip {

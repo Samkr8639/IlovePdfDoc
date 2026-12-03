@@ -2,6 +2,7 @@ import { Component, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DropzoneComponent } from '../../../../shared/components/dropzone/dropzone.component';
 import { ExploreMoreToolsComponent } from '../../../../shared/components/explore-more-tools/explore-more-tools.component';
+import { UploadRejectionEvent, getToolUploadLimits } from '../../../../core/utils/upload-limits';
 
 @Component({
   selector: 'app-edit-pdf-hero',
@@ -29,8 +30,13 @@ import { ExploreMoreToolsComponent } from '../../../../shared/components/explore
             subtitle="or drop PDF here"
             acceptedTypes=".pdf,application/pdf"
             [multiple]="false"
-            limitInfo=""
-            (filesSelected)="filesSelected.emit($event)" />
+            [validateOnSelect]="true"
+            [maxFiles]="uploadLimits.maxFiles"
+            [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+            [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+            [limitInfo]="uploadLimits.limitInfo"
+            (filesSelected)="filesSelected.emit($event)"
+            (validationRejected)="validationRejected.emit($event)" />
         </div>
       </div>
     </section>
@@ -118,9 +124,9 @@ import { ExploreMoreToolsComponent } from '../../../../shared/components/explore
                   stroke="#000000" stroke-width="2.5" fill="none" />
               </svg>
             </div>
-            <h3 class="feature-title">Free & Unlimited</h3>
+            <h3 class="feature-title">Free &amp; Private</h3>
             <p class="feature-desc">
-              Edit as many documents as you need with no subscriptions, watermark additions, or hidden paywalls.
+              Edit PDF documents up to 50 MB without subscriptions, watermark additions, or hidden paywalls.
             </p>
           </div>
         </div>
@@ -198,6 +204,8 @@ import { ExploreMoreToolsComponent } from '../../../../shared/components/explore
   `
 })
 export class EditPdfHeroComponent {
+  readonly uploadLimits = getToolUploadLimits('edit-pdf');
   readonly filesSelected = output<File[]>();
+  readonly validationRejected = output<UploadRejectionEvent>();
 }
 

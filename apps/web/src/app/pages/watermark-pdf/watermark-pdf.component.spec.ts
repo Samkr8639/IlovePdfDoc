@@ -371,12 +371,17 @@ describe('WatermarkPdfComponent', () => {
     expect(component.scriptInfo().name).toContain('Indic');
   });
 
-  it('handles single-file upload and document replacement with "Change file"', async () => {
+  it('enforces single-file count cap and supports document replacement with "Change file"', async () => {
     const f1 = new File([new Uint8Array([37, 80, 68, 70])], 'doc1.pdf', { type: 'application/pdf' });
     const f2 = new File([new Uint8Array([37, 80, 68, 70])], 'doc2.pdf', { type: 'application/pdf' });
 
-    // When multiple files are provided, single-document workflow focuses on the first PDF
+    // Multi-file drop on a single-document tool rejects upfront with clear message
     await component.onFilesAdded([f1, f2]);
+    expect(component.files().length).toBe(0);
+    expect(component.errorMessage()).toContain('Only 1 PDF file');
+
+    // Valid single-file load enters workspace
+    await component.onFilesAdded([f1]);
     expect(component.files().length).toBe(1);
     expect(component.selectedFileIndex()).toBe(0);
     expect(component.selectedFile()?.name).toBe('doc1.pdf');

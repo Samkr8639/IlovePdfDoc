@@ -7,6 +7,11 @@ import { DropzoneComponent } from '../../shared/components/dropzone/dropzone.com
 import { ProcessingStateComponent } from '../../shared/components/processing-state/processing-state.component';
 import { ResultViewComponent } from '../../shared/components/result-view/result-view.component';
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 
 type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -35,6 +40,7 @@ export class MergePdfComponent implements OnInit, OnDestroy {
   errorMessage = signal<string | null>(null);
   mergeResult = signal<MergeResult | null>(null);
   draggedIdx: number | null = null;
+  readonly uploadLimits = getToolUploadLimits('merge-pdf');
 
   /** Controls the mobile slide-in settings panel */
   isSidePanelOpen = signal<boolean>(false);
@@ -46,19 +52,70 @@ export class MergePdfComponent implements OnInit, OnDestroy {
     }
   }
 
-  async onFilesAdded(files: File[]): Promise<void> {
-    this.errorMessage.set(null);
-    const validatedList: ValidatedPdfFile[] = [];
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
 
-    for (const file of files) {
-      const validated = await this.pdfService.validatePdf(file);
-      validatedList.push(validated);
-    }
+  async onFilesAdded(files: File[]): Promise<void> {
+    if (!files || files.length === 0) return;
+    this.errorMessage.set(null);
 
     const current = this.selectedFiles();
-    this.selectedFiles.set([...current, ...validatedList]);
+    const seen = new Set(current.map(f => `${f.name}::${f.sizeBytes}::${f.file.lastModified}`));
+    const uniqueCandidates: File[] = [];
+    let duplicateCount = 0;
 
-    if (this.selectedFiles().length > 0) {
+    for (const file of files) {
+      const key = `${file.name}::${file.size}::${file.lastModified}`;
+      if (seen.has(key)) {
+        duplicateCount++;
+        continue;
+      }
+      seen.add(key);
+      uniqueCandidates.push(file);
+    }
+
+    if (uniqueCandidates.length === 0) {
+      if (duplicateCount > 0) {
+        this.errorMessage.set('Selected file(s) are already in the workspace.');
+      }
+      return;
+    }
+
+    const existingBytes = current.reduce((sum, f) => sum + f.sizeBytes, 0);
+    const batchCheck = validateUploadBatch(uniqueCandidates, {
+      limits: this.uploadLimits,
+      acceptedTypes: '.pdf,application/pdf',
+      existingCount: current.length,
+      existingBytes
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
+
+    const validatedList: ValidatedPdfFile[] = [];
+    let firstInvalidError: string | null = null;
+
+    for (const file of batchCheck.accepted) {
+      const validated = await this.pdfService.validatePdf(file, {
+        maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
+      });
+      if (validated.isValid) {
+        validatedList.push(validated);
+      } else if (!firstInvalidError) {
+        firstInvalidError = validated.error || `Could not parse "${file.name}".`;
+      }
+    }
+
+    if (firstInvalidError) {
+      this.errorMessage.set(firstInvalidError);
+    } else if (duplicateCount > 0) {
+      this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
+    }
+
+    if (validatedList.length > 0) {
+      this.selectedFiles.set([...current, ...validatedList]);
       this.currentState.set('organize');
       this.layoutService.hideFooter();
     }

@@ -32,8 +32,13 @@
             subtitle="or drop PDFs here"
             acceptedTypes=".pdf,application/pdf"
             [multiple]="true"
-            limitInfo="Max 100 MB • Up to 500 pages"
+            [validateOnSelect]="true"
+            [maxFiles]="uploadLimits.maxFiles"
+            [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+            [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+            [limitInfo]="uploadLimits.limitInfo"
             (filesSelected)="onFilesAdded($event)"
+            (validationRejected)="onUploadRejected($event)"
           ></app-dropzone>
         </div>
       </div>
@@ -157,7 +162,7 @@
           </div>
           <div class="faq-card-item">
             <h4>Can I convert multi-page documents?</h4>
-            <p>Yes, PDFTailor converts multi-page documents seamlessly without page limits.</p>
+            <p>Yes, PDFTailor converts multi-page PDF documents up to 50 MB each (max 5 files per batch).</p>
           </div>
         </div>
       </div>

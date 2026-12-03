@@ -27,8 +27,13 @@
             subtitle="or drop PDFs here"
             acceptedTypes=".pdf,application/pdf"
             [multiple]="true"
-            limitInfo=""
+            [validateOnSelect]="true"
+            [maxFiles]="uploadLimits.maxFiles"
+            [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+            [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+            [limitInfo]="uploadLimits.limitInfo"
             (filesSelected)="onFilesAdded($event)"
+            (validationRejected)="onUploadRejected($event)"
           ></app-dropzone>
         </div>
       </div>
@@ -92,8 +97,8 @@
                 <path d="m9.17 14.83-4.24 4.24"></path>
               </svg>
             </div>
-            <h3>Free & Unlimited</h3>
-            <p>Combine as many files as you need with no subscriptions, watermark additions, or hidden paywalls.</p>
+            <h3>Free &amp; Private</h3>
+            <p>Combine up to {{ uploadLimits.maxFiles }} PDF files per task with no subscriptions, watermark additions, or account walls.</p>
           </div>
         </div>
       </div>
@@ -122,7 +127,7 @@
 
           <div class="step-guide-card">
             <div class="step-num">03</div>
-            <h3>Merge & download</h3>
+            <h3>Merge &amp; download</h3>
             <p>Click "Merge PDF". The browser combines all documents instantly with in-browser preview and instant download.</p>
           </div>
         </div>
@@ -146,7 +151,7 @@
 
           <div class="faq-card-item">
             <h4>How many files can I merge at once?</h4>
-            <p>You can combine multiple PDF documents in a single operation. Because processing happens locally on your computer, performance is fast and unrestricted.</p>
+            <p>You can combine up to {{ uploadLimits.maxFiles }} PDF documents (max 50 MB each, 300 MB total) in a single operation to keep local browser memory fast and responsive.</p>
           </div>
 
           <div class="faq-card-item">

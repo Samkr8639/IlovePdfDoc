@@ -31,8 +31,14 @@
       <div class="hero-dropzone-wrap">
         <app-dropzone title="Select Word documents" subtitle="or drop DOC, DOCX, ODT, RTF files here"
           acceptedTypes=".doc,.docx,.odt,.rtf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf,text/rtf"
-          [multiple]="true" limitInfo="Max 50MB per file • Up to 10 files"
-          (filesSelected)="onFilesAdded($event)"></app-dropzone>
+          [multiple]="true"
+          [validateOnSelect]="true"
+          [maxFiles]="uploadLimits.maxFiles"
+          [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+          [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+          [limitInfo]="uploadLimits.limitInfo"
+          (filesSelected)="onFilesAdded($event)"
+          (validationRejected)="onUploadRejected($event)"></app-dropzone>
       </div>
     </div>
   </section>

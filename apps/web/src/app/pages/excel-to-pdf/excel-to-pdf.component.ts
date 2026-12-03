@@ -23,6 +23,11 @@ import { DropzoneComponent } from '../../shared/components/dropzone/dropzone.com
 import { ProcessingStateComponent } from '../../shared/components/processing-state/processing-state.component';
 import { ResultViewComponent } from '../../shared/components/result-view/result-view.component';
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 
 type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -82,6 +87,7 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
 
   /** Controls mobile slide-in settings panel */
   readonly isSidePanelOpen = signal<boolean>(false);
+  readonly uploadLimits = getToolUploadLimits('excel-to-pdf');
 
   // Computed all available sheets across uploaded files
   readonly availableSheets = computed<SheetInfo[]>(() => {
@@ -128,19 +134,49 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
     }
   }
 
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
   async onFilesAdded(files: File[]): Promise<void> {
     if (!files || files.length === 0) return;
     this.errorMessage.set(null);
 
-    const validated: ValidatedExcelFile[] = [];
     const existing = this.selectedFiles();
+    const seen = new Set(existing.map(e => `${e.name}::${e.sizeBytes}::${e.file.lastModified}`));
+    const uniqueCandidates: File[] = [];
+    let duplicateCount = 0;
 
     for (const f of files) {
-      const isDuplicate = existing.some(
-        e => e.name === f.name && e.sizeBytes === f.size && e.file.lastModified === f.lastModified
-      );
-      if (isDuplicate) continue;
+      const key = `${f.name}::${f.size}::${f.lastModified}`;
+      if (seen.has(key)) {
+        duplicateCount++;
+        continue;
+      }
+      seen.add(key);
+      uniqueCandidates.push(f);
+    }
 
+    if (uniqueCandidates.length === 0) {
+      if (duplicateCount > 0) {
+        this.errorMessage.set('Selected file(s) are already in the workspace.');
+      }
+      return;
+    }
+
+    const existingBytes = existing.reduce((sum, f) => sum + f.sizeBytes, 0);
+    const batchCheck = validateUploadBatch(uniqueCandidates, {
+      limits: this.uploadLimits,
+      existingCount: existing.length,
+      existingBytes
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
+
+    const validated: ValidatedExcelFile[] = [];
+    for (const f of batchCheck.accepted) {
       try {
         const v = await this.excelToPdfService.validateFile(f);
         if (v.isValid) {
@@ -155,11 +191,9 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
 
     if (validated.length > 0) {
       const combined = [...existing, ...validated];
-      if (combined.length > 10) {
-        this.errorMessage.set('Maximum 10 files allowed per conversion. Extra files were excluded.');
-        this.selectedFiles.set(combined.slice(0, 10));
-      } else {
-        this.selectedFiles.set(combined);
+      this.selectedFiles.set(combined);
+      if (duplicateCount > 0 && !this.errorMessage()) {
+        this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
       }
 
       // Initialize selectedSheetNames with visible sheets

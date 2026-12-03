@@ -3,7 +3,7 @@
   <div class="header-inner">
     <!-- 1. BRAND LOGO -->
     <div class="header-left-group">
-      <a routerLink="/" class="brand-logo" (click)="closeMenu()" aria-label="PDFTailor Home">
+      <a routerLink="/" class="brand-logo" (click)="closeMenu(); closeMobileMenu(); closeSearch()" aria-label="PDFTailor Home">
         <img src="/pdftailor-logo.svg" alt="PDFTailor" class="brand-logo-img" width="168" height="36" />
       </a>
     </div>

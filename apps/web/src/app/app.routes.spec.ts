@@ -123,4 +123,9 @@ describe('App Routes: Live vs Coming Soon Navigation', () => {
       expect(route?.resolve?.['pageTransition']).toBe(toolTransitionResolver);
     }
   });
+
+  it('should attach toolTransitionResolver to the Home route for brand-logo return transitions', () => {
+    const homeRoute = routes.find((r) => r.path === '');
+    expect(homeRoute?.resolve?.['pageTransition']).toBe(toolTransitionResolver);
+  });
 });

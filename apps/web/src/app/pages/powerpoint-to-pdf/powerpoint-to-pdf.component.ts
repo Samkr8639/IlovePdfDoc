@@ -23,6 +23,11 @@ import { DropzoneComponent } from '../../shared/components/dropzone/dropzone.com
 import { ProcessingStateComponent } from '../../shared/components/processing-state/processing-state.component';
 import { ResultViewComponent } from '../../shared/components/result-view/result-view.component';
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 
 type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -91,6 +96,7 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
 
   /** Controls collapsible advanced settings accordion */
   readonly showAdvanced = signal<boolean>(false);
+  readonly uploadLimits = getToolUploadLimits('powerpoint-to-pdf');
 
   toggleAdvanced(): void {
     this.showAdvanced.set(!this.showAdvanced());
@@ -174,44 +180,67 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
   // File Upload & Selection
   // ────────────────────────────────────────────────────────────
 
-  async onFilesAdded(files: File[]): Promise<void> {
-    if (!files || files.length === 0) return;
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
+  async onFilesAdded(files: File[] | FileList): Promise<void> {
+    const incoming = Array.from(files || []);
+    if (incoming.length === 0) return;
     this.errorMessage.set(null);
 
     const current = [...this.selectedFiles()];
-    let addedCount = 0;
+    const seen = new Set(current.map(f => `${f.name}::${f.sizeBytes}::${f.file.lastModified}`));
+    const uniqueCandidates: File[] = [];
+    let duplicateCount = 0;
 
-    for (const file of files) {
-      // Duplicate check (name + size + lastModified)
-      const isDuplicate = current.some(
-        (f) =>
-          f.name === file.name &&
-          f.sizeBytes === file.size &&
-          f.file.lastModified === file.lastModified
-      );
-      if (isDuplicate) continue;
+    for (const file of incoming) {
+      const key = `${file.name}::${file.size}::${file.lastModified}`;
+      if (seen.has(key)) {
+        duplicateCount++;
+        continue;
+      }
+      seen.add(key);
+      uniqueCandidates.push(file);
+    }
 
+    if (uniqueCandidates.length === 0) {
+      if (duplicateCount > 0) {
+        this.errorMessage.set('Selected file(s) are already in the workspace.');
+      }
+      return;
+    }
+
+    const existingBytes = current.reduce((sum, f) => sum + f.sizeBytes, 0);
+    const batchCheck = validateUploadBatch(uniqueCandidates, {
+      limits: this.uploadLimits,
+      existingCount: current.length,
+      existingBytes
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
+
+    const validatedList: ValidatedPowerPointFile[] = [];
+    for (const file of batchCheck.accepted) {
       const validated = await this.pptService.validateFile(file);
       if (!validated.isValid) {
         this.errorMessage.set(validated.error || `File '${file.name}' could not be accepted.`);
         continue;
       }
-
-      current.push(validated);
-      addedCount++;
-      if (current.length >= 10) break;
+      validatedList.push(validated);
     }
 
-    if (current.length > 10) {
-      this.errorMessage.set('Maximum 10 presentations allowed per batch.');
-      current.splice(10);
-    }
-
-    this.selectedFiles.set(current);
-
-    if (current.length > 0 && this.currentState() === 'upload') {
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
+    if (validatedList.length > 0) {
+      this.selectedFiles.set([...current, ...validatedList]);
+      if (duplicateCount > 0 && !this.errorMessage()) {
+        this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
+      }
+      if (this.currentState() === 'upload') {
+        this.currentState.set('organize');
+        this.layoutService.hideFooter();
+      }
     }
   }
 

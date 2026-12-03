@@ -136,7 +136,12 @@ describe('JpgToPdfComponent Unit Tests', () => {
     vi.restoreAllMocks();
   });
 
-  function createMockImageFile(name: string, size = 50000, type = 'image/jpeg'): File {
+  function createMockImageFile(
+    name: string,
+    size = 50000,
+    type = 'image/jpeg',
+    lastModified = 1700000000000
+  ): File {
     const bytes = new Uint8Array(size);
     if (size >= 4) {
       bytes[0] = 0xff;
@@ -144,7 +149,7 @@ describe('JpgToPdfComponent Unit Tests', () => {
       bytes[2] = 0xff;
       bytes[3] = 0xe0;
     }
-    return new File([bytes], name, { type });
+    return new File([bytes], name, { type, lastModified });
   }
 
   it('should initialize in "upload" state with default options', () => {
@@ -518,7 +523,8 @@ describe('JpgToPdfComponent Unit Tests', () => {
     await convertPromise;
 
     expect(component.currentState()).toBe('organize');
-    expect(component.errorMessage()).toContain('cancelled');
+    expect(component.infoNotice()?.toLowerCase()).toContain('cancelled');
+    expect(component.errorMessage()).toBeNull();
     expect(component.isProcessing()).toBe(false);
   });
 
@@ -563,5 +569,43 @@ describe('JpgToPdfComponent Unit Tests', () => {
     fixture.detectChanges();
 
     expect(previewEl.classList.contains('has-margin')).toBe(true);
+  });
+
+  it('should hide card reorder pills & disable sort/reverse when 1 image is loaded, and update ZIP naming labels when mergeAll is false', async () => {
+    const file1 = new File([new Uint8Array(5000)], 'shot.bmp', { type: 'image/bmp', lastModified: 100 });
+    await component.onFilesAdded([file1]);
+    fixture.detectChanges();
+
+    const hostEl: HTMLElement = fixture.nativeElement;
+    expect(hostEl.querySelector('.card-reorder-pills')).toBeNull();
+    const toolbarBtns = Array.from(hostEl.querySelectorAll<HTMLButtonElement>('.top-toolbar-strip .pt-btn-secondary'));
+    expect(toolbarBtns[0].disabled).toBe(true); // Sort A-Z
+    expect(toolbarBtns[1].disabled).toBe(true); // Sort Z-A
+    expect(toolbarBtns[2].disabled).toBe(true); // Reverse
+
+    // Adding a second file with identical name & size but different lastModified succeeds and enables reordering
+    const file2 = new File([new Uint8Array(5000)], 'shot.bmp', { type: 'image/bmp', lastModified: 200 });
+    await component.onFilesAdded([file2]);
+    fixture.detectChanges();
+
+    expect(component.selectedFiles().length).toBe(2);
+    expect(hostEl.querySelectorAll('.card-reorder-pills').length).toBe(2);
+    expect(toolbarBtns[0].disabled).toBe(false);
+
+    component.updateOptions({ mergeAll: false });
+    fixture.detectChanges();
+    const titleLabel = hostEl.querySelector('label[for="custom-pdf-title"]')?.textContent || '';
+    const titleInput = hostEl.querySelector<HTMLInputElement>('#custom-pdf-title');
+    expect(titleLabel).toContain('Custom ZIP Archive Name');
+    expect(titleInput?.placeholder).toContain('images.zip');
+  });
+
+  it('sets errorMessage when Dropzone emits validationRejected', () => {
+    component.onUploadRejected({
+      reason: 'count',
+      files: [],
+      message: 'Maximum 300 images can be uploaded at once (selected 301).'
+    });
+    expect(component.errorMessage()).toContain('Maximum 300 images');
   });
 });

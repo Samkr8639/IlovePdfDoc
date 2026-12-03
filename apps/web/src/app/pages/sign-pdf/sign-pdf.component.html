@@ -34,9 +34,15 @@
       <div class="hero-dropzone-wrap">
         <app-dropzone title="Select PDF file" subtitle="or drop your PDF document here"
           acceptedTypes=".pdf,application/pdf" [multiple]="false"
-          limitInfo="Max 100 MB, up to 500 pages • 100% In-Browser Signing" ariaLabel="Upload PDF file to sign"
+          [validateOnSelect]="true"
+          [maxFiles]="uploadLimits.maxFiles"
+          [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+          [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+          [limitInfo]="uploadLimits.limitInfo"
+          ariaLabel="Upload PDF file to sign"
           toolName="sign_pdf" toolDescription="Sign PDF documents in your browser with zero file uploads"
-          (filesSelected)="onFilesSelected($event)" />
+          (filesSelected)="onFilesSelected($event)"
+          (validationRejected)="onUploadRejected($event)" />
       </div>
     </div>
   </section>

@@ -42,13 +42,16 @@ describe('ImageProbeService', () => {
   });
 
   it('should parse valid static and animated GIF files cleanly', async () => {
-    // GIF89a header (16x24) + single Image Descriptor 0x2C
+    // Valid GIF89a (16x24) with Global Color Table containing 0x2c bytes inside RGB palette + 1 complete Image Descriptor
     const staticGif = new Uint8Array([
       0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // GIF89a
       0x10, 0x00, // width: 16
       0x18, 0x00, // height: 24
-      0x00, 0x00, 0x00, // GCT flag=0, bg, aspect
-      0x2c, 0x00, 0x00, 0x00, 0x00 // Image Descriptor 1
+      0x80, 0x00, 0x00, // GCT flag=1, 2 colors (6 bytes)
+      0x2c, 0x2c, 0x2c, 0x00, 0x00, 0x00, // GCT entries (contains 0x2c!)
+      0x2c, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x18, 0x00, 0x00, // Image Descriptor 1 (9 bytes + packed=0)
+      0x02, 0x02, 0x2c, 0x01, 0x00, // LZW min=2, 2-byte sub-block containing 0x2c, terminator 0x00
+      0x3b // GIF Trailer
     ]);
     const staticFile = new File([staticGif], 'icon.gif', { type: 'image/gif' });
     const staticRes = await service.probeImage(staticFile);
@@ -58,16 +61,68 @@ describe('ImageProbeService', () => {
     expect(staticRes.heightPx).toBe(24);
     expect(staticRes.isAnimated).toBe(false);
 
-    // Animated GIF with multiple 0x2C descriptors
+    // Animated GIF with two complete Image Descriptors
     const animGif = new Uint8Array([
-      ...staticGif,
-      0x2c, 0x00, 0x00, 0x00, 0x00 // Image Descriptor 2
+      0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // GIF89a
+      0x10, 0x00, // width: 16
+      0x18, 0x00, // height: 24
+      0x00, 0x00, 0x00, // GCT flag=0
+      0x2c, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x18, 0x00, 0x00, // Image Descriptor 1
+      0x02, 0x00, // LZW min=2, terminator
+      0x2c, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x18, 0x00, 0x00, // Image Descriptor 2
+      0x02, 0x00,
+      0x3b
     ]);
     const animFile = new File([animGif], 'animation.gif', { type: 'image/gif' });
     const animRes = await service.probeImage(animFile);
     expect(animRes.isValid).toBe(true);
     expect(animRes.format).toBe('gif');
     expect(animRes.isAnimated).toBe(true);
+  });
+
+  it('should parse EXIF orientation inside PNG eXIf chunks', async () => {
+    const ihdr = new Uint8Array(13);
+    const iv = new DataView(ihdr.buffer);
+    iv.setUint32(0, 120, false);
+    iv.setUint32(4, 80, false);
+    ihdr[8] = 8;
+    ihdr[9] = 2;
+
+    const exifTiff = new Uint8Array(22);
+    exifTiff[0] = 0x49;
+    exifTiff[1] = 0x49; // II
+    const ev = new DataView(exifTiff.buffer);
+    ev.setUint16(2, 42, true);
+    ev.setUint32(4, 8, true);
+    ev.setUint16(8, 1, true);
+    ev.setUint16(10, 0x0112, true); // Orientation tag
+    ev.setUint16(12, 3, true); // SHORT
+    ev.setUint32(14, 1, true);
+    ev.setUint16(18, 6, true); // 90° CW
+
+    const makeChunk = (type: string, data: Uint8Array) => {
+      const out = new Uint8Array(12 + data.length);
+      new DataView(out.buffer).setUint32(0, data.length, false);
+      for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+      out.set(data, 8);
+      return out;
+    };
+
+    const pngSig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const ihdrChunk = makeChunk('IHDR', ihdr);
+    const exifChunk = makeChunk('eXIf', exifTiff);
+    const iendChunk = makeChunk('IEND', new Uint8Array(0));
+    const png = new Uint8Array(pngSig.length + ihdrChunk.length + exifChunk.length + iendChunk.length);
+    let offset = 0;
+    for (const part of [pngSig, ihdrChunk, exifChunk, iendChunk]) {
+      png.set(part, offset);
+      offset += part.length;
+    }
+
+    const res = await service.probeImage(new File([png], 'rotated.png', { type: 'image/png' }));
+    expect(res.isValid).toBe(true);
+    expect(res.format).toBe('png');
+    expect(res.exifOrientation).toBe(6);
   });
 
   it('should not falsely reject a valid JPEG whose metadata contains <svg text', async () => {

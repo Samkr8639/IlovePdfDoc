@@ -33,8 +33,13 @@
           subtitle="or drop XLSX, XLS, CSV, ODS spreadsheets here"
           acceptedTypes=".xlsx,.xls,.xlsm,.ods,.csv,.tsv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,text/csv,text/tab-separated-values"
           [multiple]="true"
-          limitInfo="Max 100 MB • Up to 10 spreadsheets"
-          (filesSelected)="onFilesAdded($event)">
+          [validateOnSelect]="true"
+          [maxFiles]="uploadLimits.maxFiles"
+          [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+          [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+          [limitInfo]="uploadLimits.limitInfo"
+          (filesSelected)="onFilesAdded($event)"
+          (validationRejected)="onUploadRejected($event)">
         </app-dropzone>
       </div>
     </div>

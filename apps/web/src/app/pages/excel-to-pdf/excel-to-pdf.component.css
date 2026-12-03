@@ -786,13 +786,15 @@
    4. RESULT SCREEN
    =================================================================== */
 .result-screen-wrapper {
-  padding: 48px 0;
+  padding: clamp(28px, 4vw, 48px) 0 64px;
   flex: 1;
   background: var(--color-eggshell, #fdfcfc);
 }
 
 .result-container {
-  max-width: 900px;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
 }
 
 /* ===================================================================

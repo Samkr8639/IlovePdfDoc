@@ -307,4 +307,17 @@ describe('PowerPointToPdfComponent Integration Test', () => {
     expect(component.layout()).toBe('slides');
     expect(component.errorMessage()).toBeNull();
   });
+
+  it('rejects batches exceeding 10 presentations or 100 MB per file', async () => {
+    const tooMany = Array.from({ length: 11 }, (_, i) => createTestPresentationFile(`deck-${i}.pptx`));
+    await component.onFilesAdded(tooMany);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('Maximum 10 presentations');
+
+    const huge = createTestPresentationFile('huge.pptx');
+    Object.defineProperty(huge, 'size', { value: 110 * 1024 * 1024 });
+    await component.onFilesAdded([huge]);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('100 MB');
+  });
 });

@@ -436,6 +436,22 @@ describe('SignPdfComponent & Dialogs', () => {
     expect(component.stage()).toBe('upload');
   });
 
+  it('rejects multiple files and >100 MB PDFs before reading buffer', async () => {
+    const f1 = makePdfFile('a.pdf');
+    const f2 = makePdfFile('b.pdf');
+    await component.onFilesSelected([f1, f2]);
+    expect(component.errorMessage()).toContain('Only 1 PDF file');
+    expect(component.stage()).toBe('upload');
+
+    const arrayBufferSpy = vi.fn().mockResolvedValue(new ArrayBuffer(8));
+    const huge = new File(['%PDF-1.7'], 'huge.pdf', { type: 'application/pdf' });
+    Object.defineProperty(huge, 'size', { value: 110 * 1024 * 1024 });
+    Object.defineProperty(huge, 'arrayBuffer', { value: arrayBufferSpy });
+    await component.onFilesSelected([huge]);
+    expect(arrayBufferSpy).not.toHaveBeenCalled();
+    expect(component.errorMessage()).toContain('100 MB');
+  });
+
   describe('Enhanced Fields & Redesigned Sidebar', () => {
     const enterEvt = new KeyboardEvent('keydown', { key: 'Enter' });
 

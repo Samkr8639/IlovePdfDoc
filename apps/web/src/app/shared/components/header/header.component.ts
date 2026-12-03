@@ -290,8 +290,6 @@ export class HeaderComponent implements OnInit, OnDestroy {
   }
 
   cancelCloseMenu(): void {
-    this.navSub?.unsubscribe();
-    this.navSub = null;
     if (this.closeTimer) {
       clearTimeout(this.closeTimer);
       this.closeTimer = null;

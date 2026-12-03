@@ -40,8 +40,8 @@ export class PdfToExcelService {
   /**
    * Validates a single PDF file for Excel conversion
    */
-  async validatePdf(file: File): Promise<ValidatedPdfFile> {
-    return this.pdfService.validatePdf(file);
+  async validatePdf(file: File, options?: { maxFileSizeBytes?: number }): Promise<ValidatedPdfFile> {
+    return this.pdfService.validatePdf(file, options);
   }
 
   /**

@@ -55,7 +55,9 @@
        1. UPLOAD STATE: HERO & DROPZONE
        =================================================================== -->
   @if (viewMode() === 'upload') {
-    <app-edit-pdf-hero (filesSelected)="onFilesSelected($event)" />
+    <app-edit-pdf-hero
+      (filesSelected)="onFilesSelected($event)"
+      (validationRejected)="onUploadRejected($event)" />
   }
 
   <!-- VIEW 2: FULL-FEATURED CANVAS WORKSPACE -->

@@ -48,6 +48,11 @@ import { SharedPdfjsService, PdfPasswordError } from '../../core/services/shared
 import { ToolRegistryService } from '../../core/services/tool-registry.service';
 import { UploadConsentService } from '../../core/services/upload-consent.service';
 import { MergeResult } from '../../core/services/browser-pdf.service';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 import { PdfInspectionService } from '../../core/services/sign-pdf/pdf-inspection.service';
 import { SignatureImageService } from '../../core/services/sign-pdf/signature-image.service';
 import { SignatureStorageService } from '../../core/services/sign-pdf/signature-storage.service';
@@ -132,6 +137,7 @@ export class SignPdfComponent implements OnInit, OnDestroy {
   readonly stage = signal<SignWorkflowStage>('upload');
   readonly errorMessage = signal<string | null>(null);
   readonly liveAnnouncement = signal<string>('');
+  readonly uploadLimits = getToolUploadLimits('sign-pdf');
   readonly whoSigns = signal<SignModeChoice>('only_me');
   readonly signType = signal<SignTypeChoice>('simple');
 
@@ -391,10 +397,28 @@ export class SignPdfComponent implements OnInit, OnDestroy {
      FILE UPLOAD, PASSWORD & EXISTING-SIGNATURE INSPECTION
      ========================================================================= */
 
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
   async onFilesSelected(files: File[]): Promise<void> {
     this.errorMessage.set(null);
-    const file = files?.[0];
-    if (!file) return;
+    if (!files || files.length === 0) return;
+
+    if (files.length > this.uploadLimits.maxFiles) {
+      this.errorMessage.set(`Only ${this.uploadLimits.maxFiles} PDF file can be signed at a time.`);
+      return;
+    }
+
+    const file = files[0];
+    const batchCheck = validateUploadBatch([file], {
+      limits: this.uploadLimits,
+      replaceExisting: true
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
 
     const current = this.selectedFile();
     if (current && current.name === file.name && current.size === file.size && current.lastModified === file.lastModified) {

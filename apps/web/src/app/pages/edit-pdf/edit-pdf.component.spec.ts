@@ -1200,4 +1200,26 @@ describe('EditPdfComponent Integration Tests', () => {
       expect(toolsStep).toBeDefined();
     });
   });
+
+  describe('Upload count and size limits', () => {
+    it('rejects multi-file drops and oversized PDFs/images before reading buffers', async () => {
+      const f1 = new File(['%PDF-1.7'], 'one.pdf', { type: 'application/pdf' });
+      const f2 = new File(['%PDF-1.7'], 'two.pdf', { type: 'application/pdf' });
+
+      await component.onFilesSelected([f1, f2]);
+      expect(component.errorMessage()).toContain('Only 1 PDF file');
+      expect(component.viewMode()).toBe('upload');
+
+      const hugePdf = new File(['%PDF-1.7'], 'huge.pdf', { type: 'application/pdf' });
+      Object.defineProperty(hugePdf, 'size', { value: 55 * 1024 * 1024 });
+      await component.onFilesSelected([hugePdf]);
+      expect(component.errorMessage()).toContain('50 MB');
+      expect(component.viewMode()).toBe('upload');
+
+      const hugeImg = new File(['png'], 'huge.png', { type: 'image/png' });
+      Object.defineProperty(hugeImg, 'size', { value: 12 * 1024 * 1024 });
+      component.onImageFileSelected({ target: { files: [hugeImg], value: 'huge.png' } } as unknown as Event);
+      expect(component.errorMessage()).toContain('10 MB');
+    });
+  });
 });

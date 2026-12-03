@@ -1298,7 +1298,7 @@
 
 /* COMPLETED WORKSPACE */
 .completed-workspace-screen {
-  padding: 48px 0 64px;
+  padding: clamp(28px, 4vw, 48px) 0 64px;
   min-height: calc(100vh - 72px);
   display: flex;
   flex-direction: column;
@@ -1307,7 +1307,7 @@
 
 .result-container {
   width: 100%;
-  max-width: 900px;
+  max-width: 1080px;
   margin: 0 auto;
 }
 

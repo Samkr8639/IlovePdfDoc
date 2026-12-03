@@ -693,14 +693,14 @@
 /* PROCESSING / RESULT WRAPPERS */
 .processing-wrapper,
 .result-screen-wrapper {
-  padding: 60px 0;
+  padding: clamp(28px, 4vw, 48px) 0 64px;
   width: 100%;
   background: var(--color-eggshell, #fdfcfc);
 }
 
 .result-container {
   width: 100%;
-  max-width: 1020px;
+  max-width: 1080px;
   margin: 0 auto;
 }
 

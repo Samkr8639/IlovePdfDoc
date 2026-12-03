@@ -89,7 +89,16 @@ export class ImageProbeService {
       bytes[6] === 0x1a &&
       bytes[7] === 0x0a
     ) {
-      return this.parsePng(bytes, view);
+      // Read up to 2MB if metadata/iCCP chunks push pHYs/tRNS/eXIf beyond the first 64KB
+      let pngBytes = bytes;
+      let pngView = view;
+      if (file.size > headerChunkSize && !this.pngHeaderContainsIdatOrEnd(bytes)) {
+        const extendedChunk = Math.min(file.size, 2 * 1024 * 1024);
+        const extBuf = await file.slice(0, extendedChunk).arrayBuffer();
+        pngBytes = new Uint8Array(extBuf);
+        pngView = new DataView(extBuf);
+      }
+      return this.parsePng(pngBytes, pngView);
     }
 
     if (
@@ -446,8 +455,25 @@ export class ImageProbeService {
   }
 
   // ---------------------------------------------------------------------------
-  // PNG PARSER (IHDR, pHYs, color type, alpha check)
+  // PNG PARSER (IHDR, eXIf, pHYs, color type, alpha check)
   // ---------------------------------------------------------------------------
+
+  private pngHeaderContainsIdatOrEnd(bytes: Uint8Array): boolean {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let offset = 8;
+    while (offset + 8 <= bytes.length) {
+      const length = view.getUint32(offset, false);
+      const chunkType = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+      if (chunkType === 'IDAT' || chunkType === 'IEND') {
+        return true;
+      }
+      if (offset + 12 + length > bytes.length) {
+        return false;
+      }
+      offset += 12 + length;
+    }
+    return false;
+  }
 
   private parsePng(bytes: Uint8Array, view: DataView): ImageProbeResult {
     let offset = 8; // skip 8-byte signature
@@ -458,6 +484,7 @@ export class ImageProbeService {
     let dpiX = 96;
     let dpiY = 96;
     let hasDpi = false;
+    let orientation = 1;
 
     while (offset + 8 <= bytes.length) {
       const length = view.getUint32(offset, false);
@@ -474,6 +501,23 @@ export class ImageProbeService {
         }
       } else if (chunkType === 'tRNS') {
         hasAlpha = true;
+      } else if (chunkType === 'eXIf' && length >= 8 && dataOffset + length <= bytes.length) {
+        let exifSlice = bytes.subarray(dataOffset, dataOffset + length);
+        if (
+          exifSlice.length >= 14 &&
+          String.fromCharCode(...exifSlice.subarray(0, 6)) === 'Exif\0\0'
+        ) {
+          exifSlice = exifSlice.subarray(6);
+        }
+        const exifData = this.parseExif(exifSlice);
+        if (exifData.orientation >= 1 && exifData.orientation <= 8) {
+          orientation = exifData.orientation;
+        }
+        if (exifData.hasDpi && !hasDpi) {
+          dpiX = exifData.dpiX;
+          dpiY = exifData.dpiY;
+          hasDpi = true;
+        }
       } else if (chunkType === 'pHYs' && length >= 9 && dataOffset + 9 <= bytes.length) {
         const ppmX = view.getUint32(dataOffset, false);
         const ppmY = view.getUint32(dataOffset + 4, false);
@@ -488,6 +532,9 @@ export class ImageProbeService {
         break;
       }
 
+      if (dataOffset + length > bytes.length) {
+        break;
+      }
       offset += 12 + length; // length + 4(type) + data + 4(crc)
     }
 
@@ -511,7 +558,7 @@ export class ImageProbeService {
       dpiX: hasDpi ? dpiX : 96,
       dpiY: hasDpi ? dpiY : 96,
       hasDpi,
-      exifOrientation: 1,
+      exifOrientation: orientation,
       hasAlpha,
       megapixels
     };
@@ -609,12 +656,52 @@ export class ImageProbeService {
       return this.errorResult('Invalid GIF logical screen dimensions.');
     }
 
-    // Check for multiple image descriptors (0x2C) indicating animated GIF
+    // Walk structured GIF blocks cleanly so 0x2c bytes inside GCT or LZW data don't trigger false animation flags
+    let pos = 13;
+    const packed = bytes[10];
+    if ((packed & 0x80) !== 0) {
+      const gctSize = 3 * (1 << ((packed & 0x07) + 1));
+      pos += gctSize;
+    }
+
+    const skipSubBlocks = () => {
+      while (pos < bytes.length) {
+        const blockLen = bytes[pos++];
+        if (blockLen === 0) {
+          break;
+        }
+        pos += blockLen;
+      }
+    };
+
     let imageDescriptorCount = 0;
-    for (let i = 13; i < bytes.length - 1; i++) {
-      if (bytes[i] === 0x2c) {
+    while (pos < bytes.length) {
+      const introducer = bytes[pos++];
+      if (introducer === 0x3b) {
+        // GIF Trailer
+        break;
+      } else if (introducer === 0x21) {
+        // Extension block (Graphic Control, Application, Comment, Plain Text)
+        if (pos >= bytes.length) break;
+        pos++; // Extension label
+        skipSubBlocks();
+      } else if (introducer === 0x2c) {
+        // Image Descriptor (9 remaining bytes + optional Local Color Table + LZW min code size + sub-blocks)
         imageDescriptorCount++;
         if (imageDescriptorCount > 1) break;
+        if (pos + 9 > bytes.length) break;
+        const imgPacked = bytes[pos + 8];
+        pos += 9;
+        if ((imgPacked & 0x80) !== 0) {
+          const lctSize = 3 * (1 << ((imgPacked & 0x07) + 1));
+          pos += lctSize;
+        }
+        if (pos >= bytes.length) break;
+        pos++; // LZW minimum code size
+        skipSubBlocks();
+      } else {
+        // Unknown padding/corrupt byte stream inside truncated slice
+        break;
       }
     }
 

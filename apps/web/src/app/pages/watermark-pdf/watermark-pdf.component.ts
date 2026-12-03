@@ -62,6 +62,11 @@ import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-
 import { PtAdSlotComponent } from '../../shared/components/pt-ad-slot/pt-ad-slot.component';
 import { PtGuidedTourComponent } from '../../shared/components/guided-tour/pt-guided-tour.component';
 import { GuidedTourService, TourStep } from '../../core/services/guided-tour/guided-tour.service';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 
 export type WatermarkWorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -159,6 +164,13 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
   readonly currentState = signal<WatermarkWorkspaceState>('upload');
   readonly errorMessage = signal<string | null>(null);
   readonly isSidePanelOpen = signal<boolean>(false);
+  readonly uploadLimits = getToolUploadLimits('watermark-pdf', {
+    maxFileSizeBytes: WATERMARK_LIMITS.desktopMaxFileSizeBytes,
+    maxTotalSizeBytes: WATERMARK_LIMITS.desktopMaxFileSizeBytes,
+    maxFiles: 1,
+    singleDocumentMode: true,
+    limitInfo: '1 PDF, max 100 MB • Up to 500 pages'
+  });
   readonly isThumbnailsCollapsed = signal<boolean>(false);
   readonly pageThumbnails = signal<Map<number, string>>(new Map());
   readonly fontkitFont = signal<any>(null);
@@ -521,10 +533,19 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
     }
   }
 
-  // File Upload Handlers (Supports Multi-File R-037)
+  // File Upload Handlers (Single-Document Workspace)
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
   async onFilesAdded(newFiles: File[]): Promise<void> {
     this.errorMessage.set(null);
     if (!newFiles || newFiles.length === 0) return;
+
+    if (newFiles.length > this.uploadLimits.maxFiles) {
+      this.errorMessage.set(`Only ${this.uploadLimits.maxFiles} PDF file can be watermarked at a time.`);
+      return;
+    }
 
     const validPdfs = newFiles.filter(
       f => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf'
@@ -535,8 +556,12 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
     }
 
     const file = validPdfs[0];
-    if (file.size > WATERMARK_LIMITS.desktopMaxFileSizeBytes) {
-      this.errorMessage.set(`File "${file.name}" exceeds maximum limit of 100 MB.`);
+    const batchCheck = validateUploadBatch([file], {
+      limits: this.uploadLimits,
+      replaceExisting: true
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
       return;
     }
 

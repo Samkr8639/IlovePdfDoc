@@ -10,6 +10,12 @@ import { DropzoneComponent } from '../../shared/components/dropzone/dropzone.com
 import { ProcessingStateComponent } from '../../shared/components/processing-state/processing-state.component';
 import { ResultViewComponent } from '../../shared/components/result-view/result-view.component';
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
+import {
+  ToolUploadLimits,
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 
 type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -213,8 +219,10 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     return t.maxFiles > 1;
   });
 
+  uploadLimits = computed<ToolUploadLimits>(() => getToolUploadLimits(this.tool()));
+
   dropzoneLimitInfo = computed<string>(() => {
-    return '100% In-Browser Privacy • No file upload needed • Unlimited & Free';
+    return this.uploadLimits().limitInfo;
   });
 
   // Dynamic headings & labels
@@ -424,8 +432,8 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
           iconPath: 'M5 13l4 4L19 7'
         },
         {
-          title: 'Unlimited & Free',
-          description: 'Compress as many documents as you need without watermarks, subscriptions, or file size limits.',
+          title: 'Free & Zero Watermarks',
+          description: 'Compress up to 20 PDF documents per batch (100 MB each) without watermarks or mandatory accounts.',
           bgColor: '#ecfdf5',
           iconColor: '#059669',
           iconPath: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'
@@ -490,8 +498,8 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         iconPath: 'M13 10V3L4 14h7v7l9-11h-7z'
       },
       {
-        title: 'Free & Unlimited',
-        description: 'Enjoy limitless file operations with zero hidden fees, watermark stamps, or account barriers.',
+        title: 'Free & Instant Access',
+        description: 'Process documents securely with no hidden fees, watermark stamps, or mandatory account barriers.',
         bgColor: '#ecfdf5',
         iconColor: '#059669',
         iconPath: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'
@@ -543,7 +551,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     return [
       {
         question: `Is ${t?.name || 'this tool'} free to use?`,
-        answer: 'Yes! All basic and advanced document features are 100% free with no hidden charges, watermarks, or file limits.'
+        answer: 'Yes! All core document tools are 100% free with no hidden charges or watermarks, with generous file count and size limits to keep browser memory stable.'
       },
       {
         question: 'Do you store copies of my files?',
@@ -595,20 +603,63 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
   });
 
   // User Actions
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
   async onFilesAdded(files: File[]): Promise<void> {
     if (!files || files.length === 0) return;
     this.errorMessage.set(null);
 
-    const t = this.tool();
-    const isSingleDoc = t?.id === 'split-pdf' || !this.allowMultiple();
+    const limits = this.uploadLimits();
+    const isSingleDoc = limits.singleDocumentMode || !this.allowMultiple();
+    const current = this.selectedFiles();
+    const seen = new Set(current.map(f => `${f.name}::${f.sizeBytes}::${f.file.lastModified}`));
+    const uniqueCandidates: File[] = [];
+    let duplicateCount = 0;
+
+    for (const file of files) {
+      if (isSingleDoc) {
+        uniqueCandidates.push(file);
+        continue;
+      }
+      const key = `${file.name}::${file.size}::${file.lastModified}`;
+      if (seen.has(key)) {
+        duplicateCount++;
+        continue;
+      }
+      seen.add(key);
+      uniqueCandidates.push(file);
+    }
+
+    if (uniqueCandidates.length === 0) {
+      if (duplicateCount > 0) {
+        this.errorMessage.set('Selected file(s) are already in the workspace.');
+      }
+      return;
+    }
+
+    const existingBytes = current.reduce((sum, f) => sum + f.sizeBytes, 0);
+    const batchCheck = validateUploadBatch(uniqueCandidates, {
+      limits,
+      acceptedTypes: this.acceptedFileTypesString(),
+      existingCount: isSingleDoc ? 0 : current.length,
+      existingBytes: isSingleDoc ? 0 : existingBytes,
+      replaceExisting: isSingleDoc
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
 
     const validated: ValidatedPdfFile[] = [];
-    for (const f of files) {
+    for (const f of batchCheck.accepted) {
       if (f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf') {
-        const res = await this.pdfService.validatePdf(f);
+        const res = await this.pdfService.validatePdf(f, {
+          maxFileSizeBytes: limits.maxFileSizeBytes
+        });
         if (res.isValid) {
           validated.push(res);
-          if (isSingleDoc) break; // Strictly take only 1 file
         } else {
           this.errorMessage.set(res.error || 'Could not parse PDF document.');
         }
@@ -622,7 +673,6 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
           pageCount: 1,
           isValid: true
         });
-        if (isSingleDoc) break;
       }
     }
 
@@ -634,7 +684,10 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
           { id: '1', from: 1, to: Math.min(totalP, 1) }
         ]);
       } else {
-        this.selectedFiles.update(current => [...current, ...validated]);
+        this.selectedFiles.update(cur => [...cur, ...validated]);
+        if (duplicateCount > 0 && !this.errorMessage()) {
+          this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
+        }
       }
       this.currentState.set('organize');
       this.layoutService.hideFooter();

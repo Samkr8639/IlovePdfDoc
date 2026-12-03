@@ -266,4 +266,19 @@ describe('PdfToPowerPointComponent Integration Test', () => {
     // Late result should NOT change state back to completed
     expect(component.currentState()).toBe('organize');
   });
+
+  it('enforces 10-file count limit and 50 MB size limit', async () => {
+    const tooMany = Array.from({ length: 11 }, (_, i) =>
+      new File(['%PDF-1.7'], `p-${i}.pdf`, { type: 'application/pdf', lastModified: 5000 + i })
+    );
+    await component.onFilesAdded(tooMany);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('Maximum 10 PDF files');
+
+    const huge = new File(['%PDF-1.7'], 'huge.pdf', { type: 'application/pdf', lastModified: 6000 });
+    Object.defineProperty(huge, 'size', { value: 60 * 1024 * 1024 });
+    await component.onFilesAdded([huge]);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('50 MB');
+  });
 });

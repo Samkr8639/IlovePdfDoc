@@ -32,6 +32,13 @@ import { SeoService } from '../../core/services/seo.service';
 import { LayoutService } from '../../core/services/layout.service';
 import { BrowserPdfService, ValidatedPdfFile } from '../../core/services/browser-pdf.service';
 import {
+  EDIT_PDF_IMAGE_MAX_BYTES,
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  matchesAcceptedTypes,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
+import {
   EditToolType,
   PageDimensions,
   EditElement,
@@ -362,6 +369,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   readonly isSidePanelOpenMobile = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
   readonly isExporting = signal<boolean>(false);
+  readonly uploadLimits = getToolUploadLimits('edit-pdf');
 
   // Element dragging state
   private isDraggingElement = false;
@@ -448,12 +456,32 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   // --- PDF Loading ---
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
   async onFilesSelected(files: File[]): Promise<void> {
     if (!files || files.length === 0) return;
     this.errorMessage.set(null);
 
+    if (files.length > this.uploadLimits.maxFiles) {
+      this.errorMessage.set(`Only ${this.uploadLimits.maxFiles} PDF file can be opened at a time.`);
+      return;
+    }
+
     const file = files[0];
-    const validation = await this.browserPdf.validatePdf(file);
+    const batchCheck = validateUploadBatch([file], {
+      limits: this.uploadLimits,
+      replaceExisting: true
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
+
+    const validation = await this.browserPdf.validatePdf(file, {
+      maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
+    });
     if (!validation.isValid) {
       this.errorMessage.set(validation.error || 'The selected file is not a valid PDF.');
       return;
@@ -2344,7 +2372,6 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         this.signatureDrawnDataUrl.set(reader.result as string);
       };
       reader.readAsDataURL(file);
-      input.value = '';
     }
   }
 
@@ -2424,6 +2451,22 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files[0]) {
       const file = input.files[0];
+      input.value = '';
+      this.errorMessage.set(null);
+
+      if (!matchesAcceptedTypes(file, 'image/png,image/jpeg,image/webp,image/gif,image/bmp,.png,.jpg,.jpeg,.webp,.gif,.bmp')) {
+        this.errorMessage.set('Unsupported image file. Please choose a PNG, JPG, WebP, GIF, or BMP image.');
+        return;
+      }
+      if (file.size === 0) {
+        this.errorMessage.set(`Image file "${file.name}" is empty (0 bytes).`);
+        return;
+      }
+      if (file.size > EDIT_PDF_IMAGE_MAX_BYTES) {
+        this.errorMessage.set(`Image "${file.name}" exceeds the 10 MB maximum size limit.`);
+        return;
+      }
+
       const reader = new FileReader();
       reader.onload = () => {
         const dataUrl = reader.result as string;
@@ -2477,7 +2520,6 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         img.src = dataUrl;
       };
       reader.readAsDataURL(file);
-      input.value = '';
     }
   }
 

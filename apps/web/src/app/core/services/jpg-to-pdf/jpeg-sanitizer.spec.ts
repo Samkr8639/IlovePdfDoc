@@ -139,6 +139,20 @@ describe('JpegSanitizer', () => {
     expect(result.hasGpsData).toBe(true);
     expect(result.strippedExif).toBe(true);
   });
+
+  it('should skip standalone TEM (0x01) markers without misaligning subsequent metadata segments', () => {
+    const temJpeg = new Uint8Array([
+      0xff, 0xd8, // SOI
+      0xff, 0x01, // Standalone TEM marker (no length)
+      0xff, 0xfe, 0x00, 0x08, 0x53, 0x45, 0x43, 0x52, 0x45, 0x54, // COM "SECRET"
+      0xff, 0xd9  // EOI
+    ]);
+    const res = JpegSanitizer.sanitize(temJpeg);
+    expect(res.strippedComments).toBe(true);
+    expect(new TextDecoder('latin1').decode(res.bytes)).not.toContain('SECRET');
+    expect(res.bytes[2]).toBe(0xff);
+    expect(res.bytes[3]).toBe(0x01);
+  });
 });
 
 describe('PngSanitizer', () => {

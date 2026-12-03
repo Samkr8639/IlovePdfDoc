@@ -34,10 +34,16 @@
           <app-dropzone
             title="Select JPG images"
             subtitle="or drop JPG, PNG, WebP, GIF, BMP images here (or Ctrl+V to paste)"
+            buttonLabel="Select JPG images"
             acceptedTypes="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
             [multiple]="true"
-            limitInfo="Up to 300 images • Max 50 MB per image"
+            [validateOnSelect]="true"
+            [maxFiles]="uploadLimits.maxFiles"
+            [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+            [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+            [limitInfo]="uploadLimits.limitInfo"
             (filesSelected)="onFilesAdded($event)"
+            (validationRejected)="onUploadRejected($event)"
           ></app-dropzone>
         </div>
       </div>
@@ -94,7 +100,7 @@
                 <path d="m9.17 14.83-4.24 4.24"></path>
               </svg>
             </div>
-            <h3>Free &amp; Unlimited</h3>
+            <h3>Free &amp; Private</h3>
             <p>Convert up to 300 pictures at a time with zero watermarks, registration gates, or file size paywalls.</p>
           </div>
         </div>
@@ -187,7 +193,13 @@
           </div>
 
           <div class="toolbar-right">
-            <button type="button" class="pt-btn-secondary btn-sm" (click)="sortByName('asc')" title="Sort images A to Z">
+            <button
+              type="button"
+              class="pt-btn-secondary btn-sm"
+              [disabled]="totalFilesCount() < 2"
+              (click)="sortByName('asc')"
+              title="Sort images A to Z"
+            >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m3 16 4 4 4-4"></path>
                 <path d="M7 20V4"></path>
@@ -197,7 +209,13 @@
               </svg>
               <span>Sort A&ndash;Z</span>
             </button>
-            <button type="button" class="pt-btn-secondary btn-sm" (click)="sortByName('desc')" title="Sort images Z to A">
+            <button
+              type="button"
+              class="pt-btn-secondary btn-sm"
+              [disabled]="totalFilesCount() < 2"
+              (click)="sortByName('desc')"
+              title="Sort images Z to A"
+            >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m3 8 4-4 4 4"></path>
                 <path d="M7 4v16"></path>
@@ -207,7 +225,13 @@
               </svg>
               <span>Sort Z&ndash;A</span>
             </button>
-            <button type="button" class="pt-btn-secondary btn-sm" (click)="reverseOrder()" title="Reverse sequence">
+            <button
+              type="button"
+              class="pt-btn-secondary btn-sm"
+              [disabled]="totalFilesCount() < 2"
+              (click)="reverseOrder()"
+              title="Reverse sequence"
+            >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m17 2 4 4-4 4"></path>
                 <path d="M3 11v-1a4 4 0 0 1 4-4h14"></path>
@@ -233,8 +257,8 @@
           </div>
         </div>
 
-        <!-- MAIN CANVAS VIEWPORT -->
-        <div class="canvas-main-area">
+        <!-- SCROLLABLE CANVAS FRAME + ANCHORED FLOATING DOCK -->
+        <div class="canvas-scroll-frame" data-lenis-prevent>
           @if (isWorkspaceDragOver()) {
             <div class="workspace-drop-overlay" aria-hidden="true">
               <div class="drop-overlay-card">
@@ -247,6 +271,9 @@
               </div>
             </div>
           }
+
+          <!-- MAIN CANVAS VIEWPORT -->
+          <div class="canvas-main-area" data-lenis-prevent>
 
           @if (infoNotice()) {
             <div class="canvas-notice-banner" role="status">
@@ -408,36 +435,39 @@
                   </span>
                 </div>
 
-                <!-- Reorder Pill Buttons -->
-                <div class="card-reorder-pills">
-                  <button
-                    type="button"
-                    class="pill-arrow-btn"
-                    [disabled]="first"
-                    (click)="onMoveLeft(idx)"
-                    title="Move left (Alt+Left)"
-                    aria-label="Move image left"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <polyline points="15 18 9 12 15 6"></polyline>
-                    </svg>
-                  </button>
-                  <span class="pill-order-num">{{ idx + 1 }}</span>
-                  <button
-                    type="button"
-                    class="pill-arrow-btn"
-                    [disabled]="last"
-                    (click)="onMoveRight(idx)"
-                    title="Move right (Alt+Right)"
-                    aria-label="Move image right"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <polyline points="9 18 15 12 9 6"></polyline>
-                    </svg>
-                  </button>
-                </div>
+                <!-- Reorder Pill Buttons (shown when 2+ images are loaded) -->
+                @if (totalFilesCount() > 1) {
+                  <div class="card-reorder-pills">
+                    <button
+                      type="button"
+                      class="pill-arrow-btn"
+                      [disabled]="first"
+                      (click)="onMoveLeft(idx)"
+                      title="Move left (Alt+Left)"
+                      aria-label="Move image left"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                      </svg>
+                    </button>
+                    <span class="pill-order-num">{{ idx + 1 }} / {{ totalFilesCount() }}</span>
+                    <button
+                      type="button"
+                      class="pill-arrow-btn"
+                      [disabled]="last"
+                      (click)="onMoveRight(idx)"
+                      title="Move right (Alt+Right)"
+                      aria-label="Move image right"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="9 18 15 12 9 6"></polyline>
+                      </svg>
+                    </button>
+                  </div>
+                }
               </div>
             }
+          </div>
           </div>
 
           <!-- FLOATING ADD-FILES DOCK -->
@@ -447,8 +477,8 @@
                 type="button"
                 class="dock-square-btn add-more-action"
                 (click)="fileInput.click()"
-                title="Add more images"
-                aria-label="Add more images"
+                title="Add images from device"
+                aria-label="Add images from device"
               >
                 <span class="dock-count-badge">{{ selectedFiles().length }}</span>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
@@ -456,24 +486,7 @@
                   <line x1="5" y1="12" x2="19" y2="12"></line>
                 </svg>
               </button>
-              <span class="dock-tooltip-label">Add images</span>
-            </div>
-
-            <div class="dock-btn-wrap">
-              <button
-                type="button"
-                class="dock-icon-btn pc-action"
-                (click)="fileInput.click()"
-                title="Upload from device"
-                aria-label="Upload from device"
-              >
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="2" y="3" width="20" height="14" rx="3"></rect>
-                  <line x1="8" y1="21" x2="16" y2="21"></line>
-                  <line x1="12" y1="17" x2="12" y2="21"></line>
-                </svg>
-              </button>
-              <span class="dock-tooltip-label">From device</span>
+              <span class="dock-tooltip-label">Add from device</span>
             </div>
 
             <div class="dock-btn-wrap">
@@ -602,6 +615,11 @@
                 <span class="visual-card-title">Landscape</span>
               </button>
             </div>
+            @if (orientationNotice()) {
+              <span class="sidebar-hint-note">{{ orientationNotice() }}</span>
+            } @else if (isSameAsImageSize()) {
+              <span class="sidebar-hint-note">Portrait &amp; Landscape switch Page size to A4.</span>
+            }
           </div>
 
           <!-- 2. PAGE SIZE -->
@@ -632,7 +650,7 @@
                     type="number"
                     class="pt-text-input"
                     [class.input-invalid]="validationErrors().customPageWidthError"
-                    min="1"
+                    [attr.min]="customPageMinValue()"
                     step="any"
                     [ngModel]="options().customPageWidth"
                     (ngModelChange)="updateOptions({ customPageWidth: $event })"
@@ -645,7 +663,7 @@
                     type="number"
                     class="pt-text-input"
                     [class.input-invalid]="validationErrors().customPageHeightError"
-                    min="1"
+                    [attr.min]="customPageMinValue()"
                     step="any"
                     [ngModel]="options().customPageHeight"
                     (ngModelChange)="updateOptions({ customPageHeight: $event })"
@@ -669,6 +687,8 @@
                 <span class="field-error-text">
                   {{ validationErrors().customPageWidthError || validationErrors().customPageHeightError }}
                 </span>
+              } @else if (effectiveCustomDimNote()) {
+                <span class="sidebar-hint-note">{{ effectiveCustomDimNote() }}</span>
               }
             }
           </div>
@@ -789,12 +809,14 @@
           <!-- 5. OUTPUT FILE NAME & METADATA -->
           <div class="option-section">
             <div class="input-wrap">
-              <label for="custom-pdf-title" class="sub-label">Custom PDF File Name</label>
+              <label for="custom-pdf-title" class="sub-label">
+                {{ options().mergeAll ? 'Custom PDF File Name' : 'Custom ZIP Archive Name' }}
+              </label>
               <input
                 id="custom-pdf-title"
                 type="text"
                 class="pt-text-input"
-                placeholder="Defaults to first file name"
+                [placeholder]="options().mergeAll ? 'Defaults to first file name' : 'Defaults to images.zip'"
                 [ngModel]="options().pdfTitle"
                 (ngModelChange)="updateOptions({ pdfTitle: $event })"
               />
@@ -876,11 +898,12 @@
                 </div>
 
                 <!-- Image Fit & Alignment -->
-                <div class="input-wrap">
+                <div class="input-wrap" [class.disabled-group]="isSameAsImageSize()">
                   <label for="image-fit-select" class="sub-label">Image fit</label>
                   <select
                     id="image-fit-select"
                     class="pt-select"
+                    [disabled]="isSameAsImageSize()"
                     [ngModel]="options().fit"
                     (ngModelChange)="setFit($event)"
                   >
@@ -890,14 +913,14 @@
                     <option value="original">Original size (1:1 DPI)</option>
                   </select>
 
-                  <div class="alignment-row mt-2" [class.disabled-group]="options().fit === 'stretch'">
+                  <div class="alignment-row mt-2" [class.disabled-group]="isSameAsImageSize() || options().fit === 'stretch'">
                     <span class="sub-label">Align:</span>
                     <div class="radio-pill-group">
                       <button
                         type="button"
                         class="pill-sm"
                         [class.active]="options().alignment === 'center'"
-                        [disabled]="options().fit === 'stretch'"
+                        [disabled]="isSameAsImageSize() || options().fit === 'stretch'"
                         (click)="setAlignment('center')"
                       >
                         Centre
@@ -906,13 +929,16 @@
                         type="button"
                         class="pill-sm"
                         [class.active]="options().alignment === 'top'"
-                        [disabled]="options().fit === 'stretch'"
+                        [disabled]="isSameAsImageSize() || options().fit === 'stretch'"
                         (click)="setAlignment('top')"
                       >
                         Top
                       </button>
                     </div>
                   </div>
+                  @if (isSameAsImageSize()) {
+                    <span class="sidebar-hint-note">Fit &amp; alignment apply to fixed page sizes (A4, Letter, etc.).</span>
+                  }
                 </div>
 
                 <!-- Background Colour -->
@@ -976,7 +1002,7 @@
                 </div>
 
                 <div class="input-wrap">
-                  <label for="dpi-fallback-select" class="sub-label">DPI Fallback (Same as image)</label>
+                  <label for="dpi-fallback-select" class="sub-label">Fallback DPI (missing EXIF/pHYs)</label>
                   <select
                     id="dpi-fallback-select"
                     class="pt-select"
@@ -995,6 +1021,10 @@
 
         <!-- STICKY BOTTOM CONVERT BUTTON -->
         <div class="sidebar-footer">
+          <div class="sidebar-estimate-row">
+            <span>Est. output</span>
+            <strong>{{ estimatedSizeText() }}</strong>
+          </div>
           <button
             type="button"
             class="giant-convert-submit-btn"

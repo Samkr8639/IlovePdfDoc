@@ -189,4 +189,17 @@ describe('ExcelToPdfComponent Integration Test', () => {
     expect(component.scaling()).toBe('as_file');
     expect(component.errorMessage()).toBeNull();
   });
+
+  it('rejects batches exceeding 10 spreadsheets or 50 MB per file', async () => {
+    const tooMany = Array.from({ length: 11 }, (_, i) => createTestSpreadsheetFile(`sheet-${i}.xlsx`));
+    await component.onFilesAdded(tooMany);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('Maximum 10 spreadsheets');
+
+    const huge = createTestSpreadsheetFile('huge.xlsx');
+    Object.defineProperty(huge, 'size', { value: 60 * 1024 * 1024 });
+    await component.onFilesAdded([huge]);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('50 MB');
+  });
 });

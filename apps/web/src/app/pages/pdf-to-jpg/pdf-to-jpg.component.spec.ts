@@ -328,4 +328,25 @@ describe('PdfToJpgComponent Integration Tests', () => {
     expect(component.selectedResultItemIds().size).toBe(0);
     expect(component.areAllItemsSelected()).toBe(false);
   });
+
+  it('rejects multiple files, files > 200 MB, and replaces active file on Change file', () => {
+    const f1 = createTestPdfFile('one.pdf', 1024, 100);
+    const f2 = createTestPdfFile('two.pdf', 2048, 200);
+
+    component.onFilesSelected([f1, f2]);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('Only 1 PDF file');
+
+    const huge = createTestPdfFile('huge.pdf', 1024, 300);
+    Object.defineProperty(huge, 'size', { value: 210 * 1024 * 1024 });
+    component.onFilesSelected([huge]);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('200 MB');
+
+    component.onFilesSelected([f1]);
+    expect(component.primaryFile()?.name).toBe('one.pdf');
+    component.onFilesSelected([f2]);
+    expect(component.selectedFiles().length).toBe(1);
+    expect(component.primaryFile()?.name).toBe('two.pdf');
+  });
 });

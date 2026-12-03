@@ -22,8 +22,14 @@
       <!-- UPLOADER COMPONENT -->
       <div class="hero-dropzone-wrap">
         <app-dropzone [title]="dropzoneButtonTitle()" [subtitle]="dropzoneSubtitle()"
-          [acceptedTypes]="acceptedFileTypesString()" [multiple]="allowMultiple()" [limitInfo]="dropzoneLimitInfo()"
-          (filesSelected)="onFilesAdded($event)"></app-dropzone>
+          [acceptedTypes]="acceptedFileTypesString()" [multiple]="allowMultiple()"
+          [validateOnSelect]="true"
+          [maxFiles]="uploadLimits().maxFiles"
+          [maxFileSizeBytes]="uploadLimits().maxFileSizeBytes"
+          [maxTotalSizeBytes]="uploadLimits().maxTotalSizeBytes"
+          [limitInfo]="dropzoneLimitInfo()"
+          (filesSelected)="onFilesAdded($event)"
+          (validationRejected)="onUploadRejected($event)"></app-dropzone>
       </div>
     </div>
   </section>

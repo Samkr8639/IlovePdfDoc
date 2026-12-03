@@ -154,4 +154,25 @@ describe('ToolPlaceholderComponent Integration Test', () => {
     expect(component.customRangesValidation().hasError).toBe(false);
     expect(component.isSplitActionDisabled()).toBe(false);
   });
+
+  it('enforces per-tool file count and size limits for compress-pdf and split-pdf', async () => {
+    // compress-pdf defaults to maxFiles=20, maxFileSizeBytes=100 MB
+    const oversized = new File(['%PDF-1.7'], 'oversized.pdf', { type: 'application/pdf', lastModified: 100 });
+    Object.defineProperty(oversized, 'size', { value: 120 * 1024 * 1024 });
+    await component.onFilesAdded([oversized]);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('100 MB');
+
+    const tooMany = Array.from({ length: 21 }, (_, i) =>
+      new File(['%PDF-1.7'], `c-${i}.pdf`, { type: 'application/pdf', lastModified: 200 + i })
+    );
+    await component.onFilesAdded(tooMany);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('Maximum 20 PDF files');
+
+    // split-pdf restricts to 1 file, max 50 MB
+    component.tool.set({ id: 'split-pdf', name: 'Split PDF', maxFiles: 1, maxFileSizeBytes: 50 * 1024 * 1024 } as any);
+    await component.onFilesAdded([tooMany[0], tooMany[1]]);
+    expect(component.errorMessage()).toContain('Only 1 PDF file');
+  });
 });

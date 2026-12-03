@@ -54,6 +54,19 @@ describe('BrowserPdfService', () => {
       expect(result.isValid).toBe(false);
       expect(result.error).toContain('Unsupported file type');
     });
+
+    it('should reject empty (0 byte) and oversized PDF files before reading buffer', async () => {
+      const emptyFile = new File([], 'empty.pdf', { type: 'application/pdf' });
+      const emptyRes = await service.validatePdf(emptyFile);
+      expect(emptyRes.isValid).toBe(false);
+      expect(emptyRes.error).toContain('empty');
+
+      const hugeFile = new File(['%PDF-1.7'], 'huge.pdf', { type: 'application/pdf' });
+      Object.defineProperty(hugeFile, 'size', { value: 60 * 1024 * 1024 });
+      const sizeRes = await service.validatePdf(hugeFile, { maxFileSizeBytes: 50 * 1024 * 1024 });
+      expect(sizeRes.isValid).toBe(false);
+      expect(sizeRes.error).toContain('50 MB');
+    });
   });
 
   describe('mergePdfs', () => {

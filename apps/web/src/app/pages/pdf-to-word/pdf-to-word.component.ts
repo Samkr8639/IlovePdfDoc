@@ -8,6 +8,11 @@ import { DropzoneComponent } from '../../shared/components/dropzone/dropzone.com
 import { ProcessingStateComponent } from '../../shared/components/processing-state/processing-state.component';
 import { ResultViewComponent } from '../../shared/components/result-view/result-view.component';
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 import { PtAdSlotComponent } from '../../shared/components/pt-ad-slot/pt-ad-slot.component';
 
 import { LayoutService } from '../../core/services/layout.service';
@@ -47,6 +52,7 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
 
   /** Controls the mobile slide-in settings panel */
   isSidePanelOpen = signal<boolean>(false);
+  readonly uploadLimits = getToolUploadLimits('pdf-to-word');
 
   readonly mergeResult = computed<MergeResult | null>(() => {
     const res = this.conversionResult();
@@ -90,13 +96,52 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
     }
   }
 
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
   async onFilesAdded(files: File[]): Promise<void> {
     if (!files || files.length === 0) return;
     this.errorMessage.set(null);
 
-    const validated: ValidatedPdfFile[] = [];
+    const existing = this.selectedFiles();
+    const seen = new Set(existing.map(f => `${f.name}::${f.sizeBytes}::${f.file.lastModified}`));
+    const uniqueCandidates: File[] = [];
+    let duplicateCount = 0;
+
     for (const f of files) {
-      const v = await this.pdfToWordService.validatePdf(f);
+      const key = `${f.name}::${f.size}::${f.lastModified}`;
+      if (seen.has(key)) {
+        duplicateCount++;
+        continue;
+      }
+      seen.add(key);
+      uniqueCandidates.push(f);
+    }
+
+    if (uniqueCandidates.length === 0) {
+      if (duplicateCount > 0) {
+        this.errorMessage.set('Duplicate file(s) skipped: already added to workspace.');
+      }
+      return;
+    }
+
+    const existingBytes = existing.reduce((sum, f) => sum + f.sizeBytes, 0);
+    const batchCheck = validateUploadBatch(uniqueCandidates, {
+      limits: this.uploadLimits,
+      existingCount: existing.length,
+      existingBytes
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
+
+    const validated: ValidatedPdfFile[] = [];
+    for (const f of batchCheck.accepted) {
+      const v = await this.pdfToWordService.validatePdf(f, {
+        maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
+      });
       if (v.isValid) {
         validated.push(v);
       } else {
@@ -105,13 +150,17 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
     }
 
     if (validated.length > 0) {
-      this.selectedFiles.set(validated);
+      const updated = [...existing, ...validated];
+      this.selectedFiles.set(updated);
+      if (duplicateCount > 0 && !this.errorMessage()) {
+        this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
+      }
       this.currentState.set('organize');
       this.layoutService.hideFooter();
 
       // Analyze the first document to determine if it has selectable text or is scanned
       try {
-        const analysis = await this.pdfToWordService.analyzePdf(validated[0].file);
+        const analysis = await this.pdfToWordService.analyzePdf(updated[0].file);
         this.documentAnalysis.set(analysis);
         if (analysis.isFullyScanned) {
           this.selectedMode.set('ocr');
@@ -125,24 +174,9 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
   async onMoreFilesAdded(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
-
-    const current = [...this.selectedFiles()];
-    let hasInvalid = false;
-    for (let i = 0; i < input.files.length; i++) {
-      const file = input.files[i];
-      const v = await this.pdfToWordService.validatePdf(file);
-      if (v.isValid) {
-        current.push(v);
-      } else {
-        hasInvalid = true;
-        this.errorMessage.set(v.error || `Invalid PDF document: ${file.name}`);
-      }
-    }
-    if (!hasInvalid) {
-      this.errorMessage.set(null);
-    }
-    this.selectedFiles.set(current);
+    const files = Array.from(input.files);
     input.value = '';
+    await this.onFilesAdded(files);
   }
 
   async removeFile(id: string): Promise<void> {

@@ -248,5 +248,43 @@ describe('PageLayoutService', () => {
     expect(parseInt(smallPreview.pageContainer.width, 10)).toBeGreaterThanOrEqual(220);
     expect(parseFloat(bigPreview.marginBox.left)).toBeCloseTo(parseFloat(smallPreview.marginBox.left) * 2, 1);
   });
+
+  it('should honor 1200 DPI scans, preserve same-as-image boxes on large margins, clamp fixed margins uniformly, and reject empty background colors', () => {
+    const highDpiItem: JpgToPdfImageItem = {
+      ...sampleImageItem,
+      probe: { ...sampleImageItem.probe, widthPx: 1200, heightPx: 1200, dpiX: 1200, dpiY: 1200, hasDpi: true }
+    };
+    const highDpiLayout = service.computeLayout(highDpiItem, defaultOptions);
+    // 1200 px at 1200 DPI = 1 inch = 72 pt (must not silently fall back to 96 DPI = 900 pt)
+    expect(highDpiLayout.pageWidthPt).toBeCloseTo(72, 1);
+    expect(highDpiLayout.drawWidthPt).toBeCloseTo(72, 1);
+
+    // Same-as-image with big custom margin keeps exact natural image size (200mm = ~566.93pt per side)
+    const smallImgHugeMargin = service.computeLayout(highDpiItem, {
+      ...defaultOptions,
+      pageSize: 'same-as-image',
+      margin: 'custom',
+      customMarginValue: 200,
+      customMarginUnit: 'mm'
+    });
+    expect(smallImgHugeMargin.drawWidthPt).toBeCloseTo(72, 1);
+    expect(smallImgHugeMargin.marginLeftPt).toBeCloseTo(200 * MM_TO_PT, 1);
+
+    // Fixed page size (A4) clamps excessive margins uniformly across X and Y
+    const fixedClamped = service.computeLayout(sampleImageItem, {
+      ...defaultOptions,
+      pageSize: 'a4',
+      orientation: 'portrait',
+      margin: 'custom',
+      customMarginValue: 150,
+      customMarginUnit: 'mm'
+    });
+    expect(fixedClamped.marginLeftPt).toBeCloseTo(fixedClamped.marginTopPt, 1);
+
+    // Empty backgroundColor must fail validation
+    const emptyBg = service.validateOptions({ ...defaultOptions, backgroundColor: '' });
+    expect(emptyBg.hasErrors).toBe(true);
+    expect(emptyBg.backgroundColorError).toBeTruthy();
+  });
 });
 

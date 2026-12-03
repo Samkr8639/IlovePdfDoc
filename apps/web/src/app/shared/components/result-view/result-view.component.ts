@@ -1,7 +1,53 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import { MergeResult } from '../../../core/services/browser-pdf.service';
+
+export interface NextToolRecommendation {
+  route: string;
+  name: string;
+  description: string;
+  icon: 'compress' | 'split' | 'word' | 'powerpoint' | 'excel' | 'merge' | 'edit' | 'sign' | 'jpg';
+}
+
+const NEXT_TOOL_POOL: NextToolRecommendation[] = [
+  {
+    route: '/compress-pdf',
+    name: 'Compress PDF',
+    description: 'Reduce file size without quality loss',
+    icon: 'compress'
+  },
+  {
+    route: '/split-pdf',
+    name: 'Split PDF',
+    description: 'Extract pages or split into documents',
+    icon: 'split'
+  },
+  {
+    route: '/edit-pdf',
+    name: 'Edit PDF',
+    description: 'Add text, highlights, and shapes',
+    icon: 'edit'
+  },
+  {
+    route: '/sign-pdf',
+    name: 'Sign PDF',
+    description: 'Electronically sign your PDF document',
+    icon: 'sign'
+  },
+  {
+    route: '/pdf-to-word',
+    name: 'PDF to Word',
+    description: 'Convert to editable DOCX format',
+    icon: 'word'
+  },
+  {
+    route: '/merge-pdf',
+    name: 'Merge PDF',
+    description: 'Combine multiple PDFs into one',
+    icon: 'merge'
+  }
+];
 
 @Component({
   selector: 'app-result-view',
@@ -11,6 +57,7 @@ import { MergeResult } from '../../../core/services/browser-pdf.service';
 })
 export class ResultViewComponent {
   private sanitizer = inject(DomSanitizer);
+  private router = inject(Router, { optional: true });
 
   result = input.required<MergeResult>();
   previewPdfUrl = input<string | null>(null);
@@ -74,7 +121,11 @@ export class ResultViewComponent {
   });
 
   showPreview = signal<boolean>(false);
-  copied = signal<boolean>(false);
+
+  recommendedTools = computed<NextToolRecommendation[]>(() => {
+    const activeUrl = (this.router?.url || '').split(/[?#]/)[0].replace(/\/+$/, '');
+    return NEXT_TOOL_POOL.filter(t => t.route !== activeUrl).slice(0, 4);
+  });
 
   isDocx = computed<boolean>(() => {
     return this.result()?.filename?.toLowerCase().endsWith('.docx') || false;
@@ -124,52 +175,5 @@ export class ResultViewComponent {
     } catch {
       // Fallback
     }
-  }
-
-  openGoogleDrive(event?: Event): void {
-    if (event) {
-      event.stopPropagation();
-      event.preventDefault();
-    }
-    window.open('https://drive.google.com/', '_blank', 'noopener,noreferrer');
-  }
-
-  openDropbox(event?: Event): void {
-    if (event) {
-      event.stopPropagation();
-      event.preventDefault();
-    }
-    window.open('https://www.dropbox.com/home', '_blank', 'noopener,noreferrer');
-  }
-
-  copyShareLink(): void {
-    const url = this.result().url;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(url).then(() => {
-        this.copied.set(true);
-        setTimeout(() => this.copied.set(false), 3000);
-      });
-    }
-  }
-
-  shareOnTwitter(): void {
-    const text = encodeURIComponent('Just merged multiple PDFs instantly and privately in browser with PDFTailor! Check it out:');
-    const url = encodeURIComponent(window.location.origin);
-    window.open(`https://twitter.com/intent/tweet?text=${text}&url=${url}`, '_blank', 'noopener,noreferrer');
-  }
-
-  shareOnLinkedIn(): void {
-    const url = encodeURIComponent(window.location.origin);
-    window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${url}`, '_blank', 'noopener,noreferrer');
-  }
-
-  shareOnFacebook(): void {
-    const url = encodeURIComponent(window.location.origin);
-    window.open(`https://www.facebook.com/sharer/sharer.php?u=${url}`, '_blank', 'noopener,noreferrer');
-  }
-
-  shareOnWhatsApp(): void {
-    const text = encodeURIComponent('Merge PDFs privately and free with PDFTailor: ' + window.location.origin);
-    window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank', 'noopener,noreferrer');
   }
 }

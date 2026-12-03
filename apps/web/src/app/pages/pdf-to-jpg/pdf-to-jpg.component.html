@@ -68,10 +68,15 @@
           <app-dropzone
             [acceptedTypes]="'.pdf,application/pdf'"
             [multiple]="false"
-            [limitInfo]="'Max 200MB'"
+            [validateOnSelect]="true"
+            [maxFiles]="uploadLimits.maxFiles"
+            [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+            [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+            [limitInfo]="uploadLimits.limitInfo"
             [title]="'Select PDF file'"
             [subtitle]="'or drop PDF here'"
             (filesSelected)="onFilesSelected($event)"
+            (validationRejected)="onUploadRejected($event)"
           ></app-dropzone>
         </div>
       </div>
@@ -137,8 +142,8 @@
                 <path d="m9.17 14.83-4.24 4.24"></path>
               </svg>
             </div>
-            <h3>Free & Unlimited</h3>
-            <p>Convert as many pages and images as you need with zero hidden charges, watermarks, or page restrictions.</p>
+            <h3>Free &amp; Private</h3>
+            <p>Convert pages or extract images locally up to 200 MB per PDF with zero server uploads or watermarks.</p>
           </div>
         </div>
       </div>
@@ -922,9 +927,9 @@
               <polyline points="20 6 9 17 4 12"></polyline>
             </svg>
           </div>
-          <h2 class="result-h2">
+          <h1 class="result-h2">
             {{ res.mode === 'convert_pages' ? 'PDF Has Been Converted to JPG!' : 'Images Extracted Successfully!' }}
-          </h2>
+          </h1>
           <p class="result-summary-line">
             @if (res.mode === 'convert_pages') {
               Converted {{ res.pages.length }} page{{ res.pages.length === 1 ? '' : 's' }} ({{ formatBytes(res.totalOutputSizeBytes) }}) in {{ (res.processingTimeMs / 1000).toFixed(1) }}s. Processed 100% in your browser.
@@ -1000,15 +1005,13 @@
               </button>
             }
 
-            <div class="result-secondary-row">
-              <button type="button" class="btn-restart-action" (click)="resetWorkspace()">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="1 4 1 10 7 10"></polyline>
-                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-                </svg>
-                <span>Convert another PDF</span>
-              </button>
-            </div>
+            <button type="button" class="btn-restart-action" (click)="resetWorkspace()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="1 4 1 10 7 10"></polyline>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+              </svg>
+              <span>Convert another PDF</span>
+            </button>
           </div>
         </div>
 
@@ -1124,32 +1127,79 @@
         </div>
 
         <!-- CONTINUE WITH YOUR DOCUMENT -->
-        <div class="next-tools-block">
-          <h3 class="next-tools-title">Continue with your document</h3>
+        <section class="next-tools-block" aria-labelledby="pdf-to-jpg-next-heading">
+          <div class="next-tools-header">
+            <h2 id="pdf-to-jpg-next-heading" class="next-tools-title">Continue with your document</h2>
+            <p class="next-tools-subtitle">Choose another operation to perform on your PDF</p>
+          </div>
           <div class="next-tools-grid">
             <a routerLink="/compress-pdf" class="next-tool-card">
-              <div class="next-tool-icon">🗜️</div>
+              <div class="next-tool-card-top">
+                <div class="next-tool-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="4 14 10 14 10 20" />
+                    <polyline points="20 10 14 10 14 4" />
+                    <line x1="14" y1="10" x2="21" y2="3" />
+                    <line x1="3" y1="21" x2="10" y2="14" />
+                  </svg>
+                </div>
+                <span class="next-tool-arrow" aria-hidden="true">→</span>
+              </div>
               <div class="next-tool-text">
                 <span class="next-tool-name">Compress PDF</span>
                 <span class="next-tool-desc">Reduce file size without quality loss</span>
               </div>
             </a>
             <a routerLink="/pdf-to-word" class="next-tool-card">
-              <div class="next-tool-icon">📝</div>
+              <div class="next-tool-card-top">
+                <div class="next-tool-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="16" y1="13" x2="8" y2="13" />
+                    <line x1="16" y1="17" x2="8" y2="17" />
+                  </svg>
+                </div>
+                <span class="next-tool-arrow" aria-hidden="true">→</span>
+              </div>
               <div class="next-tool-text">
                 <span class="next-tool-name">PDF to Word</span>
                 <span class="next-tool-desc">Convert to editable DOCX format</span>
               </div>
             </a>
             <a routerLink="/merge-pdf" class="next-tool-card">
-              <div class="next-tool-icon">📑</div>
+              <div class="next-tool-card-top">
+                <div class="next-tool-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                    <polyline points="2 17 12 22 22 17" />
+                    <polyline points="2 12 12 17 22 12" />
+                  </svg>
+                </div>
+                <span class="next-tool-arrow" aria-hidden="true">→</span>
+              </div>
               <div class="next-tool-text">
                 <span class="next-tool-name">Merge PDF</span>
                 <span class="next-tool-desc">Combine multiple PDFs in custom order</span>
               </div>
             </a>
+            <a routerLink="/edit-pdf" class="next-tool-card">
+              <div class="next-tool-card-top">
+                <div class="next-tool-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                  </svg>
+                </div>
+                <span class="next-tool-arrow" aria-hidden="true">→</span>
+              </div>
+              <div class="next-tool-text">
+                <span class="next-tool-name">Edit PDF</span>
+                <span class="next-tool-desc">Add text, highlights, and shapes</span>
+              </div>
+            </a>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   }

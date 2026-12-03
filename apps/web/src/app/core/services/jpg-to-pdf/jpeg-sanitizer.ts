@@ -37,14 +37,22 @@ export class JpegSanitizer {
       }
 
       const marker = bytes[offset + 1];
-      // Standalone markers
-      if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) {
+      // Padding 0xFF byte
+      if (marker === 0xff) {
+        offset++;
+        continue;
+      }
+
+      // Standalone markers without length field (SOI, EOI, TEM 0x01, RST0-RST7)
+      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
         offset += 2;
+        if (marker === 0xd9) break;
         continue;
       }
 
       if (offset + 4 > bytes.length) break;
       const length = (bytes[offset + 2] << 8) | bytes[offset + 3];
+      if (length < 2 || offset + 2 + length > bytes.length) break;
 
       if (marker === 0xe1) {
         // Check for 'Exif\0\0'
@@ -126,8 +134,8 @@ export class JpegSanitizer {
         continue;
       }
 
-      // Standalone markers: SOI (0xD8), EOI (0xD9), RST0-RST7 (0xD0-0xD7)
-      if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) {
+      // Standalone markers without length: SOI (0xD8), EOI (0xD9), TEM (0x01), RST0-RST7 (0xD0-0xD7)
+      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
         keptChunks.push(bytes.subarray(offset, offset + 2));
         totalLength += 2;
         offset += 2;
@@ -144,6 +152,12 @@ export class JpegSanitizer {
       }
 
       const length = (bytes[offset + 2] << 8) | bytes[offset + 3];
+      if (length < 2) {
+        const remainder = bytes.subarray(offset);
+        keptChunks.push(remainder);
+        totalLength += remainder.length;
+        break;
+      }
       const segmentTotalLen = 2 + length;
 
       if (offset + segmentTotalLen > bytes.length) {

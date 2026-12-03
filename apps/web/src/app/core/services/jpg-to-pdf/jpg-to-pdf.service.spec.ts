@@ -336,4 +336,39 @@ describe('JpgToPdfService', () => {
     expect(firstPdf.getProducer()).toBe('PDFTailor');
     expect(firstPdf.getTitle()).toBe('doc');
   });
+
+  it('should keep contiguous page numbers (1 / 2, 2 / 2) when a middle image fails during merge', async () => {
+    const valid1 = createTestItem('1', 'one.jpg');
+    const broken2: JpgToPdfImageItem = {
+      ...createTestItem('2', 'corrupt.jpg'),
+      file: new File([new Uint8Array([0x00, 0x01, 0x02])], 'corrupt.jpg', { type: 'image/jpeg' })
+    };
+    const valid3 = createTestItem('3', 'three.jpg');
+
+    const result = await service.buildPdf([valid1, broken2, valid3], {
+      ...defaultOptions,
+      pageSize: 'a4',
+      addPageNumbers: true
+    });
+
+    expect(result.pageCount).toBe(2);
+    expect(result.warnings.length).toBe(1);
+    expect(result.warnings[0].fileName).toBe('corrupt.jpg');
+
+    const pdfBytes = new Uint8Array(await result.blob.arrayBuffer());
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const prevWorkerSrc = pdfjs.GlobalWorkerOptions.workerSrc;
+    const workerPath = createRequire(import.meta.url).resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+    try {
+      const pdfDocProxy = await pdfjs.getDocument({ data: pdfBytes, verbosity: 0 }).promise;
+      const p1Text = (await (await pdfDocProxy.getPage(1)).getTextContent()).items.map((i: any) => i.str).join('');
+      const p2Text = (await (await pdfDocProxy.getPage(2)).getTextContent()).items.map((i: any) => i.str).join('');
+      expect(p1Text).toContain('1 / 2');
+      expect(p2Text).toContain('2 / 2');
+      await pdfDocProxy.destroy();
+    } finally {
+      pdfjs.GlobalWorkerOptions.workerSrc = prevWorkerSrc;
+    }
+  });
 });

@@ -13,6 +13,11 @@ import { DropzoneComponent } from '../../shared/components/dropzone/dropzone.com
 import { ProcessingStateComponent } from '../../shared/components/processing-state/processing-state.component';
 import { ResultViewComponent } from '../../shared/components/result-view/result-view.component';
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 
 type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -53,6 +58,7 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
 
   /** Controls the mobile slide-in settings panel */
   readonly isSidePanelOpen = signal<boolean>(false);
+  readonly uploadLimits = getToolUploadLimits('word-to-pdf');
 
   // Computed result view-model for ResultViewComponent
   readonly resultViewModel = computed<MergeResult | null>(() => {
@@ -91,22 +97,49 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
     }
   }
 
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
   async onFilesAdded(files: File[]): Promise<void> {
     if (!files || files.length === 0) return;
     this.errorMessage.set(null);
 
-    const validated: ValidatedWordFile[] = [];
     const existing = this.selectedFiles();
+    const seen = new Set(existing.map(e => `${e.name}::${e.sizeBytes}::${e.file.lastModified}`));
+    const uniqueCandidates: File[] = [];
+    let duplicateCount = 0;
 
     for (const f of files) {
-      // Duplicate detection
-      const isDuplicate = existing.some(
-        e => e.name === f.name && e.sizeBytes === f.size && e.file.lastModified === f.lastModified
-      );
-      if (isDuplicate) {
+      const key = `${f.name}::${f.size}::${f.lastModified}`;
+      if (seen.has(key)) {
+        duplicateCount++;
         continue;
       }
+      seen.add(key);
+      uniqueCandidates.push(f);
+    }
 
+    if (uniqueCandidates.length === 0) {
+      if (duplicateCount > 0) {
+        this.errorMessage.set('Selected file(s) are already in the workspace.');
+      }
+      return;
+    }
+
+    const existingBytes = existing.reduce((sum, f) => sum + f.sizeBytes, 0);
+    const batchCheck = validateUploadBatch(uniqueCandidates, {
+      limits: this.uploadLimits,
+      existingCount: existing.length,
+      existingBytes
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
+
+    const validated: ValidatedWordFile[] = [];
+    for (const f of batchCheck.accepted) {
       try {
         const v = await this.wordToPdfService.validateFile(f);
         if (v.isValid) {
@@ -114,18 +147,15 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
         } else {
           this.errorMessage.set(v.error || `Invalid document: ${f.name}`);
         }
-      } catch (err) {
+      } catch {
         this.errorMessage.set(`Failed to validate file: ${f.name}`);
       }
     }
 
     if (validated.length > 0) {
-      const combined = [...existing, ...validated];
-      if (combined.length > 10) {
-        this.errorMessage.set('Maximum 10 files allowed per conversion. Extra files were excluded.');
-        this.selectedFiles.set(combined.slice(0, 10));
-      } else {
-        this.selectedFiles.set(combined);
+      this.selectedFiles.set([...existing, ...validated]);
+      if (duplicateCount > 0 && !this.errorMessage()) {
+        this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
       }
       this.currentState.set('organize');
       this.layoutService.hideFooter();

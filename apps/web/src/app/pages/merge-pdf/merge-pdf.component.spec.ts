@@ -122,4 +122,20 @@ describe('MergePdfComponent Integration Test', () => {
     expect(component.mergeResult()).toBeNull();
     expect(revokeSpy).toHaveBeenCalledWith(blobUrl);
   });
+
+  it('enforces max file count (30) and max file size (50 MB) limits', async () => {
+    const tooMany = Array.from({ length: 31 }, (_, i) => {
+      const f = new File(['%PDF-1.7'], `doc-${i}.pdf`, { type: 'application/pdf', lastModified: 1000 + i });
+      return f;
+    });
+    await component.onFilesAdded(tooMany);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('Maximum 30 PDF files');
+
+    const oversized = new File(['%PDF-1.7'], 'huge.pdf', { type: 'application/pdf', lastModified: 2000 });
+    Object.defineProperty(oversized, 'size', { value: 55 * 1024 * 1024 });
+    await component.onFilesAdded([oversized]);
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('50 MB');
+  });
 });

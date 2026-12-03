@@ -18,6 +18,11 @@ import { DropzoneComponent } from '../../shared/components/dropzone/dropzone.com
 import { ProcessingStateComponent } from '../../shared/components/processing-state/processing-state.component';
 import { ResultViewComponent } from '../../shared/components/result-view/result-view.component';
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 
 type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -43,6 +48,7 @@ export class PdfToExcelComponent implements OnInit, OnDestroy {
   private currentRunId = 0;
 
   readonly Math = Math;
+  readonly uploadLimits = getToolUploadLimits('pdf-to-excel');
 
   readonly currentState = signal<WorkspaceState>('upload');
   readonly selectedFiles = signal<ValidatedPdfFile[]>([]);
@@ -176,12 +182,17 @@ export class PdfToExcelComponent implements OnInit, OnDestroy {
     return `${f.name}|${f.size}|${f.lastModified}`;
   }
 
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
   async onFilesAdded(files: File[]): Promise<void> {
     if (!files || files.length === 0) return;
     this.errorMessage.set(null);
 
     const validated: ValidatedPdfFile[] = [];
     const existingKeys = new Set(this.selectedFiles().map(f => this.fileKey(f.file)));
+    const uniqueCandidates: File[] = [];
     let duplicatesSkipped = 0;
 
     for (const f of files) {
@@ -191,9 +202,31 @@ export class PdfToExcelComponent implements OnInit, OnDestroy {
         continue;
       }
       existingKeys.add(key);
+      uniqueCandidates.push(f);
+    }
 
+    if (duplicatesSkipped > 0 && uniqueCandidates.length === 0) {
+      this.errorMessage.set('Duplicate file(s) skipped: already added to workspace.');
+      return;
+    }
+
+    const existing = this.selectedFiles();
+    const existingBytes = existing.reduce((sum, f) => sum + f.sizeBytes, 0);
+    const batchCheck = validateUploadBatch(uniqueCandidates, {
+      limits: this.uploadLimits,
+      existingCount: existing.length,
+      existingBytes
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
+
+    for (const f of batchCheck.accepted) {
       try {
-        const v = await this.excelService.validatePdf(f);
+        const v = await this.excelService.validatePdf(f, {
+          maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
+        });
         if (v.isValid) {
           validated.push(v);
         } else {
@@ -202,11 +235,6 @@ export class PdfToExcelComponent implements OnInit, OnDestroy {
       } catch {
         this.errorMessage.set(`Failed to validate file: ${f.name}`);
       }
-    }
-
-    if (duplicatesSkipped > 0 && validated.length === 0) {
-      this.errorMessage.set('Duplicate file(s) skipped: already added to workspace.');
-      return;
     }
 
     if (validated.length > 0) {
@@ -248,24 +276,42 @@ export class PdfToExcelComponent implements OnInit, OnDestroy {
   async onMoreFilesAdded(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
+    const rawFiles = Array.from(input.files);
+    input.value = '';
 
     const current = [...this.selectedFiles()];
     const currentMap = new Map(this.fileAnalysisMap());
     const existingKeys = new Set(current.map(f => this.fileKey(f.file)));
+    const uniqueCandidates: File[] = [];
     let hasInvalid = false;
     let duplicatesSkipped = 0;
 
-    for (let i = 0; i < input.files.length; i++) {
-      const file = input.files[i];
+    for (const file of rawFiles) {
       const key = this.fileKey(file);
       if (existingKeys.has(key)) {
         duplicatesSkipped++;
         continue;
       }
       existingKeys.add(key);
+      uniqueCandidates.push(file);
+    }
 
+    const existingBytes = current.reduce((sum, f) => sum + f.sizeBytes, 0);
+    const batchCheck = validateUploadBatch(uniqueCandidates, {
+      limits: this.uploadLimits,
+      existingCount: current.length,
+      existingBytes
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
+
+    for (const file of batchCheck.accepted) {
       try {
-        const v = await this.excelService.validatePdf(file);
+        const v = await this.excelService.validatePdf(file, {
+          maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
+        });
         if (v.isValid) {
           current.push(v);
           try {
@@ -300,7 +346,6 @@ export class PdfToExcelComponent implements OnInit, OnDestroy {
 
     this.selectedFiles.set(current);
     this.fileAnalysisMap.set(currentMap);
-    input.value = '';
   }
 
   removeFile(id: string): void {

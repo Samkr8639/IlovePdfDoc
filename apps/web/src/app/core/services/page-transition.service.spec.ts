@@ -82,6 +82,25 @@ describe('PageTransitionService', () => {
     vi.advanceTimersByTime(600);
   });
 
+  it('plays route curtain with PDFTAILOR STUDIO metadata when navigating back Home from a tool page', async () => {
+    vi.useFakeTimers();
+    service.markInitialNavigation('/merge-pdf');
+
+    expect(service.shouldRunToolRouteCurtain('/')).toBe(true);
+    const promise = service.runToolRouteCurtain('/');
+    expect(service.isCurtainActive()).toBe(true);
+    expect(service.curtainEyebrow()).toBe('PDFTAILOR STUDIO');
+    expect(service.curtainTitle()).toBe('All PDF Tools');
+
+    vi.advanceTimersByTime(1100);
+    await promise;
+
+    service.abortToolRouteCurtain();
+    vi.advanceTimersByTime(600);
+    service.markInitialNavigation('/');
+    expect(service.shouldRunToolRouteCurtain('/')).toBe(false);
+  });
+
   it('covers viewport with workspace 4-column curtain before releasing to hideFooter()', async () => {
     vi.useFakeTimers();
 

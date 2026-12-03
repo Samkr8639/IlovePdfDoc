@@ -37,8 +37,14 @@
       <!-- UPLOADER COMPONENT -->
       <div class="hero-dropzone-wrap">
         <app-dropzone title="Select PDF files" subtitle="or drop PDFs here" acceptedTypes=".pdf,application/pdf"
-          [multiple]="true" limitInfo="Max 100 MB • Up to 500 pages"
-          (filesSelected)="onFilesAdded($event)"></app-dropzone>
+          [multiple]="true"
+          [validateOnSelect]="true"
+          [maxFiles]="uploadLimits.maxFiles"
+          [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+          [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+          [limitInfo]="uploadLimits.limitInfo"
+          (filesSelected)="onFilesAdded($event)"
+          (validationRejected)="onUploadRejected($event)"></app-dropzone>
       </div>
     </div>
   </section>

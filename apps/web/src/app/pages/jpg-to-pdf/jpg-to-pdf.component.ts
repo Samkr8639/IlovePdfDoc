@@ -6,6 +6,7 @@ import {
   OnDestroy,
   signal,
   computed,
+  viewChild,
   ChangeDetectionStrategy
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -18,6 +19,10 @@ import { ProcessingStateComponent } from '../../shared/components/processing-sta
 import { ResultViewComponent } from '../../shared/components/result-view/result-view.component';
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
 import { MergeResult } from '../../core/services/browser-pdf.service';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits
+} from '../../core/utils/upload-limits';
 import { ImageProbeService } from '../../core/services/jpg-to-pdf/image-probe.service';
 import {
   PageLayoutService,
@@ -39,8 +44,9 @@ import {
 
 export type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
-const MAX_IMAGES_COUNT = 300;
-const MAX_TOTAL_SIZE_BYTES = 600 * 1024 * 1024; // 600 MB
+const JPG_TO_PDF_LIMITS = getToolUploadLimits('jpg-to-pdf');
+const MAX_IMAGES_COUNT = JPG_TO_PDF_LIMITS.maxFiles;
+const MAX_TOTAL_SIZE_BYTES = JPG_TO_PDF_LIMITS.maxTotalSizeBytes;
 
 @Component({
   selector: 'app-jpg-to-pdf',
@@ -68,6 +74,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   private abortController: AbortController | null = null;
   private thumbnailUrls = new Set<string>();
   private resultObjectUrl: string | null = null;
+  private readonly dropzoneRef = viewChild(DropzoneComponent);
 
   // Workspace lifecycle
   readonly currentState = signal<WorkspaceState>('upload');
@@ -75,6 +82,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   readonly errorMessage = signal<string | null>(null);
   readonly warnings = signal<string[]>([]);
   readonly infoNotice = signal<string | null>(null);
+  readonly orientationNotice = signal<string | null>(null);
   readonly showClearConfirm = signal<boolean>(false);
   readonly isWorkspaceDragOver = signal<boolean>(false);
 
@@ -88,6 +96,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   // Mobile sidebar controls
   readonly isSidePanelOpen = signal<boolean>(false);
   readonly showAdvanced = signal<boolean>(false);
+  readonly uploadLimits = JPG_TO_PDF_LIMITS;
 
   // Conversion options
   readonly options = signal<JpgToPdfOptions>({
@@ -136,6 +145,31 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
       return this.pageLayoutService.validateOptions(this.options());
     }
     return { hasErrors: false };
+  });
+
+  readonly isSameAsImageSize = computed(() => this.options().pageSize === 'same-as-image');
+
+  readonly customPageMinValue = computed(() => {
+    const unit = this.options().customPageUnit;
+    return unit === 'in' ? 0.2 : unit === 'mm' ? 4 : 10;
+  });
+
+  readonly effectiveCustomDimNote = computed<string | null>(() => {
+    const opts = this.options();
+    if (opts.pageSize !== 'custom') return null;
+    const w = Number(opts.customPageWidth);
+    const h = Number(opts.customPageHeight);
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0 || w === h) return null;
+    if (opts.orientation === 'portrait' && w > h) {
+      return `Portrait orientation outputs ${h} × ${w} ${opts.customPageUnit}.`;
+    }
+    if (opts.orientation === 'landscape' && w < h) {
+      return `Landscape orientation outputs ${h} × ${w} ${opts.customPageUnit}.`;
+    }
+    if (opts.orientation === 'auto') {
+      return 'Auto orientation matches each image’s landscape/portrait direction.';
+    }
+    return null;
   });
 
   @HostListener('window:paste', ['$event'])
@@ -229,38 +263,61 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
 
     const processedItems: JpgToPdfImageItem[] = [];
     const localWarnings: string[] = [];
-    const seenKeys = new Set<string>(currentList.map((existing) => `${existing.name}::${existing.sizeBytes}`));
+    const seenKeys = new Set<string>(
+      currentList.map((existing) => `${existing.name}::${existing.sizeBytes}::${existing.file.lastModified}`)
+    );
 
-    for (const rawFile of files) {
-      const file =
-        !rawFile.name || rawFile.name.trim().length === 0
-          ? this.normalizePastedFileName(rawFile, processedItems.length + 1)
-          : rawFile;
-      const dedupeKey = `${file.name}::${file.size}`;
+    const normalizedInputs = files.map((rawFile, idx) =>
+      !rawFile.name || rawFile.name.trim().length === 0
+        ? this.normalizePastedFileName(rawFile, idx + 1)
+        : rawFile
+    );
+
+    // Filter out duplicates upfront while preserving input order before parallel probing
+    const uniqueCandidates: Array<{ file: File; dedupeKey: string }> = [];
+    for (const file of normalizedInputs) {
+      const dedupeKey = `${file.name}::${file.size}::${file.lastModified}`;
       if (seenKeys.has(dedupeKey)) {
         localWarnings.push(`"${file.name}" was already added and was skipped.`);
         continue;
       }
-
-      const probe = await this.imageProbeService.probeImage(file);
-      if (!probe.isValid) {
-        localWarnings.push(`"${file.name}": ${probe.error}`);
-        continue;
-      }
-
       seenKeys.add(dedupeKey);
-      const objectUrl = URL.createObjectURL(file);
-      this.thumbnailUrls.add(objectUrl);
+      uniqueCandidates.push({ file, dedupeKey });
+    }
 
-      processedItems.push({
-        id: `img-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
-        file,
-        name: file.name,
-        sizeBytes: file.size,
-        thumbnailUrl: objectUrl,
-        probe,
-        manualRotationDeg: 0
-      });
+    // Probe headers concurrently in bounded chunks so large batches stay well below transition timeouts
+    const PROBE_CONCURRENCY = 6;
+    for (let i = 0; i < uniqueCandidates.length; i += PROBE_CONCURRENCY) {
+      const chunk = uniqueCandidates.slice(i, i + PROBE_CONCURRENCY);
+      const probes = await Promise.all(
+        chunk.map(({ file }) => this.imageProbeService.probeImage(file))
+      );
+
+      for (let j = 0; j < chunk.length; j++) {
+        const file = chunk[j].file;
+        const probe = probes[j];
+        if (!probe.isValid) {
+          localWarnings.push(`"${file.name}": ${probe.error}`);
+          continue;
+        }
+
+        if (probe.isAnimated) {
+          localWarnings.push(`"${file.name}": Animated image detected — only the first frame will appear in the PDF.`);
+        }
+
+        const objectUrl = URL.createObjectURL(file);
+        this.thumbnailUrls.add(objectUrl);
+
+        processedItems.push({
+          id: `img-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+          file,
+          name: file.name,
+          sizeBytes: file.size,
+          thumbnailUrl: objectUrl,
+          probe,
+          manualRotationDeg: 0
+        });
+      }
     }
 
     if (localWarnings.length > 0) {
@@ -274,8 +331,25 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
       this.currentState.set('organize');
       this.layoutService.hideFooter();
     } else if (localWarnings.length > 0) {
-      this.errorMessage.set(localWarnings[0]);
+      if (this.currentState() === 'upload') {
+        this.dropzoneRef()?.resetState();
+        this.errorMessage.set(localWarnings[0]);
+        this.warnings.set([]);
+      }
     }
+  }
+
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
+  onDropzoneRejected(rejectedFiles: File[]): void {
+    if (!rejectedFiles || rejectedFiles.length === 0) return;
+    const names = rejectedFiles.slice(0, 2).map((f) => `"${f.name}"`).join(', ');
+    const extra = rejectedFiles.length > 2 ? ` (+${rejectedFiles.length - 2} more)` : '';
+    this.errorMessage.set(
+      `Unsupported image file ${names}${extra}. Please choose JPG, PNG, WebP, GIF, or BMP images.`
+    );
   }
 
   private normalizePastedFileName(file: File, fallbackIndex: number): File {
@@ -421,6 +495,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
 
   // Toolbar Actions
   sortByName(direction: 'asc' | 'desc'): void {
+    if (this.selectedFiles().length < 2) return;
     const list = [...this.selectedFiles()];
     list.sort((a, b) => {
       const cmp = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
@@ -433,6 +508,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   }
 
   reverseOrder(): void {
+    if (this.selectedFiles().length < 2) return;
     const list = [...this.selectedFiles()].reverse();
     this.selectedFiles.set(list);
   }
@@ -468,14 +544,16 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     // Switching directly to Portrait/Landscape from "Same as image" upgrades page size to A4
     if (this.options().pageSize === 'same-as-image' && orientation !== 'auto') {
       this.updateOptions({ pageSize: 'a4', orientation });
-      this.infoNotice.set('Switched page size to A4 so Portrait/Landscape orientation applies.');
+      this.orientationNotice.set('Switched Page size to A4 so Portrait/Landscape orientation applies.');
       return;
     }
+    this.orientationNotice.set(null);
     this.updateOptions({ orientation });
   }
 
   setPageSize(pageSize: PageSizeOption): void {
     this.infoNotice.set(null);
+    this.orientationNotice.set(null);
     if (pageSize === 'same-as-image') {
       this.updateOptions({ pageSize, orientation: 'auto' });
       return;
@@ -580,7 +658,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     } catch (err: any) {
       if (err?.name === 'AbortError') {
         this.currentState.set('organize');
-        this.errorMessage.set('Conversion cancelled by user.');
+        this.infoNotice.set('Conversion cancelled.');
       } else {
         this.currentState.set('organize');
         this.errorMessage.set(err?.message || 'An error occurred during PDF conversion.');
@@ -599,20 +677,6 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     this.isProcessing.set(false);
   }
 
-  downloadResult(): void {
-    const res = this.buildResult();
-    if (!res) return;
-
-    const url = URL.createObjectURL(res.blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = res.downloadFilename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
   resetWorkspace(): void {
     this.cancelProcessing();
     this.cleanupThumbnails();
@@ -621,6 +685,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     this.errorMessage.set(null);
     this.warnings.set([]);
     this.infoNotice.set(null);
+    this.orientationNotice.set(null);
     this.showClearConfirm.set(false);
     this.isWorkspaceDragOver.set(false);
     this.buildResult.set(null);

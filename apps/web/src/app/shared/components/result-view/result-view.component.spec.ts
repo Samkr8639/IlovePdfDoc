@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ResultViewComponent } from './result-view.component';
 import { MergeResult } from '../../../core/services/browser-pdf.service';
 
@@ -123,5 +123,53 @@ describe('ResultViewComponent with Document Layout Viewer', () => {
     const callout = fixture.nativeElement.querySelector('.low-savings-callout[role="alert"]');
     expect(callout).toBeTruthy();
     expect(callout.textContent).toContain('This PDF is mostly text and already well optimised.');
+  });
+
+  it('should label ZIP archive output count as PDF Files rather than Pages', () => {
+    const zipResult: MergeResult = {
+      blob: new Blob(['zip'], { type: 'application/zip' }),
+      url: 'blob:http://localhost:4200/images.zip',
+      filename: 'images.zip',
+      pageCount: 3,
+      sizeBytes: 12000,
+      formattedSize: '12.0 KB'
+    };
+    fixture.componentRef.setInput('result', zipResult);
+    fixture.detectChanges();
+
+    const pagePill = fixture.nativeElement.querySelector('.page-pill');
+    expect(pagePill?.textContent?.trim()).toBe('3 PDF Files');
+    expect(fixture.nativeElement.querySelector('.preview-pill-btn')).toBeNull();
+  });
+
+  it('renders a simplified action bar without fake Drive/Dropbox/Copy Link/share footer clutter', () => {
+    const primaryDownload = fixture.nativeElement.querySelector('a.prime-download-btn.download-btn');
+    const restartBtn = fixture.nativeElement.querySelector('.restart-btn');
+    expect(primaryDownload).toBeTruthy();
+    expect(restartBtn).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.drive-btn')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.dropbox-btn')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.link-btn')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.spread-word-section')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('.tool-recommend-card').length).toBe(4);
+  });
+
+  it('excludes the active route from recommended next tools', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ResultViewComponent],
+      providers: [provideRouter([{ path: 'compress-pdf', component: ResultViewComponent }])]
+    }).compileComponents();
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/compress-pdf');
+
+    const scopedFixture = TestBed.createComponent(ResultViewComponent);
+    scopedFixture.componentRef.setInput('result', mockDocxResult);
+    scopedFixture.detectChanges();
+
+    const recs = scopedFixture.componentInstance.recommendedTools();
+    expect(recs.length).toBe(4);
+    expect(recs.some(t => t.route === '/compress-pdf')).toBe(false);
   });
 });

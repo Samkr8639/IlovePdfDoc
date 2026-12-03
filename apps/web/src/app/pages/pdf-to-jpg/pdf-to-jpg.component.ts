@@ -31,6 +31,11 @@ import { DropzoneComponent } from '../../shared/components/dropzone/dropzone.com
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
 import { ProcessingStateComponent } from '../../shared/components/processing-state/processing-state.component';
 import { PtAdSlotComponent } from '../../shared/components/pt-ad-slot/pt-ad-slot.component';
+import {
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../core/utils/upload-limits';
 
 export type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -77,6 +82,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
   readonly currentState = signal<WorkspaceState>('upload');
   readonly selectedFiles = signal<SelectedPdfFile[]>([]);
   readonly errorMessage = signal<string | null>(null);
+  readonly uploadLimits = getToolUploadLimits('pdf-to-jpg');
 
   // Conversion mode: 'convert_pages' (Mode A) or 'extract_images' (Mode B)
   readonly mode = signal<PdfToJpgMode>('convert_pages');
@@ -239,48 +245,59 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     }
   }
 
+  onUploadRejected(event: UploadRejectionEvent): void {
+    this.errorMessage.set(event.message);
+  }
+
   onFilesSelected(files: File[]): void {
     if (!files || files.length === 0) return;
     this.errorMessage.set(null);
 
-    // Reject duplicate files by name + size + lastModified
-    const currentFiles = this.selectedFiles();
-    const newFiles: SelectedPdfFile[] = [];
-
-    for (const f of files) {
-      if (!f.name.toLowerCase().endsWith('.pdf') && f.type !== 'application/pdf') {
-        this.errorMessage.set(`"${f.name}" is not a PDF file. Please upload standard PDF documents.`);
-        return;
-      }
-      if (f.size > 200 * 1024 * 1024) {
-        this.errorMessage.set(`"${f.name}" exceeds the maximum allowed file size of 200 MB.`);
-        return;
-      }
-      const isDuplicate = currentFiles.some(
-        (cf) => cf.name === f.name && cf.sizeBytes === f.size && cf.file.lastModified === f.lastModified
-      );
-      if (isDuplicate) {
-        this.errorMessage.set(`"${f.name}" has already been added.`);
-        continue;
-      }
-
-      newFiles.push({
-        id: `pdf-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        file: f,
-        name: f.name,
-        sizeBytes: f.size,
-        formattedSize: this.formatBytes(f.size)
-      });
+    if (files.length > this.uploadLimits.maxFiles) {
+      this.errorMessage.set(`Only ${this.uploadLimits.maxFiles} PDF file can be opened at a time.`);
+      return;
     }
 
-    if (newFiles.length === 0) return;
+    const currentFiles = this.selectedFiles();
+    const f = files[0];
+    if (!f.name.toLowerCase().endsWith('.pdf') && f.type !== 'application/pdf') {
+      this.errorMessage.set(`"${f.name}" is not a PDF file. Please upload standard PDF documents.`);
+      return;
+    }
 
-    this.selectedFiles.update((curr) => [...curr, ...newFiles]);
+    const batchCheck = validateUploadBatch([f], {
+      limits: this.uploadLimits,
+      replaceExisting: true
+    });
+    if (!batchCheck.valid) {
+      this.errorMessage.set(batchCheck.error);
+      return;
+    }
+
+    const isDuplicate = currentFiles.some(
+      (cf) => cf.name === f.name && cf.sizeBytes === f.size && cf.file.lastModified === f.lastModified
+    );
+    if (isDuplicate) {
+      this.errorMessage.set(`"${f.name}" has already been added.`);
+      return;
+    }
+
+    const nextFile: SelectedPdfFile = {
+      id: `pdf-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      file: f,
+      name: f.name,
+      sizeBytes: f.size,
+      formattedSize: this.formatBytes(f.size)
+    };
+
+    // Single-document workspace: "Change file" replaces the active document cleanly
+    this.cleanupThumbnails();
+    this.selectedFiles.set([nextFile]);
     this.currentState.set('organize');
     this.layoutService.hideFooter();
 
     // Load PDF details for primary file
-    this.loadPrimaryPdfDetails(newFiles[0].file);
+    this.loadPrimaryPdfDetails(nextFile.file);
   }
 
   private async loadPrimaryPdfDetails(file: File, password?: string): Promise<void> {

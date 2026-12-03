@@ -103,8 +103,9 @@ export class BrowserPdfService {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
   }
 
-  async validatePdf(file: File): Promise<ValidatedPdfFile> {
+  async validatePdf(file: File, options?: { maxFileSizeBytes?: number }): Promise<ValidatedPdfFile> {
     const id = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    const maxFileSizeBytes = options?.maxFileSizeBytes ?? 50 * 1024 * 1024;
     const baseInfo = {
       id,
       file,
@@ -121,6 +122,25 @@ export class BrowserPdfService {
         pageCount: 0,
         isValid: false,
         error: 'Unsupported file type. Only PDF documents (.pdf) are allowed.'
+      };
+    }
+
+    if (file.size === 0) {
+      return {
+        ...baseInfo,
+        pageCount: 0,
+        isValid: false,
+        error: `File "${file.name}" is empty (0 bytes).`
+      };
+    }
+
+    if (maxFileSizeBytes > 0 && file.size > maxFileSizeBytes) {
+      const limitMb = Math.round((maxFileSizeBytes / (1024 * 1024)) * 10) / 10;
+      return {
+        ...baseInfo,
+        pageCount: 0,
+        isValid: false,
+        error: `"${file.name}" (${baseInfo.formattedSize}) exceeds the maximum allowed file size of ${limitMb} MB.`
       };
     }
 

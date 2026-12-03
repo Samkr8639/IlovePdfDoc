@@ -83,7 +83,7 @@ export class PageTransitionService {
     );
   }
 
-  /** True when navigating in-app from another route onto a tool upload route. */
+  /** True when navigating in-app from another route onto a tool upload route or Home ('/'). */
   shouldRunToolRouteCurtain(targetUrl: string): boolean {
     if (!this.hasCompletedInitialNavigation || !this.canAnimateTransitions()) {
       return false;
@@ -93,7 +93,7 @@ export class PageTransitionService {
   }
 
   /**
-   * Transition 1 (Cover): Navigating from Home / any page to a tool's Upload Hero.
+   * Transition 1 (Cover): Navigating between Home and tool pages cleanly under the 4-column curtain.
    */
   runToolRouteCurtain(targetUrl: string): Promise<void> {
     if (!this.shouldRunToolRouteCurtain(targetUrl)) {
@@ -101,15 +101,22 @@ export class PageTransitionService {
     }
 
     const cleanPath = this.normalizePath(targetUrl);
-    const tool = this.toolRegistry.getToolByRoute(cleanPath);
-    const eyebrow = tool ? (CATEGORY_LABELS[tool.category] || 'PDF STUDIO') : 'PDF STUDIO';
-    const title = tool?.name || this.formatRouteFallbackTitle(cleanPath);
+    const isHomeRoute = cleanPath === '/';
+    const tool = isHomeRoute ? undefined : this.toolRegistry.getToolByRoute(cleanPath);
+    const eyebrow = isHomeRoute
+      ? 'PDFTAILOR STUDIO'
+      : tool
+        ? (CATEGORY_LABELS[tool.category] || 'PDF STUDIO')
+        : 'PDF STUDIO';
+    const title = isHomeRoute
+      ? 'All PDF Tools'
+      : tool?.name || this.formatRouteFallbackTitle(cleanPath);
 
     return this.playCurtainCover('route', eyebrow, title);
   }
 
   /**
-   * Transition 1 (Reveal): Lifts the curtain once the newly navigated tool Hero mounts underneath.
+   * Transition 1 (Reveal): Lifts the curtain once the newly navigated tool Hero or Home Hero mounts underneath.
    */
   completeToolRouteCurtain(mainContentEl: HTMLElement | null): void {
     if (!this.isCurtainActive() || this.activeMode !== 'route') {
@@ -118,7 +125,7 @@ export class PageTransitionService {
 
     this.scheduleCurtainReveal(
       mainContentEl,
-      '.unified-hero-section .tool-h1, .unified-hero-section .hero-subtitle, .unified-hero-section .tool-lead, .unified-hero-section .hero-dropzone-wrap',
+      '.unified-hero-section .tool-h1, .unified-hero-section .hero-subtitle, .unified-hero-section .tool-lead, .unified-hero-section .hero-dropzone-wrap, .hero-section .hero-kicker-wrap, .hero-section .hero-headline, .hero-section .hero-cta-row, .hero-section .hero-subhead, .hero-section .hero-trust-row, .hero-section .hero-right-col',
       85
     );
   }

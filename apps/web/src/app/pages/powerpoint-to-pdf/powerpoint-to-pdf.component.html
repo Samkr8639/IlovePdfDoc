@@ -32,8 +32,13 @@
             [subtitle]="'or drop PPTX, PPT, PPS, ODP presentations here'"
             [acceptedTypes]="'.pptx,.ppt,.ppsx,.pps,.pptm,.odp,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.oasis.opendocument.presentation'"
             [multiple]="true"
-            [limitInfo]="'Up to 10 presentations • 100 MB each'"
+            [validateOnSelect]="true"
+            [maxFiles]="uploadLimits.maxFiles"
+            [maxFileSizeBytes]="uploadLimits.maxFileSizeBytes"
+            [maxTotalSizeBytes]="uploadLimits.maxTotalSizeBytes"
+            [limitInfo]="uploadLimits.limitInfo"
             (filesSelected)="onFilesAdded($event)"
+            (validationRejected)="onUploadRejected($event)"
           ></app-dropzone>
         </div>
       </div>

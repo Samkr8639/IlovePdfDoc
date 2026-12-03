@@ -14,6 +14,12 @@ import {
 import { Router } from '@angular/router';
 import { PageTransitionService } from '../../../core/services/page-transition.service';
 import { ToolRegistryService } from '../../../core/services/tool-registry.service';
+import {
+  ToolUploadLimits,
+  UploadRejectionEvent,
+  getToolUploadLimits,
+  validateUploadBatch
+} from '../../../core/utils/upload-limits';
 
 export interface UploadProgressItem {
   name: string;
@@ -153,13 +159,19 @@ export class DropzoneComponent {
   readonly buttonLabel = input<string>('Select PDF file');
   readonly acceptedTypes = input<string>('.pdf,application/pdf');
   readonly multiple = input<boolean>(true);
-  readonly limitInfo = input<string>('Max 5 files, 800MB each');
+  readonly validateOnSelect = input<boolean>(false);
+  readonly maxFiles = input<number | null>(null);
+  readonly maxFileSizeBytes = input<number | null>(null);
+  readonly maxTotalSizeBytes = input<number | null>(null);
+  readonly limitInfo = input<string>('');
   readonly ariaLabel = input<string>('Upload documents dropzone');
   readonly toolName = input<string>('');
   readonly toolDescription = input<string>('');
   readonly showBottomActions = input<boolean>(false);
 
   readonly filesSelected = output<File[]>();
+  readonly filesRejected = output<File[]>();
+  readonly validationRejected = output<UploadRejectionEvent>();
 
   /* ---------- template state ---------- */
   readonly isDragOver = signal<boolean>(false);
@@ -213,6 +225,30 @@ export class DropzoneComponent {
     }
     const tool = this.toolRegistry?.getToolByRoute(this.currentRoute());
     return tool?.shortDescription || this.title() || 'Upload and process documents';
+  });
+
+  readonly resolvedLimits = computed<ToolUploadLimits>(() => {
+    const tool = this.toolRegistry?.getToolByRoute(this.currentRoute());
+    const base = getToolUploadLimits(tool);
+    const maxFiles = this.maxFiles() ?? (!this.multiple() ? 1 : base.maxFiles);
+    const maxFileSizeBytes = this.maxFileSizeBytes() ?? base.maxFileSizeBytes;
+    const maxTotalSizeBytes =
+      this.maxTotalSizeBytes() ??
+      (maxFiles === 1 ? maxFileSizeBytes : Math.max(base.maxTotalSizeBytes, maxFileSizeBytes));
+    return getToolUploadLimits(tool, {
+      maxFiles,
+      maxFileSizeBytes,
+      maxTotalSizeBytes,
+      singleDocumentMode: maxFiles === 1
+    });
+  });
+
+  readonly displayedLimitInfo = computed(() => {
+    const explicit = this.limitInfo().trim();
+    if (explicit) {
+      return explicit;
+    }
+    return this.resolvedLimits().limitInfo;
   });
 
   /* ---------- internal (non-reactive) game state ---------- */
@@ -279,9 +315,7 @@ export class DropzoneComponent {
     this.isDragOver.set(false);
 
     if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
-      const files = Array.from(event.dataTransfer.files);
-      const toEmit = this.multiple() ? files : [files[0]];
-      this.prepareFileForLaunch(toEmit);
+      this.handleIncomingFiles(Array.from(event.dataTransfer.files));
     }
   }
 
@@ -289,10 +323,50 @@ export class DropzoneComponent {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files.length > 0) {
       const files = Array.from(input.files);
-      const toEmit = this.multiple() ? files : [files[0]];
       input.value = '';
-      this.prepareFileForLaunch(toEmit);
+      this.handleIncomingFiles(files);
     }
+  }
+
+  private handleIncomingFiles(files: File[]): void {
+    if (!this.validateOnSelect()) {
+      const sliced = this.multiple() ? files : [files[0]];
+      this.prepareFileForLaunch(sliced);
+      return;
+    }
+
+    const result = validateUploadBatch(files, {
+      limits: this.resolvedLimits(),
+      acceptedTypes: this.acceptedTypes()
+    });
+
+    if (!result.valid) {
+      const rejectedFiles = result.rejected.length > 0 ? result.rejected : files;
+      this.filesRejected.emit(rejectedFiles);
+      this.validationRejected.emit({
+        reason: result.reason ?? 'type',
+        files: rejectedFiles,
+        message: result.error || 'Selected files cannot be uploaded.'
+      });
+      return;
+    }
+
+    if (result.accepted.length > 0) {
+      this.prepareFileForLaunch(result.accepted);
+    }
+  }
+
+  /** Clears visual score/progress state when downstream header probing rejects all files. */
+  resetState(): void {
+    this.cleanup();
+    this.job = DEFAULT_JOB;
+    this.uploadedCount.set(0);
+    this.activeUpload.set(null);
+    this.hasBall.set(false);
+    this.phase.set('idle');
+    this.trail.set([]);
+    this.ballLabel.set(DEFAULT_NAME);
+    this.hideBall();
   }
 
   /**
