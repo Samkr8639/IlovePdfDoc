@@ -552,14 +552,14 @@
     "semantic_hash": ""
   },
   "apps/web/public/.well-known/ai-catalog.json": {
-    "mtime": 1796284800.0697622,
-    "seen": 1796284817.4802458,
+    "mtime": 1796285009.3860216,
+    "seen": 1796287703.7493088,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
   "apps/web/public/ai-catalog.json": {
-    "mtime": 1796284800.0702772,
-    "seen": 1796284817.480249,
+    "mtime": 1796285009.3860216,
+    "seen": 1796287703.749312,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
@@ -954,9 +954,9 @@
     "semantic_hash": "27940c348390afeff43e83b79f4b7aa0"
   },
   "apps/web/src/app/pages/edit-pdf/components/edit-pdf-hero/edit-pdf-hero.component.ts": {
-    "mtime": 1796284722.7929034,
-    "seen": 1796284817.4804115,
-    "ast_hash": "e1519e3f542ef7c537db6e8b4e747ebd",
+    "mtime": 1796286849.5674796,
+    "seen": 1796287703.7494621,
+    "ast_hash": "a1ad0f2ec8ecb5caab7298f061d85ef9",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/components/edit-pdf-top-nav/edit-pdf-top-nav.component.ts": {
@@ -1404,9 +1404,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/dropzone/dropzone.component.ts": {
-    "mtime": 1796284677.949761,
-    "seen": 1796284817.480529,
-    "ast_hash": "691d190c1063feb6b133c5850f308ff2",
+    "mtime": 1796286849.5771286,
+    "seen": 1796287703.7497776,
+    "ast_hash": "2e4a392a372d8c8c573224cc51b340de",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/file-list/file-list.component.ts": {
@@ -1676,14 +1676,14 @@
     "semantic_hash": ""
   },
   "apps/web/public/llms-full.txt": {
-    "mtime": 1796284800.069246,
-    "seen": 1796284817.4806259,
+    "mtime": 1796285009.3855057,
+    "seen": 1796287703.7499502,
     "ast_hash": "ea179d86a08f06b255683917d1727c8a",
     "semantic_hash": ""
   },
   "apps/web/public/llms.txt": {
-    "mtime": 1796284800.0685992,
-    "seen": 1796284817.4806273,
+    "mtime": 1796285009.384988,
+    "seen": 1796287703.7499526,
     "ast_hash": "87086b49e5f6f03066d2e274df3accc6",
     "semantic_hash": ""
   },
@@ -1820,9 +1820,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/dropzone/dropzone.component.html": {
-    "mtime": 1796284680.222104,
-    "seen": 1796284817.4806626,
-    "ast_hash": "0c43dac9b432d59a4efd3f86b76fb68a",
+    "mtime": 1796286849.575863,
+    "seen": 1796287703.750012,
+    "ast_hash": "0b2a338bb49abe32a550bdd69f810905",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/file-list/file-list.component.html": {
@@ -1940,9 +1940,9 @@
     "semantic_hash": ""
   },
   "docs/design.md": {
-    "mtime": 1796284741.4429595,
-    "seen": 1796284817.4806917,
-    "ast_hash": "ccf55de0154f034b233aad397222d3b9",
+    "mtime": 1796286849.5664766,
+    "seen": 1796287703.7500622,
+    "ast_hash": "db40afe14df5c0a0c812ea5edfdb8552",
     "semantic_hash": ""
   },
   "docs/edit-pdf-ocr.md": {
