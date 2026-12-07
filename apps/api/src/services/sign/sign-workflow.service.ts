@@ -8,7 +8,8 @@ import {
   CreateSignRequestSchema,
   SIGN_ERROR_CODES,
   SIGN_PDF_LIMITS,
-  SignFieldElement
+  SignFieldElement,
+  SignRequestStatus
 } from '@paperflow/contracts';
 import {
   appendCertificateOfCompletionPage,
@@ -136,8 +137,29 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+const REQUEST_TRANSITIONS: Record<SignRequestStatus, ReadonlySet<SignRequestStatus>> = {
+  draft: new Set(['in_progress', 'cancelled']),
+  in_progress: new Set(['completed', 'declined', 'cancelled', 'expired']),
+  completed: new Set(),
+  declined: new Set(),
+  cancelled: new Set(),
+  expired: new Set()
+};
+
+function assertRequestTransition(from: SignRequestStatus, to: SignRequestStatus): void {
+  if (REQUEST_TRANSITIONS[from]?.has(to)) return;
+  if (from === 'completed') {
+    throw new AppError(SIGN_ERROR_CODES.ALREADY_COMPLETED.status, SIGN_ERROR_CODES.ALREADY_COMPLETED.code, 'Completed requests cannot transition state.');
+  }
+  if (from === 'expired') {
+    throw new AppError(SIGN_ERROR_CODES.REQUEST_EXPIRED.status, SIGN_ERROR_CODES.REQUEST_EXPIRED.code, 'This signing request has expired.');
+  }
+  throw new AppError(SIGN_ERROR_CODES.REQUEST_CANCELLED.status, SIGN_ERROR_CODES.REQUEST_CANCELLED.code, 'This signing request is already closed.');
+}
+
 export class SignWorkflowService {
   private readonly otpLocks = new Map<string, Promise<unknown>>();
+  private maintenanceTimer?: NodeJS.Timeout;
 
   constructor(
     private readonly repo: SigningRequestRepository,
@@ -238,9 +260,11 @@ export class SignWorkflowService {
       const nowMs = Date.now();
       const verificationToken = generateToken256();
       await this.repo.saveOtpChallenge({
-        ...challenge,
+        email: challenge.email,
         codeHash: '',
         expiresAt: 0,
+        attempts: 0,
+        lockedUntil: undefined,
         verifiedAt: nowMs,
         verifiedExpiresAt: nowMs + SENDER_OTP_VERIFIED_TTL_MS,
         verificationTokenHash: hashSecretToken(verificationToken, 'sender-otp-session')
@@ -305,11 +329,10 @@ export class SignWorkflowService {
       throw new AppError(SIGN_ERROR_CODES.TOO_MANY_SIGNERS.status, SIGN_ERROR_CODES.TOO_MANY_SIGNERS.code, `Maximum ${SIGN_PDF_LIMITS.maxSigners} signers allowed.`);
     }
 
-    // Enforce sender email verification via bound, expiring OTP proof token when configured
-    let senderVerified = false;
+    // Non-destructive OTP check before parsing/validating PDF; consume only after validation passes
     if (options.requireVerifiedSenderOtp) {
-      senderVerified = await this.verifyAndConsumeSenderOtpProof(input.senderEmail, options.senderOtpToken, true);
-      if (!senderVerified) {
+      const precheck = await this.verifyAndConsumeSenderOtpProof(input.senderEmail, options.senderOtpToken, false);
+      if (!precheck) {
         throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Verify sender email via OTP before sending signature requests.');
       }
     }
@@ -342,6 +365,14 @@ export class SignWorkflowService {
     // Require at least one signature field overall
     if (!input.fields.some((f) => f.type === 'signature')) {
       throw new AppError(SIGN_ERROR_CODES.INVALID_OPTIONS.status, SIGN_ERROR_CODES.INVALID_OPTIONS.code, 'At least one signature field is required.');
+    }
+
+    let senderVerified = false;
+    if (options.requireVerifiedSenderOtp) {
+      senderVerified = await this.verifyAndConsumeSenderOtpProof(input.senderEmail, options.senderOtpToken, true);
+      if (!senderVerified) {
+        throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Verify sender email via OTP before sending signature requests.');
+      }
     }
 
     const requestId = crypto.randomUUID();
@@ -527,18 +558,28 @@ export class SignWorkflowService {
 
   async startSignerOtp(token: string): Promise<{ sent: boolean; expiresInSeconds: number; _devOtpCode?: string }> {
     const { req, signer } = await this.resolveActiveSignerByToken(token);
-    if (signer.otpLockedUntil && Date.now() < signer.otpLockedUntil) {
-      throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Too many invalid attempts. Request a new code later.');
-    }
-
     const code = String(crypto.randomInt(100000, 1000000));
     const codeHash = hashSecretToken(`${signer.id}:${code}`, 'signer-otp');
     const safeTitle = sanitiseHeaderValue(req.title, 120) || 'Document';
 
     await this.repo.withRequestLock(req.id, async (latest) => {
-      if (!latest) return;
+      if (!latest) {
+        throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signing request not found.');
+      }
+      assertRequestTransition(latest.status, 'completed');
+      if (Date.now() >= Date.parse(latest.expiresAt)) {
+        throw new AppError(SIGN_ERROR_CODES.REQUEST_EXPIRED.status, SIGN_ERROR_CODES.REQUEST_EXPIRED.code, 'This signing request has expired.');
+      }
       const target = latest.signers.find((s) => s.id === signer.id);
-      if (!target) return;
+      if (!target) {
+        throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signer not found.');
+      }
+      if (target.status === 'signed') {
+        throw new AppError(SIGN_ERROR_CODES.ALREADY_COMPLETED.status, SIGN_ERROR_CODES.ALREADY_COMPLETED.code, 'Signer has already completed this request.');
+      }
+      if (target.otpLockedUntil && Date.now() < target.otpLockedUntil) {
+        throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Too many invalid attempts. Request a new code later.');
+      }
       target.otpCodeHash = codeHash;
       target.otpExpiresAt = Date.now() + SIGNER_OTP_TTL_MS;
       target.otpAttempts = 0;
@@ -567,9 +608,16 @@ export class SignWorkflowService {
       if (!latest) {
         throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signing request not found.');
       }
+      assertRequestTransition(latest.status, 'completed');
+      if (Date.now() >= Date.parse(latest.expiresAt)) {
+        throw new AppError(SIGN_ERROR_CODES.REQUEST_EXPIRED.status, SIGN_ERROR_CODES.REQUEST_EXPIRED.code, 'This signing request has expired.');
+      }
       const signer = latest.signers.find((s) => s.id === initial.signer.id);
       if (!signer) {
         throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signer not found.');
+      }
+      if (signer.status === 'signed') {
+        throw new AppError(SIGN_ERROR_CODES.ALREADY_COMPLETED.status, SIGN_ERROR_CODES.ALREADY_COMPLETED.code, 'Signer has already completed this request.');
       }
       if (signer.otpLockedUntil && Date.now() < signer.otpLockedUntil) {
         throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Too many invalid attempts. Request a new code later.');
@@ -607,26 +655,30 @@ export class SignWorkflowService {
     const { req, signer } = await this.resolveActiveSignerByToken(token);
     const turn = this.computeWaitingOn(req, signer);
     const otpVerified = !req.requireSignerOtp || this.isSignerOtpVerified(signer, signerOtpToken);
+    let currentStatus = signer.status;
 
-    // Record 'opened' event atomically
-    await this.repo.withRequestLock(req.id, async (latest) => {
-      if (!latest) return;
-      const target = latest.signers.find((s) => s.id === signer.id);
-      if (!target) return;
-      if (target.status === 'sent') {
-        target.status = 'opened';
-        target.openedAt = nowIso();
-      }
-      latest.auditLog = appendAuditEntry(latest.auditLog, {
-        eventType: 'opened',
-        requestId: latest.id,
-        signerId: signer.id,
-        signerEmail: signer.email,
-        ip: meta.ip,
-        userAgent: meta.userAgent
+    // Record 'opened' event atomically only when turn & OTP gates allow access
+    if (turn.isYourTurn && otpVerified) {
+      await this.repo.withRequestLock(req.id, async (latest) => {
+        if (!latest) return;
+        const target = latest.signers.find((s) => s.id === signer.id);
+        if (!target) return;
+        if (target.status === 'sent') {
+          target.status = 'opened';
+          target.openedAt = nowIso();
+        }
+        currentStatus = target.status;
+        latest.auditLog = appendAuditEntry(latest.auditLog, {
+          eventType: 'opened',
+          requestId: latest.id,
+          signerId: signer.id,
+          signerEmail: signer.email,
+          ip: meta.ip,
+          userAgent: meta.userAgent
+        });
+        await this.repo.updateRequest(latest);
       });
-      await this.repo.updateRequest(latest);
-    });
+    }
 
     const assignedFields = req.fields.filter((f) => !f.signerId || f.signerId === signer.id);
     return {
@@ -645,7 +697,7 @@ export class SignWorkflowService {
         name: signer.name,
         email: signer.email,
         color: signer.color,
-        status: signer.status
+        status: currentStatus
       },
       isYourTurn: turn.isYourTurn,
       waitingOn: turn.waitingOn,
@@ -1080,8 +1132,9 @@ export class SignWorkflowService {
 
     return this.repo.withRequestLock(auth.id, async (latest) => {
       if (!latest) throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Request not found.');
-      if (latest.status !== 'in_progress') {
-        throw new AppError(SIGN_ERROR_CODES.ALREADY_COMPLETED.status, SIGN_ERROR_CODES.ALREADY_COMPLETED.code, 'Cannot resend completed/closed request.');
+      assertRequestTransition(latest.status, 'cancelled');
+      if (Date.now() >= Date.parse(latest.expiresAt)) {
+        throw new AppError(SIGN_ERROR_CODES.REQUEST_EXPIRED.status, SIGN_ERROR_CODES.REQUEST_EXPIRED.code, 'This signing request has expired.');
       }
       const signer = latest.signers.find((s) => s.id === signerId);
       if (!signer) {
@@ -1089,6 +1142,16 @@ export class SignWorkflowService {
       }
       if (signer.status === 'signed') {
         throw new AppError(SIGN_ERROR_CODES.ALREADY_COMPLETED.status, SIGN_ERROR_CODES.ALREADY_COMPLETED.code, 'Signer already signed.');
+      }
+      if (latest.order === 'sequential') {
+        const turn = this.computeWaitingOn(latest, signer);
+        if (!turn.isYourTurn) {
+          throw new AppError(
+            SIGN_ERROR_CODES.NOT_YOUR_TURN.status,
+            SIGN_ERROR_CODES.NOT_YOUR_TURN.code,
+            `Cannot invite or resend to '${signer.name}' before '${turn.waitingOn}' finishes signing.`
+          );
+        }
       }
       if (newEmail !== undefined) {
         const clean = newEmail.trim().toLowerCase();
@@ -1150,9 +1213,7 @@ export class SignWorkflowService {
 
     return this.repo.withRequestLock(auth.id, async (latest) => {
       if (!latest) throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Request not found.');
-      if (latest.status === 'completed') {
-        throw new AppError(SIGN_ERROR_CODES.ALREADY_COMPLETED.status, SIGN_ERROR_CODES.ALREADY_COMPLETED.code, 'Completed requests cannot be cancelled.');
-      }
+      assertRequestTransition(latest.status, 'cancelled');
 
       latest.status = 'cancelled';
       latest.cancelledAt = nowIso();
@@ -1366,5 +1427,17 @@ export class SignWorkflowService {
     if (Number.isFinite(retMs)) {
       this.scheduler.schedule(`sign:${record.id}:retention`, retMs, () => this.runExpiryAndRetentionSweep(Date.now()));
     }
+  }
+
+  /**
+   * Starts startup recovery and periodic expiry/retention sweeps for disk-persisted workflows.
+   */
+  startLifecycleMaintenance(intervalMs = 60_000): void {
+    if (this.maintenanceTimer) return;
+    void this.runExpiryAndRetentionSweep(Date.now()).catch(() => {});
+    this.maintenanceTimer = setInterval(() => {
+      void this.runExpiryAndRetentionSweep(Date.now()).catch(() => {});
+    }, intervalMs);
+    this.maintenanceTimer.unref?.();
   }
 }

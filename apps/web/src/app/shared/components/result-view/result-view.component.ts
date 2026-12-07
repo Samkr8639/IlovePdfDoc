@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import { MergeResult } from '../../../core/services/browser-pdf.service';
@@ -123,6 +123,13 @@ export class ResultViewComponent {
   });
 
   showPreview = signal<boolean>(false);
+
+  constructor() {
+    effect(() => {
+      this.result();
+      this.showPreview.set(false);
+    });
+  }
 
   recommendedTools = computed<NextToolRecommendation[]>(() => {
     const activeUrl = (this.router?.url || '').split(/[?#]/)[0].replace(/\/+$/, '');

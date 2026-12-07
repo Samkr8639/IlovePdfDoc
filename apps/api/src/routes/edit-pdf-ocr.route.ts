@@ -10,6 +10,7 @@ import {
 } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
 import { hasValidPremiumOcrToken } from '../middleware/premiumOcrGate';
+import { BoundedJobStore } from '../utils/job-store';
 import {
   executePdfOcrJob,
   OCR_CONCURRENCY
@@ -42,23 +43,27 @@ export interface OcrJobItem {
   abortController: AbortController;
 }
 
-export const ocrJobStore = new Map<string, OcrJobItem>();
+export const ocrJobStore = new BoundedJobStore<OcrJobItem>(
+  60,
+  128 * 1024 * 1024,
+  (evicted) => {
+    if (evicted.status === 'running' || evicted.status === 'queued') {
+      evicted.abortController.abort();
+      evicted.status = 'cancelled';
+    }
+  },
+  2 * 60 * 1000
+);
 let activeRunningJobs = 0;
 
 export function pruneExpiredOcrJobs(): void {
-  const now = Date.now();
-  for (const [id, job] of ocrJobStore.entries()) {
-    if (job.expiresAt <= now) {
-      if (job.status === 'running') {
-        job.abortController.abort();
-      }
-      ocrJobStore.delete(id);
+  ocrJobStore.pruneExpired((evicted) => {
+    if (evicted.status === 'running' || evicted.status === 'queued') {
+      evicted.abortController.abort();
+      evicted.status = 'cancelled';
     }
-  }
+  });
 }
-
-// Periodic cleanup every 2 minutes
-setInterval(pruneExpiredOcrJobs, 2 * 60 * 1000).unref?.();
 
 /**
  * Validates the uploaded PDF buffer
@@ -154,17 +159,7 @@ editPdfOcrRouter.post(
         throw new AppError(400, 'NO_FILES_UPLOADED', 'No PDF file was uploaded for OCR processing.');
       }
 
-      // Check server concurrency limit (enforces exact OCR_CONCURRENCY cap)
-      if (activeRunningJobs >= OCR_CONCURRENCY) {
-        res.setHeader('Retry-After', '30');
-        throw new AppError(
-          503,
-          'SERVER_BUSY',
-          'The OCR processing server is currently at maximum capacity. Please retry in 30 seconds.'
-        );
-      }
-
-      // Parse options
+      // Parse options before reserving worker slot
       let rawOptions = req.body.options;
       if (typeof rawOptions === 'string') {
         try {
@@ -207,63 +202,81 @@ editPdfOcrRouter.post(
         }
       }
 
-      // Validate PDF buffer
-      const pageCount = await validateOcrPdf(file.buffer, file.originalname);
+      // Reserve concurrency slot synchronously before awaiting PDF validation (closes TOCTOU bypass)
+      if (activeRunningJobs >= OCR_CONCURRENCY) {
+        res.setHeader('Retry-After', '30');
+        throw new AppError(
+          503,
+          'SERVER_BUSY',
+          'The OCR processing server is currently at maximum capacity. Please retry in 30 seconds.'
+        );
+      }
 
-      const jobId = crypto.randomUUID();
-      const abortController = new AbortController();
-
-      const job: OcrJobItem = {
-        id: jobId,
-        createdAt: Date.now(),
-        expiresAt: Date.now() + JOB_RETENTION_MS,
-        status: 'queued',
-        progress: 0,
-        page: 1,
-        pages: pageCount,
-        abortController
-      };
-
-      ocrJobStore.set(jobId, job);
-
-      // Start background processing
       activeRunningJobs++;
-      (async () => {
-        job.status = 'running';
-        try {
-          const result = await executePdfOcrJob(
-            file.buffer,
-            options,
-            jobId,
-            (progress, page, pages) => {
-              job.progress = progress;
-              job.page = page;
-              job.pages = pages;
-            },
-            abortController.signal
-          );
-          job.status = 'done';
-          job.progress = 100;
-          job.result = result;
-        } catch (err: unknown) {
-          if (abortController.signal.aborted) {
-            job.status = 'cancelled';
-            job.error = 'OCR processing was cancelled';
-          } else {
-            job.status = 'failed';
-            job.error = 'OCR processing failed for this document';
+      let jobLaunched = false;
+      try {
+        // Validate PDF buffer
+        const pageCount = await validateOcrPdf(file.buffer, file.originalname);
+
+        const jobId = crypto.randomUUID();
+        const abortController = new AbortController();
+
+        const job: OcrJobItem = {
+          id: jobId,
+          createdAt: Date.now(),
+          expiresAt: Date.now() + JOB_RETENTION_MS,
+          status: 'queued',
+          progress: 0,
+          page: 1,
+          pages: pageCount,
+          abortController
+        };
+
+        ocrJobStore.set(jobId, job, file.buffer.length);
+
+        // Start background processing
+        jobLaunched = true;
+        (async () => {
+          job.status = 'running';
+          try {
+            const result = await executePdfOcrJob(
+              file.buffer,
+              options,
+              jobId,
+              (progress, page, pages) => {
+                job.progress = progress;
+                job.page = page;
+                job.pages = pages;
+              },
+              abortController.signal
+            );
+            job.status = 'done';
+            job.progress = 100;
+            job.result = result;
+          } catch (err: unknown) {
+            if (abortController.signal.aborted) {
+              job.status = 'cancelled';
+              job.error = 'OCR processing was cancelled';
+            } else {
+              job.status = 'failed';
+              job.error = 'OCR processing failed for this document';
+            }
+          } finally {
+            activeRunningJobs = Math.max(0, activeRunningJobs - 1);
           }
-        } finally {
+        })();
+
+        res.status(202).json({
+          success: true,
+          data: {
+            jobId
+          }
+        });
+      } finally {
+        if (!jobLaunched) {
           activeRunningJobs = Math.max(0, activeRunningJobs - 1);
         }
-      })();
-
-      res.status(202).json({
-        success: true,
-        data: {
-          jobId
-        }
-      });
+      }
     } catch (err) {
       next(err);
     }
@@ -312,6 +325,10 @@ editPdfOcrRouter.get('/jobs/:id/result', (req: Request, res: Response, next: Nex
 
     if (!job) {
       throw new AppError(404, 'JOB_NOT_FOUND', `OCR job with ID '${jobId}' was not found or has expired.`);
+    }
+
+    if (job.status === 'cancelled') {
+      throw new AppError(409, 'JOB_CANCELLED', job.error || 'OCR job was cancelled.');
     }
 
     if (job.status === 'failed') {

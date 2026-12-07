@@ -242,6 +242,13 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   ];
 
   private wasMarqueeDragged = false;
+  private marqueeResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private modeSwitchTimer: ReturnType<typeof setTimeout> | null = null;
+  private guidedTourTimer: ReturnType<typeof setTimeout> | null = null;
+  private initialRenderTimer: ReturnType<typeof setTimeout> | null = null;
+  private highlightDragTimer: ReturnType<typeof setTimeout> | null = null;
+  private pdfLoadSeq = 0;
+  private ocrRunSeq = 0;
 
   private _pageCanvasRef?: ElementRef<HTMLCanvasElement>;
 
@@ -281,7 +288,6 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
   // Cached PDF.js document proxy for high-performance canvas page rendering
   private cachedPdfDoc: any = null;
-  private currentRenderTask: any = null;
 
   // Workspace Mode (Annotate vs In-Place Edit)
   readonly editorMode = signal<'annotate' | 'edit'>('annotate');
@@ -322,7 +328,6 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   readonly drawColor = signal<string>('var(--pt-teal-700)');
   readonly isDrawingActive = signal<boolean>(false);
   readonly activeDrawingPath = signal<string>('');
-  private isDrawing = false;
 
   // Highlight Properties
   readonly highlightColor = signal<string>('var(--pt-amber)');
@@ -438,9 +443,44 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.ocrService.cancel();
+    this.pdfLoadSeq++;
+    this.ocrRunSeq++;
+    this.clearEditorTimers();
+    void this.ocrService.cancel();
     this.pdfRendering.cancelAll();
+    if (this.cachedPdfDoc && typeof this.cachedPdfDoc.destroy === 'function') {
+      void Promise.resolve(this.cachedPdfDoc.destroy()).catch(() => undefined);
+    }
+    this.cachedPdfDoc = null;
     this.guidedTourService.skipTour();
+    this.layoutService.showFooter();
+  }
+
+  private clearEditorTimers(): void {
+    if (this.marqueeResetTimer) {
+      clearTimeout(this.marqueeResetTimer);
+      this.marqueeResetTimer = null;
+    }
+    if (this.modeSwitchTimer) {
+      clearTimeout(this.modeSwitchTimer);
+      this.modeSwitchTimer = null;
+    }
+    if (this.guidedTourTimer) {
+      clearTimeout(this.guidedTourTimer);
+      this.guidedTourTimer = null;
+    }
+    if (this.initialRenderTimer) {
+      clearTimeout(this.initialRenderTimer);
+      this.initialRenderTimer = null;
+    }
+    if (this.highlightDragTimer) {
+      clearTimeout(this.highlightDragTimer);
+      this.highlightDragTimer = null;
+    }
+    if (this.wheelResetTimer) {
+      clearTimeout(this.wheelResetTimer);
+      this.wheelResetTimer = null;
+    }
   }
 
   /**
@@ -499,7 +539,12 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   async loadPdfBytes(pdfBytes: Uint8Array, fileName: string): Promise<void> {
+    const loadSeq = ++this.pdfLoadSeq;
+    this.clearEditorTimers();
+
     const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    if (loadSeq !== this.pdfLoadSeq) return;
+
     const count = doc.getPageCount();
     const pageList: PageDimensions[] = [];
 
@@ -514,6 +559,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       });
     }
 
+    if (this.cachedPdfDoc && typeof this.cachedPdfDoc.destroy === 'function') {
+      void Promise.resolve(this.cachedPdfDoc.destroy()).catch(() => undefined);
+      this.cachedPdfDoc = null;
+    }
+
     this.currentPdfBytes.set(pdfBytes);
     this.currentFileName.set(fileName);
     this.pages.set(pageList);
@@ -526,36 +576,58 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     }
     this.elements.set([]);
     this.history.clear();
+    this.pageThumbnails.set(new Map());
+    this.areaSelectionService.clearSelection();
+    this.ocrSummaryToast.set(null);
+    this.lowConfidenceReviewWords.set([]);
+    this.editorMode.set('annotate');
     this.viewMode.set('editor');
     this.layoutService.hideFooter();
 
     try {
-      this.cachedPdfDoc = await (pdfjsLib as any).getDocument({
+      const proxy = await (pdfjsLib as any).getDocument({
         data: pdfBytes.slice(0),
         verbosity: 0,
         isEvalSupported: false
       }).promise;
-      this.generateThumbnails();
+      if (loadSeq !== this.pdfLoadSeq) {
+        if (proxy && typeof proxy.destroy === 'function') {
+          void Promise.resolve(proxy.destroy()).catch(() => undefined);
+        }
+        return;
+      }
+      this.cachedPdfDoc = proxy;
+      void this.generateThumbnails(loadSeq);
     } catch (err) {
       console.warn('PDF.js initial load warning:', err);
     }
 
-    setTimeout(() => this.renderCurrentPageToCanvas(), 50);
+    if (loadSeq !== this.pdfLoadSeq) return;
+
+    this.initialRenderTimer = setTimeout(() => {
+      this.initialRenderTimer = null;
+      if (loadSeq === this.pdfLoadSeq && this.viewMode() === 'editor') {
+        this.renderCurrentPageToCanvas();
+      }
+    }, 50);
 
     // Auto-launch guided tour for first-time editor visitors
     if (!this.guidedTourService.isTourCompleted('edit-pdf')) {
-      setTimeout(() => {
-        if (this.viewMode() === 'editor' && !this.guidedTourService.isActive()) {
+      this.guidedTourTimer = setTimeout(() => {
+        this.guidedTourTimer = null;
+        if (loadSeq === this.pdfLoadSeq && this.viewMode() === 'editor' && !this.guidedTourService.isActive()) {
           this.startGuidedTour(false);
         }
       }, 700);
     }
   }
 
-  private async generateThumbnails(): Promise<void> {
+  private async generateThumbnails(loadSeq = this.pdfLoadSeq): Promise<void> {
     if (!this.cachedPdfDoc) return;
     const thumbs = await this.pdfRendering.generateThumbnails(this.cachedPdfDoc);
-    this.pageThumbnails.set(thumbs);
+    if (loadSeq === this.pdfLoadSeq) {
+      this.pageThumbnails.set(thumbs);
+    }
   }
 
 
@@ -625,7 +697,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       this.moveHighlightDrag(event.clientX, event.clientY);
       return;
     }
-    if (this.isDrawing) {
+    if (this.isDrawingActive()) {
       if (this.activeDrawingPageIndex() === pageIndex) {
         this.onCanvasMouseMove(event);
       }
@@ -674,7 +746,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       this.moveHighlightDrag(t.clientX, t.clientY);
       return;
     }
-    if (this.isDrawing) {
+    if (this.isDrawingActive()) {
       if (this.activeDrawingPageIndex() === pageIndex) {
         this.onCanvasTouchMove(event);
       }
@@ -1077,16 +1149,39 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.isLeftSidebarCollapsed.update(v => !v);
   }
 
+  private cancelInFlightCanvasGestures(): void {
+    if (this.isDrawingActive()) {
+      this.isDrawingActive.set(false);
+      this.activeDrawingPath.set('');
+      this.freehandDrawing.cancelDrawing();
+    }
+    if (this.isHighlighting) {
+      this.isHighlighting = false;
+      this.liveHighlightRect.set(null);
+      this.freehandDrawing.cancelHighlightDrag();
+    }
+    if (this.isDraggingElement || this.isResizingElement || this.isRotatingElement) {
+      this.isDraggingElement = false;
+      this.isResizingElement = false;
+      this.isRotatingElement = false;
+      this.draggedElementId = null;
+      this.resizingElementId = null;
+      this.rotatingElementId = null;
+    }
+    if (this.areaSelectionService.marquee()) {
+      this.areaSelectionService.marquee.set(null);
+    }
+    this.wasMarqueeDragged = false;
+  }
+
   // --- Tool Selection & Canvas Interaction ---
   selectTool(tool: EditToolType): void {
+    this.cancelInFlightCanvasGestures();
+
     // If the clicked tool is already active, deselect it (toggle off to null)
     if (this.activeTool() === tool) {
       if (this.draftPolygonPoints().length > 0) {
         this.cancelPolygonShape();
-      }
-      if (this.isDrawing) {
-        this.isDrawing = false;
-        this.isDrawingActive.set(false);
       }
       this.selectedElementId.set(null);
       this.areaSelectionService.clearSelection();
@@ -1097,10 +1192,6 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     if (this.draftPolygonPoints().length > 0 && tool !== 'shapes') {
       this.cancelPolygonShape();
     }
-    if (this.isDrawing && tool !== 'draw') {
-      this.isDrawing = false;
-      this.isDrawingActive.set(false);
-    }
     this.activeTool.set(tool);
     if (tool !== 'select') {
       this.selectedElementId.set(null);
@@ -1109,7 +1200,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   onCanvasClick(event: MouseEvent, targetPageIndex?: number): void {
-    if (this.isDrawing || this.justFinishedHighlightDrag) return;
+    if (this.isDrawingActive() || this.justFinishedHighlightDrag) return;
     const pageIndex = targetPageIndex !== undefined ? targetPageIndex : this.currentPageIndex();
     const page = this.pages()[pageIndex] || this.currentPage();
     const canvas = (document.getElementById(`pdf-canvas-${pageIndex}`) as HTMLCanvasElement | null)
@@ -1394,9 +1485,28 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       const ok = window.confirm('You have unsaved edits in your document. Are you sure you want to change file?');
       if (!ok) return;
     }
+    this.pdfLoadSeq++;
+    this.ocrRunSeq++;
+    this.clearEditorTimers();
+    this.cancelInFlightCanvasGestures();
+    void this.ocrService.cancel();
+    this.pdfRendering.cancelAll();
+    if (this.cachedPdfDoc && typeof this.cachedPdfDoc.destroy === 'function') {
+      void Promise.resolve(this.cachedPdfDoc.destroy()).catch(() => undefined);
+    }
+    this.cachedPdfDoc = null;
+
     this.elements.set([]);
     this.history.clear();
     this.selectedElementId.set(null);
+    this.areaSelectionService.clearSelection();
+    this.pageThumbnails.set(new Map());
+    this.ocrSummaryToast.set(null);
+    this.lowConfidenceReviewWords.set([]);
+    this.isOcrRunning.set(false);
+    this.isExtractingPageText.set(false);
+    this.editorMode.set('annotate');
+    this.activeTool.set('select');
     this.currentPdfBytes.set(null);
     this.currentFileName.set('document.pdf');
     this.pages.set([]);
@@ -1433,6 +1543,21 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     }
   }
 
+  @HostListener('window:blur')
+  onWindowBlur(): void {
+    this.cancelInFlightCanvasGestures();
+  }
+
+  private scheduleResetMarqueeDragged(): void {
+    if (this.marqueeResetTimer) {
+      clearTimeout(this.marqueeResetTimer);
+    }
+    this.marqueeResetTimer = setTimeout(() => {
+      this.marqueeResetTimer = null;
+      this.wasMarqueeDragged = false;
+    }, 0);
+  }
+
   @HostListener('window:mouseup')
   onWindowMouseUp(): void {
     if (this.areaSelectionService.marquee()) {
@@ -1446,8 +1571,10 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           this.areaSelectionService.clearSelection();
         }
       }
+      this.scheduleResetMarqueeDragged();
       return;
     }
+    this.wasMarqueeDragged = false;
     if (this.isHighlighting) {
       this.finishHighlightDrag();
       return;
@@ -1455,7 +1582,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     if (this.isDraggingElement || this.isResizingElement || this.isRotatingElement) {
       this.finishDragOrResize();
     }
-    if (this.isDrawing) {
+    if (this.isDrawingActive()) {
       this.endDrawing();
     }
   }
@@ -1473,8 +1600,10 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           this.areaSelectionService.clearSelection();
         }
       }
+      this.scheduleResetMarqueeDragged();
       return;
     }
+    this.wasMarqueeDragged = false;
     if (this.isHighlighting) {
       this.finishHighlightDrag();
       return;
@@ -1482,7 +1611,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     if (this.isDraggingElement || this.isResizingElement || this.isRotatingElement) {
       this.finishDragOrResize();
     }
-    if (this.isDrawing) {
+    if (this.isDrawingActive()) {
       this.endDrawing();
     }
   }
@@ -1497,7 +1626,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (!this.isDrawing || this.activeTool() !== 'draw') return;
+    if (!this.isDrawingActive() || this.activeTool() !== 'draw') return;
     this.moveDrawing(event.clientX, event.clientY);
   }
 
@@ -1513,8 +1642,10 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           this.areaSelectionService.clearSelection();
         }
       }
+      this.scheduleResetMarqueeDragged();
       return;
     }
+    this.wasMarqueeDragged = false;
     if (this.isHighlighting) {
       this.finishHighlightDrag();
       return;
@@ -1542,7 +1673,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       this.moveHighlightDrag(t.clientX, t.clientY);
       return;
     }
-    if (!this.isDrawing || this.activeTool() !== 'draw') return;
+    if (!this.isDrawingActive() || this.activeTool() !== 'draw') return;
     if (event.touches.length > 0) {
       event.preventDefault();
       const t = event.touches[0];
@@ -1562,8 +1693,10 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           this.areaSelectionService.clearSelection();
         }
       }
+      this.scheduleResetMarqueeDragged();
       return;
     }
+    this.wasMarqueeDragged = false;
     if (this.isHighlighting) {
       this.finishHighlightDrag();
       return;
@@ -1623,7 +1756,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
     if (newElement) {
       this.justFinishedHighlightDrag = true;
-      setTimeout(() => {
+      if (this.highlightDragTimer) {
+        clearTimeout(this.highlightDragTimer);
+      }
+      this.highlightDragTimer = setTimeout(() => {
+        this.highlightDragTimer = null;
         this.justFinishedHighlightDrag = false;
       }, 150);
 
@@ -1655,7 +1792,6 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const screenX = clientX - rect.left;
     const screenY = clientY - rect.top;
 
-    this.isDrawing = true;
     this.isDrawingActive.set(true);
     const path = this.freehandDrawing.startDrawing(screenX, screenY);
     this.activeDrawingPath.set(path);
@@ -1680,13 +1816,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (!this.isDrawing || this.activeTool() !== 'draw') {
-      this.isDrawing = false;
+    if (!this.isDrawingActive() || this.activeTool() !== 'draw') {
       this.isDrawingActive.set(false);
       return;
     }
 
-    this.isDrawing = false;
     this.isDrawingActive.set(false);
     const pageIndex = this.activeDrawingPageIndex();
     const page = this.pages()[pageIndex] || this.currentPage();
@@ -2845,14 +2979,54 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     return { hasSelection: res.hasSelection, activeEl: res.activeEl };
   }
 
+  private commitInlineTextFormatting(
+    description: string,
+    el: TextEditElement,
+    oldHtml: string | undefined,
+    oldText: string,
+    oldEdited: boolean | undefined
+  ): void {
+    const newHtml = el.html;
+    const newText = el.text;
+    const newEdited = el.isPageTextLine ? true : el.isEdited;
+    this.history.execute({
+      description,
+      execute: () => {
+        if (el.isPageTextLine) {
+          el.isEdited = true;
+          this.whiteoutOriginalTextOnCanvas(el);
+        }
+        this.elements.update(list =>
+          list.map(e =>
+            e.id === el.id
+              ? ({ ...e, html: newHtml, text: newText, ...(newEdited !== undefined ? { isEdited: newEdited } : {}) } as TextEditElement)
+              : e
+          )
+        );
+      },
+      undo: () => {
+        this.elements.update(list =>
+          list.map(e =>
+            e.id === el.id
+              ? ({ ...e, html: oldHtml, text: oldText, ...(el.isPageTextLine ? { isEdited: oldEdited } : {}) } as TextEditElement)
+              : e
+          )
+        );
+      }
+    });
+  }
+
   toggleTextBold(): void {
     const el = this.selectedElement() as TextEditElement;
     if (!el || el.type !== 'text') return;
 
+    const oldHtml = el.html;
+    const oldText = el.text;
+    const oldEdited = el.isEdited;
     const res = this.textFormatting.applyInlineFormatting('bold', el, this.savedTextRange);
     if (res.handled) {
       this.savedTextRange = res.updatedRange;
-      this.elements.update(list => [...list]);
+      this.commitInlineTextFormatting('Toggle Inline Bold', el, oldHtml, oldText, oldEdited);
       return;
     }
 
@@ -2865,10 +3039,13 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const el = this.selectedElement() as TextEditElement;
     if (!el || el.type !== 'text') return;
 
+    const oldHtml = el.html;
+    const oldText = el.text;
+    const oldEdited = el.isEdited;
     const res = this.textFormatting.applyInlineFormatting('italic', el, this.savedTextRange);
     if (res.handled) {
       this.savedTextRange = res.updatedRange;
-      this.elements.update(list => [...list]);
+      this.commitInlineTextFormatting('Toggle Inline Italic', el, oldHtml, oldText, oldEdited);
       return;
     }
 
@@ -2881,10 +3058,13 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const el = this.selectedElement() as TextEditElement;
     if (!el || el.type !== 'text') return;
 
+    const oldHtml = el.html;
+    const oldText = el.text;
+    const oldEdited = el.isEdited;
     const res = this.textFormatting.applyInlineFormatting('underline', el, this.savedTextRange);
     if (res.handled) {
       this.savedTextRange = res.updatedRange;
-      this.elements.update(list => [...list]);
+      this.commitInlineTextFormatting('Toggle Inline Underline', el, oldHtml, oldText, oldEdited);
       return;
     }
 
@@ -2897,10 +3077,13 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const el = this.selectedElement() as TextEditElement;
     if (!el || el.type !== 'text') return;
 
+    const oldHtml = el.html;
+    const oldText = el.text;
+    const oldEdited = el.isEdited;
     const res = this.textFormatting.applyInlineFormatting('strikeThrough', el, this.savedTextRange);
     if (res.handled) {
       this.savedTextRange = res.updatedRange;
-      this.elements.update(list => [...list]);
+      this.commitInlineTextFormatting('Toggle Inline Strikeout', el, oldHtml, oldText, oldEdited);
       return;
     }
 
@@ -3052,15 +3235,14 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const el = this.selectedElement() as TextEditElement;
     if (!el || el.type !== 'text') return;
 
+    const oldHtml = el.html;
+    const oldText = el.text;
+    const oldEdited = el.isEdited;
     const cssColor = this.resolveColorToCss(color);
     const res = this.textFormatting.applyInlineColor(cssColor, el, this.savedTextRange);
     if (res.handled) {
-      if (el.isPageTextLine) {
-        el.isEdited = true;
-        this.whiteoutOriginalTextOnCanvas(el);
-      }
       this.savedTextRange = res.updatedRange;
-      this.elements.update(list => [...list]);
+      this.commitInlineTextFormatting('Change Inline Text Color', el, oldHtml, oldText, oldEdited);
       return;
     }
 
@@ -3068,18 +3250,50 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   onTextContentChange(el: TextEditElement, val: string | { html: string; text: string }): void {
-    if (typeof val === 'string') {
-      el.text = val;
-    } else if (val) {
-      el.html = val.html;
-      el.text = val.text;
+    const oldText = el.text;
+    const oldHtml = el.html;
+    const oldEdited = el.isEdited;
+    const nextText = typeof val === 'string' ? val : (val?.text ?? el.text);
+    const nextHtml = typeof val === 'string' ? el.html : (val?.html ?? el.html);
+
+    if (nextText === oldText && nextHtml === oldHtml) {
+      return;
     }
-    if (el.isPageTextLine) {
-      if (el.originalText === undefined || el.text !== el.originalText) {
-        el.isEdited = true;
+
+    const nextEdited = el.isPageTextLine
+      ? (el.originalText === undefined || nextText !== el.originalText ? true : oldEdited)
+      : oldEdited;
+
+    this.history.execute({
+      description: 'Edit Text Content',
+      execute: () => {
+        el.text = nextText;
+        el.html = nextHtml;
+        if (nextEdited !== undefined) el.isEdited = nextEdited;
+        if (el.isPageTextLine && el.isEdited) {
+          this.whiteoutOriginalTextOnCanvas(el);
+        }
+        this.elements.update(list =>
+          list.map(e =>
+            e.id === el.id
+              ? ({ ...e, text: nextText, html: nextHtml, ...(nextEdited !== undefined ? { isEdited: nextEdited } : {}) } as TextEditElement)
+              : e
+          )
+        );
+      },
+      undo: () => {
+        el.text = oldText;
+        el.html = oldHtml;
+        el.isEdited = oldEdited;
+        this.elements.update(list =>
+          list.map(e =>
+            e.id === el.id
+              ? ({ ...e, text: oldText, html: oldHtml, ...(el.isPageTextLine ? { isEdited: oldEdited } : {}) } as TextEditElement)
+              : e
+          )
+        );
       }
-    }
-    this.elements.update(list => [...list]);
+    });
   }
 
   // --- In-Place Page Text Extraction (Character/Line editing) ---
@@ -3088,6 +3302,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     if (this.isExtractingPageText()) return;
     // No-op if already in the requested mode
     if (this.editorMode() === mode) return;
+
+    if (this.modeSwitchTimer) {
+      clearTimeout(this.modeSwitchTimer);
+      this.modeSwitchTimer = null;
+    }
 
     if (mode === 'annotate') {
       // Clear selection so no element stays highlighted
@@ -3104,14 +3323,21 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         this.selectedElementId.set(null);
         return;
       }
+      const loadSeq = this.pdfLoadSeq;
       // Small delay so the slider thumb animation (220ms) completes before
       // the spinner appears — prevents a jarring visual overlap
-      setTimeout(() => this.makePageTextEditable(), 80);
+      this.modeSwitchTimer = setTimeout(() => {
+        this.modeSwitchTimer = null;
+        if (loadSeq === this.pdfLoadSeq && this.editorMode() === 'edit' && this.viewMode() === 'editor') {
+          void this.makePageTextEditable(undefined, true);
+        }
+      }, 80);
     }
   }
 
-  async makePageTextEditable(targetPageIndex?: number): Promise<void> {
+  async makePageTextEditable(targetPageIndex?: number, requireEditMode = false): Promise<void> {
     if (!this.cachedPdfDoc) return;
+    const loadSeq = this.pdfLoadSeq;
 
     const pagesToProcess = targetPageIndex !== undefined
       ? this.pages().filter(p => p.pageIndex === targetPageIndex)
@@ -3142,6 +3368,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       const allGeneratedElements: EditElement[] = [];
 
       for (const page of unextractedPages) {
+        if (loadSeq !== this.pdfLoadSeq || (requireEditMode && this.editorMode() !== 'edit')) {
+          return;
+        }
         try {
           const pageElements = await this.textExtraction.extractTextForSinglePage(this.cachedPdfDoc, page);
           allGeneratedElements.push(...pageElements);
@@ -3150,13 +3379,18 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         }
       }
 
+      if (loadSeq !== this.pdfLoadSeq || (requireEditMode && this.editorMode() !== 'edit')) {
+        return;
+      }
+
       if (allGeneratedElements.length === 0) {
         const anyExisting = this.elements().some(e => (e as TextEditElement).isPageTextLine);
         if (!anyExisting) {
+          this.editorMode.set('annotate');
           this.errorMessage.set(
             'No digital text found on this page (it appears to be a scanned image). You can recognize text using OCR.'
           );
-          this.startOcrRecognition();
+          void this.startOcrRecognition();
         }
         return;
       }
@@ -3180,8 +3414,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
       this.history.execute(cmd);
     } catch (err) {
-      console.error('Failed to extract text from pages:', err);
-      this.errorMessage.set('Could not extract text from document.');
+      if (loadSeq === this.pdfLoadSeq) {
+        console.error('Failed to extract text from pages:', err);
+        this.editorMode.set('annotate');
+        this.errorMessage.set('Could not extract text from document.');
+      }
     } finally {
       this.isExtractingPageText.set(false);
     }
@@ -3221,8 +3458,10 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   async startOcrRecognition(): Promise<void> {
-    if (!this.validateOcrPageRange()) return;
+    if (this.isOcrRunning() || !this.validateOcrPageRange()) return;
 
+    const loadSeq = this.pdfLoadSeq;
+    const ocrSeq = ++this.ocrRunSeq;
     const pageIndices = this.getSelectedPageIndicesForOcr();
     const pageCount = pageIndices.length;
     const bytes = this.currentPdfBytes();
@@ -3238,7 +3477,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         'Uploaded pages are processed in memory and permanently deleted after 10 minutes.'
     });
 
-    if (!consentGranted) {
+    if (!consentGranted || ocrSeq !== this.ocrRunSeq || loadSeq !== this.pdfLoadSeq || this.viewMode() !== 'editor') {
       return;
     }
 
@@ -3250,6 +3489,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
     try {
       const subsetBytes = await this.ocrService.buildPageSubsetPdf(bytes, pageIndices);
+      if (ocrSeq !== this.ocrRunSeq || loadSeq !== this.pdfLoadSeq || this.viewMode() !== 'editor') {
+        return;
+      }
 
       // 3. Send to API and poll
       const result = await this.ocrService.executeOcr(
@@ -3261,23 +3503,38 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           mode: this.ocrMode()
         },
         update => {
-          this.ocrProgress.set(update.progress);
-          this.ocrStatusText.set(update.statusText);
+          if (ocrSeq === this.ocrRunSeq && loadSeq === this.pdfLoadSeq) {
+            this.ocrProgress.set(update.progress);
+            this.ocrStatusText.set(update.statusText);
+          }
         }
       );
+
+      if (ocrSeq !== this.ocrRunSeq || loadSeq !== this.pdfLoadSeq || this.viewMode() !== 'editor') {
+        return;
+      }
 
       // 4. Apply OCR results to editor as ONE undoable command
       this.applyOcrResultToEditor(result, pageIndices, this.ocrMode());
     } catch (err: unknown) {
+      if (ocrSeq !== this.ocrRunSeq || loadSeq !== this.pdfLoadSeq) {
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'OCR recognition encountered an error.';
+      if (/cancelled|superseded/i.test(msg)) {
+        return;
+      }
       this.errorMessage.set(msg);
     } finally {
-      this.isOcrRunning.set(false);
+      if (ocrSeq === this.ocrRunSeq) {
+        this.isOcrRunning.set(false);
+      }
     }
   }
 
   cancelOcr(): void {
-    this.ocrService.cancel();
+    this.ocrRunSeq++;
+    void this.ocrService.cancel();
     this.isOcrRunning.set(false);
     this.ocrStatusText.set('OCR cancelled.');
   }
@@ -3413,19 +3670,30 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.isSidePanelOpenMobile.set(false);
   }
 
-    nudgeSelectedElement(dx: number, dy: number): void {
+  nudgeSelectedElement(dx: number, dy: number): void {
     const id = this.selectedElementId();
     if (!id) return;
-    this.elements.update(list =>
-      list.map(el => {
-        if (el.id !== id) return el;
-        return {
-          ...el,
-          xPt: Math.round(el.xPt + dx),
-          yPt: Math.round(el.yPt + dy)
-        };
-      })
-    );
+    const existing = this.elements().find(el => el.id === id);
+    if (!existing) return;
+
+    const prevX = existing.xPt;
+    const prevY = existing.yPt;
+    const nextX = Math.round(prevX + dx);
+    const nextY = Math.round(prevY + dy);
+
+    this.history.execute({
+      description: 'Nudge Element',
+      execute: () => {
+        this.elements.update(list =>
+          list.map(el => (el.id === id ? { ...el, xPt: nextX, yPt: nextY } : el))
+        );
+      },
+      undo: () => {
+        this.elements.update(list =>
+          list.map(el => (el.id === id ? { ...el, xPt: prevX, yPt: prevY } : el))
+        );
+      }
+    });
   }
 
   @HostListener('document:keydown', ['$event'])

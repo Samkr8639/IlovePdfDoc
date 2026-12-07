@@ -170,39 +170,49 @@ excelToPdfRouter.post(
       const outputFiles: ExcelPdfOutputFile[] = [];
       const jobWarnings: string[] = [];
 
-      // Convert each file through the engine
-      for (const file of files) {
-        let convResult;
-        try {
-          convResult = await convertExcelToPdf(file.buffer, file.originalname, options);
-        } catch (err: unknown) {
-          if (err instanceof AppError) throw err;
-          const e = err as { code?: string; status?: number; message?: string };
-          const code = e.code || 'CONVERSION_FAILED';
-          const status = e.status || 422;
-          throw new AppError(status, code, e.message || `Failed to convert '${file.originalname}'.`);
+      const abortController = new AbortController();
+      const onClose = () => {
+        if (!res.writableEnded) abortController.abort();
+      };
+      req.on('close', onClose);
+
+      try {
+        // Convert each file through the engine
+        for (const file of files) {
+          let convResult;
+          try {
+            convResult = await convertExcelToPdf(file.buffer, file.originalname, options, abortController.signal);
+          } catch (err: unknown) {
+            if (err instanceof AppError) throw err;
+            const e = err as { code?: string; status?: number; message?: string };
+            const code = e.code || 'CONVERSION_FAILED';
+            const status = e.status || 422;
+            throw new AppError(status, code, e.message || `Failed to convert '${file.originalname}'.`);
+          }
+
+          if (convResult.warnings.length > 0) {
+            jobWarnings.push(...convResult.warnings.map(w => `${file.originalname}: ${w}`));
+          }
+
+          const baseName = file.originalname.replace(/\.[^/.]+$/, '');
+          const pdfFilename = `${sanitizeDownloadFilename(baseName)}.pdf`;
+          const fileId = crypto.randomUUID();
+
+          outputFiles.push({
+            id: fileId,
+            originalFilename: file.originalname,
+            pdfFilename,
+            originalSize: file.size,
+            pdfSize: convResult.pdfBuffer.length,
+            pageCount: convResult.pageCount,
+            sheets: convResult.sheets,
+            buffer: convResult.pdfBuffer,
+            downloadUrl: `/api/v1/excel-to-pdf/jobs/${jobId}/download/${fileId}`,
+            fontsSubstituted: convResult.fontsSubstituted
+          });
         }
-
-        if (convResult.warnings.length > 0) {
-          jobWarnings.push(...convResult.warnings.map(w => `${file.originalname}: ${w}`));
-        }
-
-        const baseName = file.originalname.replace(/\.[^/.]+$/, '');
-        const pdfFilename = `${sanitizeDownloadFilename(baseName)}.pdf`;
-        const fileId = crypto.randomUUID();
-
-        outputFiles.push({
-          id: fileId,
-          originalFilename: file.originalname,
-          pdfFilename,
-          originalSize: file.size,
-          pdfSize: convResult.pdfBuffer.length,
-          pageCount: convResult.pageCount,
-          sheets: convResult.sheets,
-          buffer: convResult.pdfBuffer,
-          downloadUrl: `/api/v1/excel-to-pdf/jobs/${jobId}/download/${fileId}`,
-          fontsSubstituted: convResult.fontsSubstituted
-        });
+      } finally {
+        req.off('close', onClose);
       }
 
       let zipBuffer: Buffer | undefined;

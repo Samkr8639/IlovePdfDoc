@@ -1346,7 +1346,7 @@
   @if (showStampDialog()) {
   <app-sign-stamp-dialog [initialStamp]="editingStampField()?.stampSource || stampSource()"
     [isEditing]="!!editingStampField()" [hasMultipleCopies]="hasStampCopies()" [isDefaultEdit]="isEditingDefaultStamp()"
-    (applied)="onStampApplied($event)" (cancelled)="showStampDialog.set(false)" />
+    (applied)="onStampApplied($event)" (cancelled)="onStampDialogCancelled()" />
   }
 
   @if (showPasswordModal()) {
@@ -1429,7 +1429,7 @@
         <label class="inspector-field">
           <span>Your email</span>
           <input type="email" class="pt-sidebar-input" placeholder="you@example.com" [ngModel]="senderEmail()"
-            (ngModelChange)="senderEmail.set($event); senderOtpVerified.set(false)" />
+            (ngModelChange)="onSenderEmailChange($event)" />
         </label>
       </div>
 

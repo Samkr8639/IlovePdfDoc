@@ -255,7 +255,7 @@ export interface StampApplyResult {
           <button
             type="button"
             class="btn-primary"
-            [disabled]="!previewDataUrl()"
+            [disabled]="!previewDataUrl() || isApplying()"
             (click)="applyStamp()">
             @if (isDefaultEdit()) {
               Save Default Stamp
@@ -548,6 +548,7 @@ export class SignStampDialogComponent implements OnInit, AfterViewInit, OnDestro
   readonly saveAsDefault = signal<boolean>(false);
   readonly savedStamps = signal<SavedStampRecord[]>([]);
   readonly errorMsg = signal<string | null>(null);
+  readonly isApplying = signal<boolean>(false);
 
   readonly shapes: Array<{ value: SignStampShape; label: string }> = [
     { value: 'rectangle', label: 'Rectangle' },
@@ -558,6 +559,8 @@ export class SignStampDialogComponent implements OnInit, AfterViewInit, OnDestro
 
   lastValidated: { format: 'png' | 'jpeg' | 'webp'; bytes: Uint8Array } | null = null;
   private prevFocused: HTMLElement | null = null;
+  private destroyed = false;
+  private reprocessSeq = 0;
 
   readonly previewDataUrl = computed<string | null>(() => {
     if (this.mode() === 'upload') return this.uploadedDataUrl();
@@ -633,6 +636,8 @@ export class SignStampDialogComponent implements OnInit, AfterViewInit, OnDestro
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.reprocessSeq++;
     this.prevFocused?.focus();
   }
 
@@ -668,8 +673,13 @@ export class SignStampDialogComponent implements OnInit, AfterViewInit, OnDestro
     // Convert to original data URL for storage
     const mime = val.image.format === 'png' ? 'image/png' : val.image.format === 'jpeg' ? 'image/jpeg' : 'image/webp';
     const blob = new Blob([val.image.bytes.slice(0).buffer], { type: mime });
+    const seq = this.reprocessSeq;
     const reader = new FileReader();
-    reader.onload = () => this.originalDataUrl.set(reader.result as string);
+    reader.onload = () => {
+      if (!this.destroyed && seq === this.reprocessSeq) {
+        this.originalDataUrl.set(reader.result as string);
+      }
+    };
     reader.readAsDataURL(blob);
 
     await this.reprocessUpload();
@@ -687,13 +697,16 @@ export class SignStampDialogComponent implements OnInit, AfterViewInit, OnDestro
 
   private async reprocessUpload(): Promise<void> {
     if (!this.lastValidated) return;
+    const seq = ++this.reprocessSeq;
     try {
       const processed = await this.imageService.processUploadedImageToPng(this.lastValidated, {
         removeWhiteBg: this.removeBg(),
         tolerance: this.tolerance()
       });
+      if (this.destroyed || seq !== this.reprocessSeq) return;
       this.uploadedDataUrl.set(processed.dataUrl);
     } catch (err: any) {
+      if (this.destroyed || seq !== this.reprocessSeq) return;
       this.errorMsg.set(err?.message || 'Failed to decode uploaded stamp image.');
     }
   }
@@ -701,6 +714,7 @@ export class SignStampDialogComponent implements OnInit, AfterViewInit, OnDestro
   private async reprocessExistingDataUrl(): Promise<void> {
     const rawUrl = this.originalDataUrl();
     if (!rawUrl) return;
+    const seq = ++this.reprocessSeq;
     try {
       const img = new Image();
       await new Promise<void>((res, rej) => {
@@ -708,6 +722,7 @@ export class SignStampDialogComponent implements OnInit, AfterViewInit, OnDestro
         img.onerror = () => rej(new Error('Image decode error'));
         img.src = rawUrl;
       });
+      if (this.destroyed || seq !== this.reprocessSeq) return;
 
       const canvas = document.createElement('canvas');
       canvas.width = img.naturalWidth || img.width;
@@ -722,58 +737,71 @@ export class SignStampDialogComponent implements OnInit, AfterViewInit, OnDestro
         ctx.putImageData(imgData, 0, 0);
       }
 
+      if (this.destroyed || seq !== this.reprocessSeq) return;
       this.uploadedDataUrl.set(canvas.toDataURL('image/png'));
     } catch (err: any) {
+      if (this.destroyed || seq !== this.reprocessSeq) return;
       this.errorMsg.set(err?.message || 'Failed to update image background.');
     }
   }
 
-  applyStamp(): void {
+  async applyStamp(): Promise<void> {
+    if (this.isApplying() || this.destroyed) return;
     const url = this.previewDataUrl();
     if (!url) return;
 
-    let source: SignStampSource;
-    let label: string;
+    this.isApplying.set(true);
+    try {
+      let source: SignStampSource;
+      let label: string;
 
-    if (this.mode() === 'build') {
-      const lines = [this.line1().trim()];
-      if (this.line2().trim()) lines.push(this.line2().trim());
-      source = {
-        kind: 'text',
-        lines,
-        shape: this.shape(),
-        color: this.color()
-      };
-      label = this.line1().trim();
-    } else {
-      source = {
-        kind: 'image',
-        originalDataUrl: this.originalDataUrl() || url,
-        processedDataUrl: url,
-        removeBackground: this.removeBg(),
-        tolerance: this.tolerance()
-      };
-      label = 'Uploaded Stamp';
-    }
+      if (this.mode() === 'build') {
+        const lines = [this.line1().trim()];
+        if (this.line2().trim()) lines.push(this.line2().trim());
+        source = {
+          kind: 'text',
+          lines,
+          shape: this.shape(),
+          color: this.color()
+        };
+        label = this.line1().trim();
+      } else {
+        source = {
+          kind: 'image',
+          originalDataUrl: this.originalDataUrl() || url,
+          processedDataUrl: url,
+          removeBackground: this.removeBg(),
+          tolerance: this.tolerance()
+        };
+        label = 'Uploaded Stamp';
+      }
 
-    if (this.saveAsDefault()) {
-      this.storageService.saveStamp({
-        id: `stamp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        source,
+      if (this.saveAsDefault()) {
+        try {
+          await this.storageService.saveStamp({
+            id: `stamp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            source,
+            imageDataUrl: url,
+            label,
+            isDefault: true,
+            created: Date.now()
+          });
+        } catch {
+          // Storage failures degrade silently
+        }
+      }
+
+      if (this.destroyed) return;
+      this.applied.emit({
         imageDataUrl: url,
+        source,
         label,
-        isDefault: true,
-        created: Date.now()
+        shape: this.shape(),
+        scope: this.updateScope(),
+        saveAsDefault: this.saveAsDefault()
       });
+    } finally {
+      this.isApplying.set(false);
     }
-
-    this.applied.emit({
-      imageDataUrl: url,
-      source,
-      label,
-      shape: this.shape(),
-      scope: this.updateScope(),
-      saveAsDefault: this.saveAsDefault()
-    });
   }
 }

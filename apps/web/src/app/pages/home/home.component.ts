@@ -60,6 +60,9 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private activeSplit: SwapSplitHandle | null = null;
   private splitPluginRegistered = false;
   private destroyed = false;
+  private initTimer: ReturnType<typeof setTimeout> | null = null;
+  private filterRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private filterScrollTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly currentLang = this.translationService.currentLanguage;
   readonly activeSlideMeta = signal<HeroParticleIconMeta>(HERO_PARTICLE_ICONS[0]);
@@ -119,7 +122,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.initSwapScope();
 
-    setTimeout(() => {
+    this.initTimer = setTimeout(() => {
+      this.initTimer = null;
       if (this.destroyed) {
         return;
       }
@@ -131,6 +135,18 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    if (this.initTimer) {
+      clearTimeout(this.initTimer);
+      this.initTimer = null;
+    }
+    if (this.filterRefreshTimer) {
+      clearTimeout(this.filterRefreshTimer);
+      this.filterRefreshTimer = null;
+    }
+    if (this.filterScrollTimer) {
+      clearTimeout(this.filterScrollTimer);
+      this.filterScrollTimer = null;
+    }
     this.activeSplit?.revert();
     this.activeSplit = null;
     this.swapCtx?.revert();
@@ -424,7 +440,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         inline: 'center',
       });
     }
-    setTimeout(() => {
+    if (this.filterRefreshTimer) {
+      clearTimeout(this.filterRefreshTimer);
+    }
+    this.filterRefreshTimer = setTimeout(() => {
+      this.filterRefreshTimer = null;
+      if (this.destroyed) return;
       this.checkFilterScroll();
       this.animationService.refreshScrollTriggers();
     }, 300);
@@ -458,7 +479,15 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       left: direction === 'left' ? -scrollAmount : scrollAmount,
       behavior: 'smooth',
     });
-    setTimeout(() => this.checkFilterScroll(), 350);
+    if (this.filterScrollTimer) {
+      clearTimeout(this.filterScrollTimer);
+    }
+    this.filterScrollTimer = setTimeout(() => {
+      this.filterScrollTimer = null;
+      if (!this.destroyed) {
+        this.checkFilterScroll();
+      }
+    }, 350);
   }
 
   openWorkflowModal(): void {

@@ -200,9 +200,13 @@ export class PageTransitionService {
     const finalizeAbort = () => {
       this.clearCurtainSafetyTimer();
       this.curtainExitTl = null;
+      this.activeMode = null;
       gsap.set(hosts.curtainCols, { y: 0, yPercent: 100 });
       if (hosts.curtainCaption) {
         gsap.set(hosts.curtainCaption, { opacity: 0, y: 0 });
+      }
+      if (hosts.curtainRule) {
+        gsap.set(hosts.curtainRule, { scaleX: 0 });
       }
       this.ngZone.run(() => this.isCurtainActive.set(false));
     };
@@ -324,9 +328,25 @@ export class PageTransitionService {
     }
 
     this.clearHoldTimer();
+    this.clearCurtainSafetyTimer();
 
     const elapsedSinceLock = this.curtainLockedAt > 0 ? performance.now() - this.curtainLockedAt : MIN_CURTAIN_HOLD_MS;
     const waitMs = Math.max(minMountDelayMs, MIN_CURTAIN_HOLD_MS - elapsedSinceLock);
+
+    // Failsafe guarantee so curtain always clears even if timeline onComplete is skipped
+    this.curtainSafetyTimer = setTimeout(() => {
+      this.curtainExitTl?.kill();
+      this.curtainExitTl = null;
+      this.activeMode = null;
+      gsap.set(hosts.curtainCols, { y: 0, yPercent: 100 });
+      if (hosts.curtainCaption) {
+        gsap.set(hosts.curtainCaption, { opacity: 0, y: 0 });
+      }
+      if (hosts.curtainRule) {
+        gsap.set(hosts.curtainRule, { scaleX: 0 });
+      }
+      this.ngZone.run(() => this.isCurtainActive.set(false));
+    }, waitMs + 1400);
 
     this.ngZone.runOutsideAngular(() => {
       this.curtainHoldTimer = setTimeout(() => {
@@ -345,11 +365,15 @@ export class PageTransitionService {
 
         const tl = gsap.timeline({
           onComplete: () => {
+            this.clearCurtainSafetyTimer();
             this.curtainExitTl = null;
             this.activeMode = null;
             gsap.set(hosts.curtainCols, { y: 0, yPercent: 100 });
             if (hosts.curtainCaption) {
               gsap.set(hosts.curtainCaption, { opacity: 0, y: 0 });
+            }
+            if (hosts.curtainRule) {
+              gsap.set(hosts.curtainRule, { scaleX: 0 });
             }
             this.ngZone.run(() => this.isCurtainActive.set(false));
           }

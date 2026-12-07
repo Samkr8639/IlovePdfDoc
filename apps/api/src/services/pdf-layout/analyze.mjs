@@ -91,9 +91,11 @@ export async function analyzePdf(buffer, opts = {}) {
 
   const OPS = pdfjsLib.OPS;
 
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-    const page = await pdfDoc.getPage(pageNum);
-    const view = page.view; // [x1, y1, x2, y2]
+  try {
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+      const page = await pdfDoc.getPage(pageNum);
+      try {
+        const view = page.view; // [x1, y1, x2, y2]
     const pageWidth = view[2] - view[0];
     const pageHeight = view[3] - view[1];
 
@@ -282,8 +284,15 @@ export async function analyzePdf(buffer, opts = {}) {
           } else {
             const lookupWithTimeout = (store, key) =>
               new Promise((res) => {
-                const timer = setTimeout(() => res(null), 3000);
+                let settled = false;
+                const timer = setTimeout(() => {
+                  if (settled) return;
+                  settled = true;
+                  res(null);
+                }, 3000);
                 store.get(key, (data) => {
+                  if (settled) return;
+                  settled = true;
                   clearTimeout(timer);
                   res(data);
                 });
@@ -830,28 +839,34 @@ export async function analyzePdf(buffer, opts = {}) {
       runs: seg.runs
     }));
 
-    pages.push({
-      width: pageWidth,
-      height: pageHeight,
-      blocks,
-      lines: consolidatedLines,
-      boxes,
-      images,
-      segments: pageSegments
-    });
-
+        pages.push({
+          width: pageWidth,
+          height: pageHeight,
+          blocks,
+          lines: consolidatedLines,
+          boxes,
+          images,
+          segments: pageSegments
+        });
+      } finally {
+        try {
+          page.cleanup();
+        } catch {
+          // ignore cleanup error
+        }
+      }
+    }
+  } finally {
     try {
-      page.cleanup();
+      await pdfDoc.cleanup();
     } catch {
       // ignore cleanup error
     }
-  }
-
-  try {
-    await pdfDoc.cleanup();
-    await loadingTask.destroy();
-  } catch {
-    // ignore cleanup error
+    try {
+      await loadingTask.destroy();
+    } catch {
+      // ignore cleanup error
+    }
   }
 
   const title = detectedTitle || opts.title || 'Converted Document';

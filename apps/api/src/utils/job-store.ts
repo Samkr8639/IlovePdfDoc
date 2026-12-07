@@ -5,11 +5,25 @@
 export class BoundedJobStore<T extends { expiresAt: number }> {
   private readonly store = new Map<string, { job: T; bytes: number }>();
   private totalBytes = 0;
+  private readonly sweepTimer: NodeJS.Timeout | undefined;
 
   constructor(
     private readonly maxEntries = 100,
-    private readonly maxTotalBytes = 512 * 1024 * 1024 // 512 MB ceiling
-  ) {}
+    private readonly maxTotalBytes = 512 * 1024 * 1024, // 512 MB ceiling
+    private readonly onEvictCallback?: (evicted: T) => void,
+    sweepIntervalMs = 60_000
+  ) {
+    if (sweepIntervalMs > 0) {
+      this.sweepTimer = setInterval(() => this.pruneExpired(this.onEvictCallback), sweepIntervalMs);
+      this.sweepTimer.unref?.();
+    }
+  }
+
+  stop(): void {
+    if (this.sweepTimer) {
+      clearInterval(this.sweepTimer);
+    }
+  }
 
   get size(): number {
     return this.store.size;
@@ -46,10 +60,11 @@ export class BoundedJobStore<T extends { expiresAt: number }> {
   }
 
   set(id: string, job: T, estimatedBytes = 0, onEvict?: (evicted: T) => void): void {
+    const evictCb = onEvict ?? this.onEvictCallback;
     if (this.store.has(id)) {
       this.delete(id);
     }
-    this.pruneExpired(onEvict);
+    this.pruneExpired(evictCb);
 
     const safeBytes = Math.max(0, Math.round(estimatedBytes));
     // Evict oldest entries if storing this job would exceed limits
@@ -61,7 +76,12 @@ export class BoundedJobStore<T extends { expiresAt: number }> {
       if (!oldestKey) break;
       const old = this.store.get(oldestKey);
       this.delete(oldestKey);
-      if (old) onEvict?.(old.job);
+      if (old) evictCb?.(old.job);
+    }
+
+    if (safeBytes > this.maxTotalBytes) {
+      // Do not cache blobs exceeding the store's entire ceiling beyond immediate response
+      return;
     }
 
     this.store.set(id, { job, bytes: safeBytes });

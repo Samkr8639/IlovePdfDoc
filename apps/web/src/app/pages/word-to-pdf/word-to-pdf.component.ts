@@ -18,8 +18,7 @@ import {
   getToolUploadLimits,
   validateUploadBatch
 } from '../../core/utils/upload-limits';
-
-type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 
 @Component({
   selector: 'app-word-to-pdf',
@@ -38,12 +37,10 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
   private toolRegistry = inject(ToolRegistryService);
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
-
-  private abortController: AbortController | null = null;
-  private currentRunId = 0;
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
 
   // Workspace state
-  readonly currentState = signal<WorkspaceState>('upload');
+  readonly currentState = this.workspace.currentState;
   readonly selectedFiles = signal<ValidatedWordFile[]>([]);
   readonly errorMessage = signal<string | null>(null);
 
@@ -51,13 +48,13 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
   readonly outputFormat = signal<WordToPdfOutput>('pdf');
 
   // Processing state
-  readonly isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   readonly processingProgress = signal<number>(0);
   readonly processingMessage = signal<string>('Preparing conversion...');
   readonly conversionResult = signal<ConvertedWordToPdfResult | null>(null);
 
   /** Controls the mobile slide-in settings panel */
-  readonly isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
   readonly uploadLimits = getToolUploadLimits('word-to-pdf');
 
   // Computed result view-model for ResultViewComponent
@@ -82,18 +79,15 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.revokeCurrentUrl();
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.layoutService.showFooter();
+    this.workspace.destroy(() => {
+      this.conversionResult.set(null);
+    });
   }
 
   private revokeCurrentUrl(): void {
     const current = this.conversionResult();
     if (current?.url) {
-      URL.revokeObjectURL(current.url);
+      this.workspace.releaseUrl(current.url);
     }
   }
 
@@ -102,8 +96,9 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
   }
 
   async onFilesAdded(files: File[]): Promise<void> {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || this.isProcessing()) return;
     this.errorMessage.set(null);
+    const gen = this.workspace.generation;
 
     const existing = this.selectedFiles();
     const seen = new Set(existing.map(e => `${e.name}::${e.sizeBytes}::${e.file.lastModified}`));
@@ -142,23 +137,26 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
     for (const f of batchCheck.accepted) {
       try {
         const v = await this.wordToPdfService.validateFile(f);
+        if (!this.workspace.isGeneration(gen)) return;
         if (v.isValid) {
           validated.push(v);
         } else {
           this.errorMessage.set(v.error || `Invalid document: ${f.name}`);
         }
       } catch {
+        if (!this.workspace.isGeneration(gen)) return;
         this.errorMessage.set(`Failed to validate file: ${f.name}`);
       }
     }
 
+    if (!this.workspace.isGeneration(gen)) return;
+
     if (validated.length > 0) {
-      this.selectedFiles.set([...existing, ...validated]);
+      this.selectedFiles.set([...this.selectedFiles(), ...validated]);
       if (duplicateCount > 0 && !this.errorMessage()) {
         this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
       }
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
+      this.workspace.enterOrganize();
     }
   }
 
@@ -171,6 +169,7 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
   }
 
   removeFile(id: string): void {
+    if (this.isProcessing()) return;
     const updated = this.selectedFiles().filter(f => f.id !== id);
     this.selectedFiles.set(updated);
     if (updated.length === 0) {
@@ -180,19 +179,14 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
 
   async startConversion(): Promise<void> {
     const files = this.selectedFiles();
-    if (files.length === 0 || this.isProcessing()) return;
+    if (files.length === 0) return;
+
+    const run = this.workspace.beginRun();
+    if (!run) return;
 
     this.revokeCurrentUrl();
-    if (this.abortController) {
-      this.abortController.abort();
-    }
-    this.abortController = new AbortController();
-    const runId = ++this.currentRunId;
-
-    this.isProcessing.set(true);
     this.processingProgress.set(10);
     this.processingMessage.set('Preparing conversion...');
-    this.currentState.set('processing');
     this.errorMessage.set(null);
 
     const options: WordToPdfOptions = {
@@ -204,37 +198,37 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
         files,
         options,
         (progress, message) => {
-          if (this.currentRunId === runId && !this.abortController?.signal.aborted) {
+          if (this.workspace.isCurrentRun(run.runId)) {
             this.processingProgress.set(progress);
             this.processingMessage.set(message);
           }
         },
-        this.abortController.signal
+        run.signal
       );
 
-      if (this.currentRunId === runId && !this.abortController.signal.aborted) {
-        this.conversionResult.set(result);
-        this.currentState.set('completed');
-        this.layoutService.showFooter();
+      if (!this.workspace.isCurrentRun(run.runId)) {
+        if (result?.url) URL.revokeObjectURL(result.url);
+        return;
       }
+
+      this.workspace.trackUrl(result.url);
+      this.conversionResult.set(result);
+      this.workspace.completeRun(run.runId);
     } catch (err: unknown) {
-      if (this.currentRunId === runId && !this.abortController?.signal.aborted) {
-        let errorMsg =
-          err instanceof Error
-            ? err.message
-            : 'Conversion failed. Please verify your document and try again.';
-        if (errorMsg === 'Failed to fetch' || errorMsg.includes('Failed to fetch')) {
-          errorMsg = 'Unable to connect to conversion server. Please check your network connection and try again.';
-        }
-        this.errorMessage.set(errorMsg);
-        this.currentState.set('organize');
-        this.layoutService.hideFooter();
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
+      let errorMsg =
+        err instanceof Error
+          ? err.message
+          : 'Conversion failed. Please verify your document and try again.';
+      if (errorMsg === 'Failed to fetch' || errorMsg.includes('Failed to fetch')) {
+        errorMsg = 'Unable to connect to conversion server. Please check your network connection and try again.';
       }
-    } finally {
-      if (this.currentRunId === runId) {
-        this.isProcessing.set(false);
-      }
+      this.errorMessage.set(errorMsg);
     }
+  }
+
+  cancelConversion(): void {
+    this.workspace.cancelRun('organize');
   }
 
   openGoogleDrive(event?: Event): void {
@@ -262,19 +256,13 @@ export class WordToPdfComponent implements OnInit, OnDestroy {
   }
 
   resetWorkspace(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.isSidePanelOpen.set(false);
-    this.currentRunId++;
-    this.revokeCurrentUrl();
-    this.selectedFiles.set([]);
-    this.conversionResult.set(null);
-    this.errorMessage.set(null);
-    this.outputFormat.set('pdf');
-    this.currentState.set('upload');
-    this.layoutService.showFooter();
+    this.workspace.reset(() => {
+      this.selectedFiles.set([]);
+      this.conversionResult.set(null);
+      this.errorMessage.set(null);
+      this.outputFormat.set('pdf');
+      this.processingProgress.set(0);
+    });
   }
 }
 

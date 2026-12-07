@@ -146,41 +146,56 @@ wordToPdfRouter.post(
       const outputFiles: PdfOutputFile[] = [];
       const jobWarnings: string[] = [];
 
-      for (const file of files) {
-        let convResult;
-        try {
-          convResult = await convertWordToPdf(file.buffer, file.originalname, {
-            output: options.output || 'pdf',
-            imageQuality: options.imageQuality || 'standard',
-            embedBookmarks: options.embedBookmarks !== false,
-            useTaggedPdf: options.useTaggedPdf === true,
-            exportHyperlinks: options.exportHyperlinks !== false
+      const abortController = new AbortController();
+      const onClose = () => {
+        if (!res.writableEnded) abortController.abort();
+      };
+      req.on('close', onClose);
+
+      try {
+        for (const file of files) {
+          let convResult;
+          try {
+            convResult = await convertWordToPdf(
+              file.buffer,
+              file.originalname,
+              {
+                output: options.output || 'pdf',
+                imageQuality: options.imageQuality || 'standard',
+                embedBookmarks: options.embedBookmarks !== false,
+                useTaggedPdf: options.useTaggedPdf === true,
+                exportHyperlinks: options.exportHyperlinks !== false
+              },
+              abortController.signal
+            );
+          } catch (err: unknown) {
+            const e = err as { code?: string; status?: number; message?: string };
+            const code = e.code || 'CONVERSION_FAILED';
+            const status = e.status || 422;
+            throw new AppError(status, code, e.message || `Failed to convert '${file.originalname}'.`);
+          }
+
+          if (convResult.warnings.length > 0) {
+            jobWarnings.push(...convResult.warnings.map(w => `${file.originalname}: ${w}`));
+          }
+
+          const pdfFilename = sanitizeArchiveEntryName(file.originalname, 'pdf', 'document');
+          const fileId = crypto.randomUUID();
+
+          outputFiles.push({
+            id: fileId,
+            originalFilename: file.originalname,
+            pdfFilename,
+            originalSize: file.size,
+            pdfSize: convResult.pdfBuffer.length,
+            pageCount: convResult.pageCount,
+            buffer: convResult.pdfBuffer,
+            downloadUrl: `/api/v1/word-to-pdf/jobs/${jobId}/download/${fileId}`,
+            fontsSubstituted: convResult.fontsSubstituted
           });
-        } catch (err: unknown) {
-          const e = err as { code?: string; status?: number; message?: string };
-          const code = e.code || 'CONVERSION_FAILED';
-          const status = e.status || 422;
-          throw new AppError(status, code, e.message || `Failed to convert '${file.originalname}'.`);
         }
-
-        if (convResult.warnings.length > 0) {
-          jobWarnings.push(...convResult.warnings.map(w => `${file.originalname}: ${w}`));
-        }
-
-        const pdfFilename = sanitizeArchiveEntryName(file.originalname, 'pdf', 'document');
-        const fileId = crypto.randomUUID();
-
-        outputFiles.push({
-          id: fileId,
-          originalFilename: file.originalname,
-          pdfFilename,
-          originalSize: file.size,
-          pdfSize: convResult.pdfBuffer.length,
-          pageCount: convResult.pageCount,
-          buffer: convResult.pdfBuffer,
-          downloadUrl: `/api/v1/word-to-pdf/jobs/${jobId}/download/${fileId}`,
-          fontsSubstituted: convResult.fontsSubstituted
-        });
+      } finally {
+        req.off('close', onClose);
       }
 
       // Build ZIP for multi-file results with deduplicated safe entry names

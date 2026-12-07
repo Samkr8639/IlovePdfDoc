@@ -32,6 +32,7 @@ export class SignatureStorageService {
 
     this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
       if (typeof indexedDB === 'undefined') {
+        this.dbPromise = null;
         this.markUnavailable('IndexedDB is unavailable in this environment.');
         reject(new Error('IndexedDB unavailable'));
         return;
@@ -48,12 +49,26 @@ export class SignatureStorageService {
             db.createObjectStore(STAMPS_STORE_NAME, { keyPath: 'id' });
           }
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+          const db = req.result;
+          this.isUnavailable.set(false);
+          this.unavailableReason.set(null);
+          db.onclose = () => {
+            this.dbPromise = null;
+          };
+          db.onversionchange = () => {
+            db.close();
+            this.dbPromise = null;
+          };
+          resolve(db);
+        };
         req.onerror = () => {
+          this.dbPromise = null;
           this.markUnavailable('Signature storage is disabled in private/restricted browser mode.');
           reject(req.error || new Error('Failed to open signature store'));
         };
       } catch (err) {
+        this.dbPromise = null;
         this.markUnavailable('Signature storage is unavailable in this browser session.');
         reject(err);
       }

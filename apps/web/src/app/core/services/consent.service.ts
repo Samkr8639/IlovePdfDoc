@@ -57,6 +57,7 @@ export class ConsentService {
       ...prev,
       [category]: value
     }));
+    this.hasSavedNotification.set(false);
   }
 
   savePreferences(): void {

@@ -5,6 +5,8 @@ import {
   ViewChild,
   HostListener,
   AfterViewInit,
+  OnDestroy,
+  effect,
   signal
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -18,18 +20,38 @@ import { UploadConsentService } from '../../../core/services/upload-consent.serv
   templateUrl: './upload-consent-dialog.component.html',
   styleUrl: './upload-consent-dialog.component.css'
 })
-export class UploadConsentDialogComponent implements AfterViewInit {
+export class UploadConsentDialogComponent implements AfterViewInit, OnDestroy {
   readonly consentService = inject(UploadConsentService);
   private elementRef = inject(ElementRef);
+  private focusTimer: ReturnType<typeof setTimeout> | null = null;
 
   @ViewChild('confirmButton') confirmButton!: ElementRef<HTMLButtonElement>;
   @ViewChild('dialogContainer') dialogContainer!: ElementRef<HTMLDivElement>;
 
   readonly dontAskAgain = signal<boolean>(false);
 
+  constructor() {
+    effect(() => {
+      const current = this.consentService.state();
+      if (!current?.isOpen) {
+        this.dontAskAgain.set(false);
+      }
+    });
+  }
+
   ngAfterViewInit(): void {
     if (this.confirmButton) {
-      setTimeout(() => this.confirmButton.nativeElement.focus(), 50);
+      this.focusTimer = setTimeout(() => {
+        this.focusTimer = null;
+        this.confirmButton?.nativeElement?.focus();
+      }, 50);
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.focusTimer) {
+      clearTimeout(this.focusTimer);
+      this.focusTimer = null;
     }
   }
 

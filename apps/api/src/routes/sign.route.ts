@@ -35,6 +35,9 @@ const activeStorage = isTestEnv ? signStorage : new DiskDocumentStorage(storeDir
 const activeEmail = isTestEnv ? signEmail : new OutboxEmailService(storeDir);
 
 export const signWorkflow = new SignWorkflowService(activeRepo, activeStorage, activeEmail, signScheduler);
+if (!isTestEnv) {
+  signWorkflow.startLifecycleMaintenance();
+}
 
 const certUpload = multer({
   storage: multer.memoryStorage(),

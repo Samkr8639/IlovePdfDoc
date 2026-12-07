@@ -1148,30 +1148,38 @@ export class BrowserPdfService {
       for (let p = 1; p <= numPages; p++) {
         onProgress?.(Math.round((p / numPages) * 100), `Compacting document page ${p} of ${numPages}...`);
         const page = await pdfDocProxy.getPage(p);
-        const unscaledViewport = page.getViewport({ scale: 1.0 });
-        const viewport = page.getViewport({ scale: renderScale });
-
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(viewport.width);
-        canvas.height = Math.round(viewport.height);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) continue;
+        try {
+          const unscaledViewport = page.getViewport({ scale: 1.0 });
+          const viewport = page.getViewport({ scale: renderScale });
 
-        await page.render({ canvasContext: ctx, viewport }).promise;
+          canvas.width = Math.round(viewport.width);
+          canvas.height = Math.round(viewport.height);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) continue;
 
-        const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', jpegQuality));
-        if (!blob) continue;
+          await page.render({ canvasContext: ctx, viewport }).promise;
 
-        const imgBytes = new Uint8Array(await blob.arrayBuffer());
-        const embeddedImg = await outputPdf.embedJpg(imgBytes);
+          const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', jpegQuality));
+          if (!blob) continue;
 
-        const newPage = outputPdf.addPage([unscaledViewport.width, unscaledViewport.height]);
-        newPage.drawImage(embeddedImg, {
-          x: 0,
-          y: 0,
-          width: unscaledViewport.width,
-          height: unscaledViewport.height
-        });
+          const imgBytes = new Uint8Array(await blob.arrayBuffer());
+          const embeddedImg = await outputPdf.embedJpg(imgBytes);
+
+          const newPage = outputPdf.addPage([unscaledViewport.width, unscaledViewport.height]);
+          newPage.drawImage(embeddedImg, {
+            x: 0,
+            y: 0,
+            width: unscaledViewport.width,
+            height: unscaledViewport.height
+          });
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
+          try {
+            page.cleanup();
+          } catch {}
+        }
       }
 
       if (outputPdf.getPageCount() === 0) return null;

@@ -488,7 +488,11 @@
             (delete)="deleteSelectedElement()"
             (completeCustomShape)="finishPolygonShape()"
             (cancelCustomShape)="cancelPolygonShape()" />
-        } @else if (editorMode() === 'edit' || activeTool() === 'text' || (selectedElement() && selectedElement()?.type === 'text')) {
+        } @else if (
+          activeTool() === 'text' ||
+          (selectedElement() && selectedElement()?.type === 'text') ||
+          (editorMode() === 'edit' && (activeTool() === 'select' || activeTool() === null) && !selectedElement() && !areaSelectionService.hasSelection())
+        ) {
           <app-text-panel
             [textFont]="textFont()"
             [textSize]="textSize()"

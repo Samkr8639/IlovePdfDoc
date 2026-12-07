@@ -34,7 +34,9 @@ export interface ProcessingLimitInfo {
 export class WatermarkProcessingService {
   private exportService = inject(WatermarkExportService);
   private activeWorker: Worker | null = null;
+  private activeWorkerReject: ((err: Error) => void) | null = null;
   private currentCancelFlag = false;
+  private currentRunToken = 0;
 
   /**
    * Hardware limits detection based on deviceMemory and user agent.
@@ -94,6 +96,8 @@ export class WatermarkProcessingService {
     fontBytes?: Uint8Array,
     onProgress?: (progress: ProcessingProgressEvent) => void
   ): Promise<WatermarkProcessResult> {
+    this.abortActiveWorker();
+    const runToken = ++this.currentRunToken;
     this.currentCancelFlag = false;
     const runId = `wm-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
 
@@ -102,7 +106,7 @@ export class WatermarkProcessingService {
       try {
         return await this.runWorkerExport(runId, originalPdfBytes, filename, settings, fontBytes, onProgress);
       } catch (workerErr: any) {
-        if (this.currentCancelFlag) {
+        if (this.currentCancelFlag || runToken !== this.currentRunToken) {
           throw new Error('Watermark processing was cancelled.');
         }
         console.warn('Worker export failed or unavailable, falling back to main-thread processing:', workerErr);
@@ -147,6 +151,8 @@ export class WatermarkProcessingService {
     fontBytes?: Uint8Array,
     onProgress?: (progress: ProcessingProgressEvent) => void
   ): Promise<{ results: WatermarkProcessResult[]; zipBytes: Uint8Array; zipFilename: string }> {
+    this.abortActiveWorker();
+    this.currentRunToken++;
     this.currentCancelFlag = false;
     const totalFiles = files.length;
 
@@ -184,6 +190,14 @@ export class WatermarkProcessingService {
    */
   cancel(): void {
     this.currentCancelFlag = true;
+    this.currentRunToken++;
+    this.abortActiveWorker('Watermark processing was cancelled.');
+  }
+
+  private abortActiveWorker(reason = 'Superseded by a new watermark export run.'): void {
+    const rejectFn = this.activeWorkerReject;
+    this.activeWorkerReject = null;
+
     if (this.activeWorker) {
       try {
         this.activeWorker.terminate();
@@ -191,6 +205,10 @@ export class WatermarkProcessingService {
         // Ignore termination error
       }
       this.activeWorker = null;
+    }
+
+    if (rejectFn) {
+      rejectFn(new Error(reason));
     }
   }
 
@@ -204,16 +222,45 @@ export class WatermarkProcessingService {
   ): Promise<WatermarkProcessResult> {
     return new Promise((resolve, reject) => {
       let worker: Worker;
+      let settled = false;
+
+      const finishResolve = (res: WatermarkProcessResult) => {
+        if (settled) return;
+        settled = true;
+        if (this.activeWorker === worker) {
+          this.activeWorker = null;
+          this.activeWorkerReject = null;
+        }
+        try {
+          worker.terminate();
+        } catch {}
+        resolve(res);
+      };
+
+      const finishReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        if (this.activeWorker === worker) {
+          this.activeWorker = null;
+          this.activeWorkerReject = null;
+        }
+        try {
+          worker.terminate();
+        } catch {}
+        reject(err);
+      };
+
       try {
         worker = new Worker(new URL('./watermark.worker.ts', import.meta.url), { type: 'module' });
         this.activeWorker = worker;
+        this.activeWorkerReject = finishReject;
       } catch (e) {
         return reject(e);
       }
 
       worker.onmessage = (event: MessageEvent) => {
         const msg = event.data;
-        if (!msg || msg.runId !== runId) return;
+        if (!msg || msg.runId !== runId || settled) return;
 
         if (msg.type === 'progress') {
           const p = msg.progress;
@@ -227,24 +274,20 @@ export class WatermarkProcessingService {
             message: `Applying watermark to page ${p.currentPage} of ${p.totalPages}...`
           });
         } else if (msg.type === 'success') {
-          this.activeWorker = null;
-          worker.terminate();
-          resolve(msg.result);
+          finishResolve(msg.result);
         } else if (msg.type === 'error') {
-          this.activeWorker = null;
-          worker.terminate();
           const err = new Error(msg.error || 'Worker export error.');
-          this.handleAllocationError(err);
-          reject(err);
+          try {
+            this.handleAllocationError(err);
+            finishReject(err);
+          } catch (mappedErr: any) {
+            finishReject(mappedErr instanceof Error ? mappedErr : err);
+          }
         }
       };
 
       worker.onerror = (err: ErrorEvent) => {
-        this.activeWorker = null;
-        try {
-          worker.terminate();
-        } catch {}
-        reject(new Error(err?.message || 'Worker encounter an unhandled error.'));
+        finishReject(new Error(err?.message || 'Worker encounter an unhandled error.'));
       };
 
       worker.postMessage({

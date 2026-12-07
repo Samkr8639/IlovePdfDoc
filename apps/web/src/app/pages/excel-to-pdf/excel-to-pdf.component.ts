@@ -28,8 +28,7 @@ import {
   getToolUploadLimits,
   validateUploadBatch
 } from '../../core/utils/upload-limits';
-
-type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 
 @Component({
   selector: 'app-excel-to-pdf',
@@ -50,12 +49,10 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
   private toolRegistry = inject(ToolRegistryService);
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
-
-  private abortController: AbortController | null = null;
-  private currentRunId = 0;
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
 
   // Workspace state
-  readonly currentState = signal<WorkspaceState>('upload');
+  readonly currentState = this.workspace.currentState;
   readonly selectedFiles = signal<ValidatedExcelFile[]>([]);
   readonly errorMessage = signal<string | null>(null);
 
@@ -80,13 +77,13 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
   readonly mergeFiles = signal<boolean>(false);
 
   // Processing state
-  readonly isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   readonly processingProgress = signal<number>(0);
   readonly processingMessage = signal<string>('Preparing spreadsheet conversion...');
   readonly conversionResult = signal<ConvertedExcelToPdfResult | null>(null);
 
   /** Controls mobile slide-in settings panel */
-  readonly isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
   readonly uploadLimits = getToolUploadLimits('excel-to-pdf');
 
   // Computed all available sheets across uploaded files
@@ -119,18 +116,15 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.revokeCurrentUrl();
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.layoutService.showFooter();
+    this.workspace.destroy(() => {
+      this.conversionResult.set(null);
+    });
   }
 
   private revokeCurrentUrl(): void {
     const current = this.conversionResult();
     if (current?.url) {
-      URL.revokeObjectURL(current.url);
+      this.workspace.releaseUrl(current.url);
     }
   }
 
@@ -139,8 +133,9 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
   }
 
   async onFilesAdded(files: File[]): Promise<void> {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || this.isProcessing()) return;
     this.errorMessage.set(null);
+    const gen = this.workspace.generation;
 
     const existing = this.selectedFiles();
     const seen = new Set(existing.map(e => `${e.name}::${e.sizeBytes}::${e.file.lastModified}`));
@@ -179,18 +174,22 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
     for (const f of batchCheck.accepted) {
       try {
         const v = await this.excelToPdfService.validateFile(f);
+        if (!this.workspace.isGeneration(gen)) return;
         if (v.isValid) {
           validated.push(v);
         } else {
           this.errorMessage.set(v.error || `Invalid spreadsheet: ${f.name}`);
         }
       } catch {
+        if (!this.workspace.isGeneration(gen)) return;
         this.errorMessage.set(`Failed to validate file: ${f.name}`);
       }
     }
 
+    if (!this.workspace.isGeneration(gen)) return;
+
     if (validated.length > 0) {
-      const combined = [...existing, ...validated];
+      const combined = [...this.selectedFiles(), ...validated];
       this.selectedFiles.set(combined);
       if (duplicateCount > 0 && !this.errorMessage()) {
         this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
@@ -201,8 +200,7 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
         this.selectedSheetNames.set(combined[0].sheets.filter(s => !s.hidden).map(s => s.name));
       }
 
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
+      this.workspace.enterOrganize();
     }
   }
 
@@ -215,10 +213,23 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
   }
 
   removeFile(id: string): void {
+    if (this.isProcessing()) return;
     const updated = this.selectedFiles().filter(f => f.id !== id);
     this.selectedFiles.set(updated);
     if (updated.length === 0) {
       this.resetWorkspace();
+      return;
+    }
+
+    // Re-sync selectedSheetNames for the remaining primary workbook
+    const available = new Set((updated[0]?.sheets || []).map(s => s.name));
+    const retained = this.selectedSheetNames().filter(name => available.has(name));
+    if (retained.length > 0) {
+      this.selectedSheetNames.set(retained);
+    } else if (updated[0]?.sheets) {
+      this.selectedSheetNames.set(updated[0].sheets.filter(s => !s.hidden).map(s => s.name));
+    } else {
+      this.selectedSheetNames.set([]);
     }
   }
 
@@ -234,19 +245,14 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
 
   async startConversion(): Promise<void> {
     const files = this.selectedFiles();
-    if (files.length === 0 || this.isProcessing()) return;
+    if (files.length === 0) return;
+
+    const run = this.workspace.beginRun();
+    if (!run) return;
 
     this.revokeCurrentUrl();
-    if (this.abortController) {
-      this.abortController.abort();
-    }
-    this.abortController = new AbortController();
-    const runId = ++this.currentRunId;
-
-    this.isProcessing.set(true);
     this.processingProgress.set(10);
     this.processingMessage.set('Preparing conversion...');
-    this.currentState.set('processing');
     this.errorMessage.set(null);
 
     const options: ExcelToPdfOptions = {
@@ -275,44 +281,34 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
         files,
         options,
         (progress, message) => {
-          if (this.currentRunId === runId && !this.abortController?.signal.aborted) {
+          if (this.workspace.isCurrentRun(run.runId)) {
             this.processingProgress.set(progress);
             this.processingMessage.set(message);
           }
         },
-        this.abortController.signal
+        run.signal
       );
 
-      if (this.currentRunId === runId && !this.abortController.signal.aborted) {
-        this.conversionResult.set(result);
-        this.currentState.set('completed');
-        this.layoutService.showFooter();
+      if (!this.workspace.isCurrentRun(run.runId)) {
+        if (result?.url) URL.revokeObjectURL(result.url);
+        return;
       }
+
+      this.workspace.trackUrl(result.url);
+      this.conversionResult.set(result);
+      this.workspace.completeRun(run.runId);
     } catch (err: unknown) {
-      if (this.currentRunId === runId && !this.abortController?.signal.aborted) {
-        const errorMsg =
-          err instanceof Error
-            ? err.message
-            : 'Conversion failed. Please verify your document and try again.';
-        this.errorMessage.set(errorMsg);
-        this.currentState.set('organize');
-        this.layoutService.hideFooter();
-      }
-    } finally {
-      if (this.currentRunId === runId) {
-        this.isProcessing.set(false);
-      }
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
+      const errorMsg =
+        err instanceof Error
+          ? err.message
+          : 'Conversion failed. Please verify your document and try again.';
+      this.errorMessage.set(errorMsg);
     }
   }
 
   cancelConversion(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.isProcessing.set(false);
-    this.currentState.set('organize');
-    this.layoutService.hideFooter();
+    this.workspace.cancelRun('organize');
   }
 
   openGoogleDrive(event?: Event): void {
@@ -340,34 +336,28 @@ export class ExcelToPdfComponent implements OnInit, OnDestroy {
   }
 
   resetWorkspace(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.isSidePanelOpen.set(false);
-    this.currentRunId++;
-    this.revokeCurrentUrl();
-    this.selectedFiles.set([]);
-    this.conversionResult.set(null);
-    this.errorMessage.set(null);
-    this.outputFormat.set('pdf');
-    this.sheetMode.set('all');
-    this.selectedSheetNames.set([]);
-    this.includeHiddenSheets.set(false);
-    this.pageSize.set('as_file');
-    this.orientation.set('as_file');
-    this.scaling.set('as_file');
-    this.customScale.set(100);
-    this.margins.set('as_file');
-    this.gridlines.set(false);
-    this.headings.set(false);
-    this.repeatHeader.set(true);
-    this.pageNumbers.set(false);
-    this.bookmarks.set(true);
-    this.trimEmpty.set(true);
-    this.mergeFiles.set(false);
-    this.currentState.set('upload');
-    this.layoutService.showFooter();
+    this.workspace.reset(() => {
+      this.selectedFiles.set([]);
+      this.conversionResult.set(null);
+      this.errorMessage.set(null);
+      this.outputFormat.set('pdf');
+      this.sheetMode.set('all');
+      this.selectedSheetNames.set([]);
+      this.includeHiddenSheets.set(false);
+      this.pageSize.set('as_file');
+      this.orientation.set('as_file');
+      this.scaling.set('as_file');
+      this.customScale.set(100);
+      this.margins.set('as_file');
+      this.gridlines.set(false);
+      this.headings.set(false);
+      this.repeatHeader.set(true);
+      this.pageNumbers.set(false);
+      this.bookmarks.set(true);
+      this.trimEmpty.set(true);
+      this.mergeFiles.set(false);
+      this.processingProgress.set(0);
+    });
   }
 }
 

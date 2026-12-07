@@ -12,8 +12,7 @@ import {
   getToolUploadLimits,
   validateUploadBatch
 } from '../../core/utils/upload-limits';
-
-type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 
 @Component({
   selector: 'app-merge-pdf',
@@ -32,9 +31,11 @@ export class MergePdfComponent implements OnInit, OnDestroy {
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
 
-  currentState = signal<WorkspaceState>('upload');
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
+
+  readonly currentState = this.workspace.currentState;
   selectedFiles = signal<ValidatedPdfFile[]>([]);
-  isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   processingProgress = signal<number>(0);
   processingMessage = signal<string>('');
   errorMessage = signal<string | null>(null);
@@ -43,7 +44,7 @@ export class MergePdfComponent implements OnInit, OnDestroy {
   readonly uploadLimits = getToolUploadLimits('merge-pdf');
 
   /** Controls the mobile slide-in settings panel */
-  isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
 
   ngOnInit(): void {
     const tool = this.toolRegistry.getToolById('merge-pdf');
@@ -57,8 +58,9 @@ export class MergePdfComponent implements OnInit, OnDestroy {
   }
 
   async onFilesAdded(files: File[]): Promise<void> {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || this.isProcessing()) return;
     this.errorMessage.set(null);
+    const gen = this.workspace.generation;
 
     const current = this.selectedFiles();
     const seen = new Set(current.map(f => `${f.name}::${f.sizeBytes}::${f.file.lastModified}`));
@@ -101,11 +103,18 @@ export class MergePdfComponent implements OnInit, OnDestroy {
       const validated = await this.pdfService.validatePdf(file, {
         maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
       });
+      if (!this.workspace.isGeneration(gen)) {
+        return;
+      }
       if (validated.isValid) {
         validatedList.push(validated);
       } else if (!firstInvalidError) {
         firstInvalidError = validated.error || `Could not parse "${file.name}".`;
       }
+    }
+
+    if (!this.workspace.isGeneration(gen)) {
+      return;
     }
 
     if (firstInvalidError) {
@@ -115,9 +124,9 @@ export class MergePdfComponent implements OnInit, OnDestroy {
     }
 
     if (validatedList.length > 0) {
-      this.selectedFiles.set([...current, ...validatedList]);
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
+      const latest = this.selectedFiles();
+      this.selectedFiles.set([...latest, ...validatedList]);
+      this.workspace.enterOrganize();
     }
   }
 
@@ -149,13 +158,13 @@ export class MergePdfComponent implements OnInit, OnDestroy {
   }
 
   onRemoveFile(index: number): void {
+    if (this.isProcessing()) return;
     const list = [...this.selectedFiles()];
     list.splice(index, 1);
     this.selectedFiles.set(list);
 
     if (list.length === 0) {
-      this.currentState.set('upload');
-      this.layoutService.showFooter();
+      this.resetWorkspace();
     }
   }
 
@@ -202,26 +211,20 @@ export class MergePdfComponent implements OnInit, OnDestroy {
   }
 
   resetWorkspace(): void {
-    const currentResult = this.mergeResult();
-    if (currentResult?.url) {
-      URL.revokeObjectURL(currentResult.url);
-    }
-
-    this.isSidePanelOpen.set(false);
-    this.selectedFiles.set([]);
-    this.mergeResult.set(null);
-    this.errorMessage.set(null);
-    this.processingProgress.set(0);
-    this.currentState.set('upload');
-    this.layoutService.showFooter();
+    this.workspace.reset(() => {
+      this.selectedFiles.set([]);
+      this.mergeResult.set(null);
+      this.errorMessage.set(null);
+      this.processingProgress.set(0);
+      this.processingMessage.set('');
+      this.draggedIdx = null;
+    });
   }
 
   ngOnDestroy(): void {
-    const currentResult = this.mergeResult();
-    if (currentResult?.url) {
-      URL.revokeObjectURL(currentResult.url);
-    }
-    this.layoutService.showFooter();
+    this.workspace.destroy(() => {
+      this.mergeResult.set(null);
+    });
   }
 
   async executeMerge(): Promise<void> {
@@ -231,27 +234,33 @@ export class MergePdfComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.isProcessing.set(true);
-    this.currentState.set('processing');
+    const run = this.workspace.beginRun();
+    if (!run) return;
+
     this.errorMessage.set(null);
+    this.processingProgress.set(0);
 
     try {
       const rawFiles = validFiles.map((f) => f.file);
       const result = await this.pdfService.mergePdfs(rawFiles, (percent, msg) => {
-        this.processingProgress.set(percent);
-        this.processingMessage.set(msg);
+        if (this.workspace.isCurrentRun(run.runId)) {
+          this.processingProgress.set(percent);
+          this.processingMessage.set(msg);
+        }
       });
 
+      if (!this.workspace.isCurrentRun(run.runId)) {
+        if (result?.url) URL.revokeObjectURL(result.url);
+        return;
+      }
+
+      this.workspace.trackUrl(result.url);
       this.mergeResult.set(result);
-      this.currentState.set('completed');
-      this.layoutService.showFooter();
+      this.workspace.completeRun(run.runId);
     } catch (err: unknown) {
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
       const message = err instanceof Error ? err.message : 'An error occurred while merging your PDF files.';
       this.errorMessage.set(message);
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
-    } finally {
-      this.isProcessing.set(false);
     }
   }
 }

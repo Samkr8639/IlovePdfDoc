@@ -37,6 +37,7 @@ import {
   getToolUploadLimits,
   validateUploadBatch
 } from '../../core/utils/upload-limits';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 
 export type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -75,13 +76,14 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
   private fileDownload = inject(FileDownloadService);
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
 
-  private abortController: AbortController | null = null;
-  private currentRunId = 0;
   private lastClickedPageIndex = -1;
+  private activePassword: string | undefined;
+  private renderPreviewSeq = 0;
 
   // Workspace lifecycle
-  readonly currentState = signal<WorkspaceState>('upload');
+  readonly currentState = this.workspace.currentState;
   readonly selectedFiles = signal<SelectedPdfFile[]>([]);
   readonly errorMessage = signal<string | null>(null);
   readonly uploadLimits = getToolUploadLimits('pdf-to-jpg');
@@ -112,13 +114,13 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
   readonly extractBgColor = signal<string>('#FFFFFF');
 
   // Processing state
-  readonly isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   readonly processingProgress = signal<number>(0);
   readonly processingStatus = signal<string>('Preparing document...');
   readonly conversionResult = signal<PdfToJpgConversionResult | null>(null);
 
   // Mobile / UI drawers
-  readonly isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
   readonly showAdvanced = signal<boolean>(false);
 
   // Result screen selection & pagination
@@ -230,10 +232,12 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.cancelConversion();
-    this.cleanupThumbnails();
-    this.cleanupResultUrls();
-    this.layoutService.showFooter();
+    this.workspace.destroy(() => {
+      this.cleanupThumbnails();
+      this.cleanupResultUrls();
+      this.activePassword = undefined;
+      this.pendingPasswordFile = null;
+    });
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -293,22 +297,41 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     };
 
     // Single-document workspace: "Change file" replaces the active document cleanly
+    this.workspace.bumpGeneration();
+    this.activePassword = undefined;
+    this.pdfDoc.set(null);
+    this.activePagePreviewUrl.set(null);
     this.cleanupThumbnails();
     this.selectedFiles.set([nextFile]);
-    this.currentState.set('organize');
-    this.layoutService.hideFooter();
+    this.workspace.enterOrganize();
 
     // Load PDF details for primary file
-    this.loadPrimaryPdfDetails(nextFile.file);
+    void this.loadPrimaryPdfDetails(nextFile.file, undefined, this.workspace.generation);
   }
 
-  private async loadPrimaryPdfDetails(file: File, password?: string): Promise<void> {
+  private async loadPrimaryPdfDetails(
+    file: File,
+    password?: string,
+    gen = this.workspace.generation
+  ): Promise<void> {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const doc = await this.pdfjsService.loadDocument(bytes, { password });
+      if (!this.workspace.isGeneration(gen)) return;
 
+      const doc = await this.pdfjsService.loadDocument(bytes, { password });
+      if (!this.workspace.isGeneration(gen)) {
+        await this.pdfjsService.destroyDocument(doc);
+        return;
+      }
+
+      this.activePassword = password;
       const pageCount = doc.numPages;
       const firstPage = await doc.getPage(1);
+      if (!this.workspace.isGeneration(gen)) {
+        firstPage.cleanup();
+        await this.pdfjsService.destroyDocument(doc);
+        return;
+      }
       const vp = firstPage.getViewport({ scale: 1.0 });
 
       // Initialize selected pages to all
@@ -333,10 +356,11 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
       this.updateResolutionEstimate(Math.round(vp.width), Math.round(vp.height));
       this.pdfDoc.set(doc);
       this.currentPage.set(1);
-      this.renderActivePagePreview(doc, 1);
-      this.loadThumbnails(doc, pageCount);
       firstPage.cleanup();
+      this.renderActivePagePreview(doc, 1, gen);
+      this.loadThumbnails(doc, pageCount, gen);
     } catch (err: any) {
+      if (!this.workspace.isGeneration(gen)) return;
       if (err instanceof PdfPasswordError) {
         this.pendingPasswordFile = file;
         this.passwordError.set(err.code === 'PASSWORD_INCORRECT' ? 'Incorrect password. Try again.' : null);
@@ -358,9 +382,10 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     }
     if (!this.pendingPasswordFile) return;
 
+    const targetFile = this.pendingPasswordFile;
     this.passwordError.set(null);
     this.isPasswordModalOpen.set(false);
-    this.loadPrimaryPdfDetails(this.pendingPasswordFile, pwd);
+    void this.loadPrimaryPdfDetails(targetFile, pwd, this.workspace.generation);
   }
 
   cancelPasswordModal(): void {
@@ -368,39 +393,51 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     this.passwordInput.set('');
     this.passwordError.set(null);
     this.pendingPasswordFile = null;
-    if (this.selectedFiles().length === 0) {
-      this.currentState.set('upload');
+    if (this.selectedFiles().length === 0 || !this.pdfDoc()) {
+      this.resetWorkspace();
     }
   }
 
   // ──────────────────────────────────────────────────────────────
   // THUMBNAIL RENDERING
   // ──────────────────────────────────────────────────────────────
-  private async loadThumbnails(doc: any, totalPages: number): Promise<void> {
+  private async loadThumbnails(
+    doc: any,
+    totalPages: number,
+    gen = this.workspace.generation
+  ): Promise<void> {
     const thumbMap = new Map<number, string>();
     const renderLimit = Math.min(totalPages, 150); // limit preview thumbnails for performance
 
     for (let i = 1; i <= renderLimit; i++) {
+      if (!this.workspace.isGeneration(gen)) return;
       try {
         const page = await doc.getPage(i);
         const vp = page.getViewport({ scale: 0.18 });
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(vp.width);
-        canvas.height = Math.round(vp.height);
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          await page.render({ canvasContext: ctx, viewport: vp }).promise;
-          thumbMap.set(i, canvas.toDataURL('image/jpeg', 0.75));
+        try {
+          canvas.width = Math.round(vp.width);
+          canvas.height = Math.round(vp.height);
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            if (this.workspace.isGeneration(gen)) {
+              thumbMap.set(i, canvas.toDataURL('image/jpeg', 0.75));
+            }
+          }
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
+          page.cleanup();
         }
-        canvas.width = 0;
-        canvas.height = 0;
-        page.cleanup();
       } catch {
         // Skip thumbnail error
       }
     }
+
+    if (!this.workspace.isGeneration(gen)) return;
 
     this.selectedFiles.update((files) => {
       if (files.length === 0) return files;
@@ -485,29 +522,45 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     this.togglePageSelection(this.currentPage());
   }
 
-  async renderActivePagePreview(doc: any, pageNum: number): Promise<void> {
+  async renderActivePagePreview(
+    doc: any,
+    pageNum: number,
+    gen = this.workspace.generation
+  ): Promise<void> {
     if (!doc || pageNum < 1 || pageNum > (doc.numPages || 1)) return;
+    const seq = ++this.renderPreviewSeq;
     this.isRenderingActivePage.set(true);
     try {
       const page = await doc.getPage(pageNum);
+      if (!this.workspace.isGeneration(gen) || seq !== this.renderPreviewSeq) {
+        page.cleanup?.();
+        return;
+      }
       const vp = page.getViewport({ scale: 1.333 });
       const canvas = document.createElement('canvas');
-      canvas.width = Math.round(vp.width);
-      canvas.height = Math.round(vp.height);
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = this.backgroundColor() || '#FFFFFF';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport: vp }).promise;
-        this.activePagePreviewUrl.set(canvas.toDataURL('image/jpeg', 0.85));
+      try {
+        canvas.width = Math.round(vp.width);
+        canvas.height = Math.round(vp.height);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = this.backgroundColor() || '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          if (this.workspace.isGeneration(gen) && seq === this.renderPreviewSeq) {
+            this.activePagePreviewUrl.set(canvas.toDataURL('image/jpeg', 0.85));
+          }
+        }
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup?.();
       }
-      canvas.width = 0;
-      canvas.height = 0;
-      page.cleanup?.();
     } catch {
       // Gracefully catch canvas / rendering failure in headless test env
     } finally {
-      this.isRenderingActivePage.set(false);
+      if (seq === this.renderPreviewSeq) {
+        this.isRenderingActivePage.set(false);
+      }
     }
   }
 
@@ -600,16 +653,13 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
       }
     }
 
+    const run = this.workspace.beginRun();
+    if (!run) return;
+
+    this.cleanupResultUrls();
     this.errorMessage.set(null);
-    this.isProcessing.set(true);
-    this.currentState.set('processing');
-    this.layoutService.showFooter();
     this.processingProgress.set(0);
     this.processingStatus.set('Starting PDF processing...');
-    this.isSidePanelOpen.set(false);
-
-    this.abortController = new AbortController();
-    const runId = ++this.currentRunId;
 
     const options: PdfToJpgOptions = {
       mode: this.mode(),
@@ -642,14 +692,19 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
         primary.name,
         options,
         (progress: ConversionProgress) => {
-          if (runId !== this.currentRunId) return;
+          if (!this.workspace.isCurrentRun(run.runId)) return;
           this.processingProgress.set(progress.percent);
           this.processingStatus.set(progress.statusText);
         },
-        this.abortController.signal
+        run.signal,
+        this.activePassword
       );
 
-      if (runId !== this.currentRunId) return;
+      if (!this.workspace.isCurrentRun(run.runId)) {
+        result.pages.forEach((p) => { if (p.previewUrl) URL.revokeObjectURL(p.previewUrl); });
+        result.images.forEach((i) => { if (i.previewUrl) URL.revokeObjectURL(i.previewUrl); });
+        return;
+      }
 
       this.conversionResult.set(result);
       // Select all result items by default
@@ -661,34 +716,19 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
       }
       this.selectedResultItemIds.set(allIds);
 
-      this.isProcessing.set(false);
-      this.currentState.set('completed');
-      this.layoutService.showFooter();
+      this.workspace.completeRun(run.runId);
     } catch (err: any) {
-      if (runId !== this.currentRunId) return;
-      this.isProcessing.set(false);
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
       if (err?.name === 'AbortError') {
-        this.currentState.set('organize');
-        this.layoutService.hideFooter();
         this.processingStatus.set('Cancelled');
       } else {
-        this.currentState.set('organize');
-        this.layoutService.hideFooter();
         this.errorMessage.set(err?.message || 'Conversion failed. Please try again with a valid PDF.');
       }
     }
   }
 
   cancelConversion(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.isProcessing.set(false);
-    if (this.currentState() === 'processing') {
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
-    }
+    this.workspace.cancelRun('organize');
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -725,6 +765,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
   }
 
   async downloadSelectedAsZip(): Promise<void> {
+    if (this.isDownloadingZip()) return;
     const res = this.conversionResult();
     if (!res) return;
 
@@ -746,14 +787,14 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
       }
 
       if (entries.length === 1) {
-        this.downloadSingleItem(entries[0].blob, entries[0].name);
+        await this.downloadSingleItem(entries[0].blob, entries[0].name);
       } else {
         const totalCount = res.mode === 'convert_pages' ? res.pages.length : res.images.length;
         const zipBlob = (selectedIds.size === totalCount && res.zipBlob && res.zipBlob.size > 0)
           ? res.zipBlob
           : await createStreamingZip(entries);
         const zipName = res.zipFilename || 'download-selected.zip';
-        this.downloadSingleItem(zipBlob, zipName);
+        await this.downloadSingleItem(zipBlob, zipName);
       }
     } finally {
       this.isDownloadingZip.set(false);
@@ -765,26 +806,30 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
   }
 
   resetWorkspace(): void {
-    this.cancelConversion();
-    this.cleanupThumbnails();
-    this.cleanupResultUrls();
-    this.selectedFiles.set([]);
-    this.conversionResult.set(null);
-    this.selectedResultItemIds.set(new Set());
-    this.errorMessage.set(null);
-    this.currentState.set('upload');
-    this.layoutService.showFooter();
-    this.mode.set('convert_pages');
-    this.pagesMode.set('all');
-    this.pageRangeInput.set('');
-    this.selectedPageNumbers.set([]);
-    this.showAdvanced.set(false);
-    this.isSidePanelOpen.set(false);
-    this.currentPage.set(1);
-    this.zoom.set(1.0);
-    this.isLeftSidebarCollapsed.set(false);
-    this.pdfDoc.set(null);
-    this.activePagePreviewUrl.set(null);
+    this.workspace.reset(() => {
+      this.cleanupThumbnails();
+      this.cleanupResultUrls();
+      this.activePassword = undefined;
+      this.pendingPasswordFile = null;
+      this.isPasswordModalOpen.set(false);
+      this.passwordInput.set('');
+      this.passwordError.set(null);
+      this.selectedFiles.set([]);
+      this.conversionResult.set(null);
+      this.selectedResultItemIds.set(new Set());
+      this.errorMessage.set(null);
+      this.mode.set('convert_pages');
+      this.pagesMode.set('all');
+      this.pageRangeInput.set('');
+      this.selectedPageNumbers.set([]);
+      this.showAdvanced.set(false);
+      this.currentPage.set(1);
+      this.zoom.set(1.0);
+      this.isLeftSidebarCollapsed.set(false);
+      this.pdfDoc.set(null);
+      this.activePagePreviewUrl.set(null);
+      this.processingProgress.set(0);
+    });
   }
 
   private cleanupThumbnails(): void {

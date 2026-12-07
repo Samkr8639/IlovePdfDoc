@@ -87,19 +87,31 @@ function nativeImport(url: string): Promise<any> {
 }
 
 let cachedScanner: any = null;
+let scannerPromise: Promise<any> | null = null;
 
 async function getScanner() {
   if (cachedScanner) return cachedScanner;
-  let analyzePath = path.resolve(__dirname, 'analyze.mjs');
-  if (!fs.existsSync(analyzePath)) {
-    analyzePath = path.resolve(__dirname, '../../../src/services/pdf-layout/analyze.mjs');
+  if (scannerPromise) return scannerPromise;
+
+  scannerPromise = (async () => {
+    let analyzePath = path.resolve(__dirname, 'analyze.mjs');
+    if (!fs.existsSync(analyzePath)) {
+      analyzePath = path.resolve(__dirname, '../../../src/services/pdf-layout/analyze.mjs');
+    }
+    if (!fs.existsSync(analyzePath)) {
+      analyzePath = path.resolve(__dirname, '../../src/services/pdf-layout/analyze.mjs');
+    }
+    const url = pathToFileURL(analyzePath).href;
+    cachedScanner = await nativeImport(url);
+    return cachedScanner;
+  })();
+
+  try {
+    return await scannerPromise;
+  } catch (err) {
+    scannerPromise = null;
+    throw err;
   }
-  if (!fs.existsSync(analyzePath)) {
-    analyzePath = path.resolve(__dirname, '../../src/services/pdf-layout/analyze.mjs');
-  }
-  const url = pathToFileURL(analyzePath).href;
-  cachedScanner = await nativeImport(url);
-  return cachedScanner;
 }
 
 export async function analyzePdf(buffer: Buffer | Uint8Array, opts: any = {}): Promise<PdfLayoutModel> {

@@ -49,13 +49,23 @@ export class WatermarkStorageService {
           };
 
           request.onsuccess = (event: Event) => {
-            resolve((event.target as IDBOpenDBRequest).result);
+            const db = (event.target as IDBOpenDBRequest).result;
+            db.onclose = () => {
+              this.dbPromise = null;
+            };
+            db.onversionchange = () => {
+              db.close();
+              this.dbPromise = null;
+            };
+            resolve(db);
           };
 
           request.onerror = () => {
+            this.dbPromise = null;
             resolve(null);
           };
         } catch {
+          this.dbPromise = null;
           resolve(null);
         }
       });

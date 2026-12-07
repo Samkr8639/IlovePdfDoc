@@ -325,6 +325,9 @@ export class SignPdfComponent implements OnInit, OnDestroy {
   private activeRenderTasks = new Map<number, any>();
   private resizeDebounceTimeout: any = null;
   private rafDragId: number | null = null;
+  private announceTimer: ReturnType<typeof setTimeout> | null = null;
+  private copyLinkTimer: ReturnType<typeof setTimeout> | null = null;
+  private sendRequestConsentPending = false;
   private pendingPointerPos: { x: number; y: number } | null = null;
   private runCounter = 0;
   private abortController: AbortController | null = null;
@@ -364,9 +367,20 @@ export class SignPdfComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.runCounter++;
+    this.abortController?.abort();
+    this.abortController = null;
     if (this.resizeDebounceTimeout) {
       clearTimeout(this.resizeDebounceTimeout);
       this.resizeDebounceTimeout = null;
+    }
+    if (this.announceTimer) {
+      clearTimeout(this.announceTimer);
+      this.announceTimer = null;
+    }
+    if (this.copyLinkTimer) {
+      clearTimeout(this.copyLinkTimer);
+      this.copyLinkTimer = null;
     }
     if (this.rafDragId !== null) {
       cancelAnimationFrame(this.rafDragId);
@@ -1377,7 +1391,13 @@ export class SignPdfComponent implements OnInit, OnDestroy {
   updateSelectedFieldProp(patch: Partial<SignFieldElement>): void {
     const cur = this.selectedField();
     if (!cur) return;
-    this.replaceField({ ...cur, ...patch });
+    const before = { ...cur };
+    const after: SignFieldElement = { ...cur, ...patch };
+    this.history.execute({
+      description: 'Update field properties',
+      execute: () => this.replaceField(after),
+      undo: () => this.replaceField(before)
+    });
   }
 
   /* =========================================================================
@@ -1614,9 +1634,21 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     this.showStampDialog.set(true);
   }
 
+  onStampDialogCancelled(): void {
+    this.showStampDialog.set(false);
+    this.editingStampField.set(null);
+    this.isEditingDefaultStamp.set(false);
+    if (this.pendingSignatureInsertType === 'stamp') {
+      this.pendingSignatureInsertType = null;
+    }
+  }
+
   onFieldTextChanged(payload: { id: string; content: string }): void {
     const cur = this.fields().find(f => f.id === payload.id);
     if (!cur) return;
+    if (this.newlyPlacedFieldId() === payload.id) {
+      this.newlyPlacedFieldId.set(null);
+    }
     if (!payload.content || payload.content.trim() === '') {
       this.removeField(payload.id);
       return;
@@ -2114,10 +2146,12 @@ export class SignPdfComponent implements OnInit, OnDestroy {
           cancelText: 'Cancel'
         });
 
-        if (!consented) {
-          this.isProcessing.set(false);
-          this.stage.set('editor');
-          this.errorMessage.set('Legacy certificate signing was cancelled. Your placed fields are preserved.');
+        if (!consented || myRunId !== this.runCounter || abortCtrl.signal.aborted) {
+          if (myRunId === this.runCounter && !abortCtrl.signal.aborted) {
+            this.isProcessing.set(false);
+            this.stage.set('editor');
+            this.errorMessage.set('Legacy certificate signing was cancelled. Your placed fields are preserved.');
+          }
           return;
         }
 
@@ -2136,11 +2170,14 @@ export class SignPdfComponent implements OnInit, OnDestroy {
               flattenFormFields: this.flattenFormFields()
             });
             URL.revokeObjectURL(visual.url);
+            if (myRunId !== this.runCounter || abortCtrl.signal.aborted) return;
             bytesForOpenSsl = new Uint8Array(await visual.blob.arrayBuffer());
             fieldsApplied = visual.fieldsApplied;
             pagesSigned = visual.pagesSigned;
             warnings.push(...visual.warnings);
           }
+
+          if (myRunId !== this.runCounter || abortCtrl.signal.aborted) return;
 
           const remote = await this.signRequestApi.signWithCertificateOnServer(
             bytesForOpenSsl,
@@ -2205,7 +2242,17 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     this.showSendRequestModal.set(true);
   }
 
+  onSenderEmailChange(email: string): void {
+    this.senderEmail.set(email);
+    this.senderOtpSent.set(false);
+    this.senderOtpCode.set('');
+    this.senderOtpVerified.set(false);
+    this.senderDevOtpHint.set(null);
+    this.signRequestApi.clearSenderOtpToken?.();
+  }
+
   async sendSenderOtp(): Promise<void> {
+    if (this.senderOtpBusy()) return;
     const email = this.senderEmail().trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       this.sendModalError.set('Enter a valid sender email before verifying.');
@@ -2225,6 +2272,7 @@ export class SignPdfComponent implements OnInit, OnDestroy {
   }
 
   async confirmSenderOtp(): Promise<void> {
+    if (this.senderOtpBusy()) return;
     const email = this.senderEmail().trim();
     const code = this.senderOtpCode().trim();
     if (code.length !== 6) {
@@ -2245,6 +2293,8 @@ export class SignPdfComponent implements OnInit, OnDestroy {
   }
 
   async submitSendRequest(): Promise<void> {
+    if (this.sendRequestConsentPending || this.isProcessing()) return;
+
     const senderName = (this.fullName() || 'Sender').trim();
     const senderEmail = this.senderEmail().trim();
     const title = (this.requestTitle() || this.selectedFile()?.name || 'Signature Request').trim();
@@ -2259,24 +2309,30 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     }
     if (!this.rawPdfBytes || !this.selectedFile()) return;
 
+    const myRunId = ++this.runCounter;
+    this.sendRequestConsentPending = true;
     this.sendModalError.set(null);
-    const consented = await this.uploadConsent.ask({
-      title: 'Consent to Upload & Send Request',
-      actionId: 'sign_pdf_request',
-      pageCountDescription: `${this.pages().length}-page PDF to ${this.signers().length} recipient(s)`,
-      purposeDescription:
-        'Multi-signer requests encrypt your PDF and field assignments on the signing server so each recipient can open their private signing link.',
-      retentionDescription: `Requests expire automatically after ${this.expiryDays()} day(s) and can be cancelled anytime.`,
-      confirmText: 'Encrypt & Send Request',
-      cancelText: 'Cancel'
-    });
-    if (!consented) return;
+    let consented = false;
+    try {
+      consented = await this.uploadConsent.ask({
+        title: 'Consent to Upload & Send Request',
+        actionId: 'sign_pdf_request',
+        pageCountDescription: `${this.pages().length}-page PDF to ${this.signers().length} recipient(s)`,
+        purposeDescription:
+          'Multi-signer requests encrypt your PDF and field assignments on the signing server so each recipient can open their private signing link.',
+        retentionDescription: `Requests expire automatically after ${this.expiryDays()} day(s) and can be cancelled anytime.`,
+        confirmText: 'Encrypt & Send Request',
+        cancelText: 'Cancel'
+      });
+    } finally {
+      this.sendRequestConsentPending = false;
+    }
+    if (!consented || myRunId !== this.runCounter || !this.rawPdfBytes || !this.selectedFile()) return;
 
     this.showSendRequestModal.set(false);
     this.isProcessing.set(true);
     this.stage.set('processing');
 
-    const myRunId = ++this.runCounter;
     const abortCtrl = new AbortController();
     this.abortController = abortCtrl;
 
@@ -2334,9 +2390,9 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     }
   }
 
-  async refreshSentStatus(): Promise<void> {
+  async refreshSentStatus(bypassBusyCheck = false): Promise<void> {
     const res = this.sentResult();
-    if (!res) return;
+    if (!res || (!bypassBusyCheck && this.trackerBusy())) return;
     this.trackerBusy.set(true);
     this.errorMessage.set(null);
     try {
@@ -2356,7 +2412,7 @@ export class SignPdfComponent implements OnInit, OnDestroy {
 
   async resendInvitation(signerId: string): Promise<void> {
     const res = this.sentResult();
-    if (!res) return;
+    if (!res || this.trackerBusy()) return;
     const override = this.resendEmailOverrides()[signerId]?.trim();
     this.trackerBusy.set(true);
     this.errorMessage.set(null);
@@ -2377,7 +2433,7 @@ export class SignPdfComponent implements OnInit, OnDestroy {
             : cur
         );
       }
-      await this.refreshSentStatus();
+      await this.refreshSentStatus(true);
       this.trackerNotice.set(`Invitation resent to ${out.email}.`);
     } catch (err: any) {
       this.errorMessage.set(err?.message || 'Could not resend invitation.');
@@ -2388,7 +2444,7 @@ export class SignPdfComponent implements OnInit, OnDestroy {
 
   async cancelSentRequest(): Promise<void> {
     const res = this.sentResult();
-    if (!res) return;
+    if (!res || this.trackerBusy()) return;
     this.trackerBusy.set(true);
     this.errorMessage.set(null);
     try {
@@ -2405,7 +2461,7 @@ export class SignPdfComponent implements OnInit, OnDestroy {
 
   async downloadSentFinalPdf(): Promise<void> {
     const res = this.sentResult();
-    if (!res) return;
+    if (!res || this.trackerBusy()) return;
     this.trackerBusy.set(true);
     try {
       const blob = await this.signRequestApi.downloadFinalPdf(res.requestId, res.senderAccessToken);
@@ -2419,7 +2475,7 @@ export class SignPdfComponent implements OnInit, OnDestroy {
 
   async downloadSentCertificatePdf(): Promise<void> {
     const res = this.sentResult();
-    if (!res) return;
+    if (!res || this.trackerBusy()) return;
     this.trackerBusy.set(true);
     try {
       const blob = await this.signRequestApi.downloadCertificatePdf(res.requestId, res.senderAccessToken);
@@ -2436,7 +2492,11 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     try {
       await navigator?.clipboard?.writeText(fullUrl);
       this.copiedLinkSignerId.set(signerId);
-      setTimeout(() => {
+      if (this.copyLinkTimer) {
+        clearTimeout(this.copyLinkTimer);
+      }
+      this.copyLinkTimer = setTimeout(() => {
+        this.copyLinkTimer = null;
         if (this.copiedLinkSignerId() === signerId) this.copiedLinkSignerId.set(null);
       }, 2000);
     } catch {
@@ -2465,6 +2525,16 @@ export class SignPdfComponent implements OnInit, OnDestroy {
   resetAll(): void {
     this.runCounter++;
     this.abortController?.abort();
+    this.abortController = null;
+    this.sendRequestConsentPending = false;
+    if (this.announceTimer) {
+      clearTimeout(this.announceTimer);
+      this.announceTimer = null;
+    }
+    if (this.copyLinkTimer) {
+      clearTimeout(this.copyLinkTimer);
+      this.copyLinkTimer = null;
+    }
     this.cleanupResources();
     this.selectedFile.set(null);
     this.rawPdfBytes = null;
@@ -2472,7 +2542,18 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     this.fields.set([]);
     this.history.clear();
     this.selectedFieldId.set(null);
+    this.newlyPlacedFieldId.set(null);
     this.armedToolType.set(null);
+    this.ghostCursor.set(null);
+    this.pendingSignatureInsertType = null;
+    this.signatureDialogKind.set(null);
+    this.editingSignatureField.set(null);
+    this.showStampDialog.set(false);
+    this.editingStampField.set(null);
+    this.isEditingDefaultStamp.set(false);
+    this.showApplyPagesModal.set(false);
+    this.showPasswordModal.set(false);
+    this.showExistingSigConfirmModal.set(false);
     this.signatureDataUrl.set(null);
     this.initialsDataUrl.set(null);
     this.latestSignatureText = null;
@@ -2485,11 +2566,16 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     this.sentResult.set(null);
     this.sentStatus.set(null);
     this.showSendRequestModal.set(false);
+    this.sendModalError.set(null);
     this.senderOtpSent.set(false);
     this.senderOtpCode.set('');
     this.senderOtpVerified.set(false);
+    this.senderOtpBusy.set(false);
     this.senderDevOtpHint.set(null);
+    this.signRequestApi.clearSenderOtpToken?.();
+    this.trackerBusy.set(false);
     this.trackerNotice.set(null);
+    this.copiedLinkSignerId.set(null);
     this.resendEmailOverrides.set({});
     this.exportOutcome.set(null);
     this.isProcessing.set(false);
@@ -2509,8 +2595,8 @@ export class SignPdfComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const active = document.activeElement;
-    const isInputFocused = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT');
+    const active = document.activeElement as HTMLElement | null;
+    const isInputFocused = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT' || active.isContentEditable);
     if (isInputFocused) return;
 
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
@@ -2522,6 +2608,11 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
       event.preventDefault();
       this.history.redo();
+      return;
+    }
+    if ((event.key === 'Delete' || event.key === 'Backspace') && this.selectedFieldId()) {
+      event.preventDefault();
+      this.removeField(this.selectedFieldId()!);
       return;
     }
     if (event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && !event.altKey && this.selectedFieldId()) {
@@ -2559,7 +2650,13 @@ export class SignPdfComponent implements OnInit, OnDestroy {
 
   private announce(msg: string): void {
     this.liveAnnouncement.set('');
-    setTimeout(() => this.liveAnnouncement.set(msg), 10);
+    if (this.announceTimer) {
+      clearTimeout(this.announceTimer);
+    }
+    this.announceTimer = setTimeout(() => {
+      this.announceTimer = null;
+      this.liveAnnouncement.set(msg);
+    }, 10);
   }
 
   private revokeThumbnailUrls(): void {

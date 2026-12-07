@@ -42,7 +42,7 @@ export type ResizeCorner = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
       [attr.aria-label]="ariaFieldLabel()"
       [attr.aria-pressed]="selected()"
       (mousedown)="onMouseDown($event)"
-      (touchstart)="touchDragStart.emit({ event: $event, field: field() })"
+      (touchstart)="onTouchStart($event)"
       (click)="$event.stopPropagation(); selectedField.emit(field().id)"
       (dblclick)="onDoubleClick($event)"
       (keydown)="onKeyDown($event)">
@@ -162,7 +162,7 @@ export type ResizeCorner = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
               [ngModel]="textDraft()"
               (ngModelChange)="textDraft.set($event)"
               (keydown)="onTextKeyDown($event)"
-              (blur)="commitTextDraft()"
+              (blur)="commitTextDraft($event)"
               placeholder="Type text…"></textarea>
           } @else {
             <div
@@ -715,6 +715,11 @@ export class SignFieldBoxComponent {
     this.dragStart.emit({ event: ev, field: this.field() });
   }
 
+  onTouchStart(ev: TouchEvent): void {
+    if (this.isEditingText() || this.isEditingLabel()) return;
+    this.touchDragStart.emit({ event: ev, field: this.field() });
+  }
+
   onDoubleClick(ev: MouseEvent): void {
     ev.stopPropagation();
     if (this.field().type === 'signature') {
@@ -744,11 +749,18 @@ export class SignFieldBoxComponent {
     }, 20);
   }
 
-  commitTextDraft(): void {
+  commitTextDraft(ev?: FocusEvent): void {
     if (!this.isEditingText()) return;
     this.isEditingText.set(false);
     const content = this.textDraft().trim();
     if (!content) {
+      const related = ev?.relatedTarget as HTMLElement | null;
+      const movedToSidebar = Boolean(related?.closest?.('aside, .right-sidebar, .pt-sidebar, .pt-properties-panel, .sidebar-panel'));
+      if (movedToSidebar || !this.fieldTextContent().trim()) {
+        if (movedToSidebar) {
+          return;
+        }
+      }
       this.removed.emit(this.field().id);
     } else if (content !== this.fieldTextContent()) {
       this.textChanged.emit({ id: this.field().id, content });

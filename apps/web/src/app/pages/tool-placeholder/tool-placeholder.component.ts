@@ -16,8 +16,7 @@ import {
   getToolUploadLimits,
   validateUploadBatch
 } from '../../core/utils/upload-limits';
-
-type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 
 export interface CustomSplitRange {
   id: string;
@@ -44,18 +43,19 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
   private seo = inject(SeoService);
   private pdfService = inject(BrowserPdfService);
   private layoutService = inject(LayoutService);
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
 
   tool = signal<ToolDefinition | null>(null);
-  currentState = signal<WorkspaceState>('upload');
+  readonly currentState = this.workspace.currentState;
   selectedFiles = signal<ValidatedPdfFile[]>([]);
   errorMessage = signal<string | null>(null);
-  isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   processingProgress = signal<number>(0);
   processingMessage = signal<string>('Initializing local processing engine...');
   toolResult = signal<MergeResult | null>(null);
 
   /** Controls the mobile slide-in settings panel */
-  readonly isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
 
   // Compress PDF options
   compressionLevel = signal<'extreme' | 'recommended' | 'less'>('recommended');
@@ -608,8 +608,9 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
   }
 
   async onFilesAdded(files: File[]): Promise<void> {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || this.isProcessing()) return;
     this.errorMessage.set(null);
+    const gen = this.workspace.generation;
 
     const limits = this.uploadLimits();
     const isSingleDoc = limits.singleDocumentMode || !this.allowMultiple();
@@ -658,6 +659,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         const res = await this.pdfService.validatePdf(f, {
           maxFileSizeBytes: limits.maxFileSizeBytes
         });
+        if (!this.workspace.isGeneration(gen)) return;
         if (res.isValid) {
           validated.push(res);
         } else {
@@ -676,6 +678,8 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
       }
     }
 
+    if (!this.workspace.isGeneration(gen)) return;
+
     if (validated.length > 0) {
       if (isSingleDoc) {
         this.selectedFiles.set([validated[0]]);
@@ -689,17 +693,14 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
           this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
         }
       }
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
+      this.workspace.enterOrganize();
     }
   }
 
   ngOnDestroy(): void {
-    const res = this.toolResult();
-    if (res?.url) {
-      URL.revokeObjectURL(res.url);
-    }
-    this.layoutService.showFooter();
+    this.workspace.destroy(() => {
+      this.toolResult.set(null);
+    });
   }
 
   onFileInputChange(event: Event): void {
@@ -711,6 +712,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
   }
 
   onRemoveFile(idx: number): void {
+    if (this.isProcessing()) return;
     this.selectedFiles.update(files => files.filter((_, i) => i !== idx));
     if (this.selectedFiles().length === 0) {
       this.resetWorkspace();
@@ -726,15 +728,14 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
   }
 
   resetWorkspace(): void {
-    this.isSidePanelOpen.set(false);
-    this.selectedFiles.set([]);
-    this.toolResult.set(null);
-    this.errorMessage.set(null);
-    this.isProcessing.set(false);
-    this.currentState.set('upload');
-    this.layoutService.showFooter();
-    this.customRanges.set([{ id: '1', from: 1, to: 1 }]);
-    this.splitPageRanges.set('');
+    this.workspace.reset(() => {
+      this.selectedFiles.set([]);
+      this.toolResult.set(null);
+      this.errorMessage.set(null);
+      this.processingProgress.set(0);
+      this.customRanges.set([{ id: '1', from: 1, to: 1 }]);
+      this.splitPageRanges.set('');
+    });
   }
 
   // Custom Range Actions
@@ -812,12 +813,26 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     const files = this.selectedFiles();
     if (files.length === 0) return;
 
-    this.isProcessing.set(true);
-    this.currentState.set('processing');
+    const t = this.tool();
+    if (t?.id === 'split-pdf' && this.splitMainTab() === 'range' && this.splitRangeMode() === 'custom') {
+      const val = this.customRangesValidation();
+      if (val.hasError) {
+        this.errorMessage.set(val.firstErrorMessage || 'Please fix invalid custom page ranges.');
+        return;
+      }
+    }
+
+    const run = this.workspace.beginRun();
+    if (!run) return;
+
+    const existingUrl = this.toolResult()?.url;
+    if (existingUrl) {
+      this.workspace.releaseUrl(existingUrl);
+    }
+
     this.errorMessage.set(null);
     this.processingProgress.set(10);
 
-    const t = this.tool();
     const primaryFile = files[0].file;
 
     try {
@@ -829,13 +844,19 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
           this.compressionLevel(),
           this.compressionPercent(),
           (pct, msg) => {
-            this.processingProgress.set(pct);
-            this.processingMessage.set(msg);
+            if (this.workspace.isCurrentRun(run.runId)) {
+              this.processingProgress.set(pct);
+              this.processingMessage.set(msg);
+            }
           }
         );
+        if (!this.workspace.isCurrentRun(run.runId)) {
+          if (result?.url) URL.revokeObjectURL(result.url);
+          return;
+        }
+        this.workspace.trackUrl(result.url);
         this.toolResult.set(result);
-        this.currentState.set('completed');
-        this.isProcessing.set(false);
+        this.workspace.completeRun(run.runId);
         return;
       }
 
@@ -856,13 +877,6 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
             options.pageExpression = this.splitPageRanges() || '1';
           }
         } else if (isCustomRange) {
-          const val = this.customRangesValidation();
-          if (val.hasError) {
-            this.errorMessage.set(val.firstErrorMessage || 'Please fix invalid custom page ranges.');
-            this.isProcessing.set(false);
-            this.currentState.set('organize');
-            return;
-          }
           options.mode = 'custom_ranges';
           options.ranges = this.customRanges().map(r => ({ from: r.from!, to: r.to! }));
         } else if (isFixedRange) {
@@ -874,19 +888,25 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
           primaryFile,
           options,
           (pct, msg) => {
-            this.processingProgress.set(pct);
-            this.processingMessage.set(msg);
+            if (this.workspace.isCurrentRun(run.runId)) {
+              this.processingProgress.set(pct);
+              this.processingMessage.set(msg);
+            }
           }
         );
+        if (!this.workspace.isCurrentRun(run.runId)) {
+          if (result?.url) URL.revokeObjectURL(result.url);
+          return;
+        }
+        this.workspace.trackUrl(result.url);
         this.toolResult.set(result);
-        this.currentState.set('completed');
-        this.layoutService.showFooter();
-        this.isProcessing.set(false);
+        this.workspace.completeRun(run.runId);
         return;
       }
 
       // 3. Conversion / Other PDF Tools
-      await this.simulateExecution(t?.name || 'Document');
+      await this.simulateExecution(t?.name || 'Document', run.signal);
+      if (!this.workspace.isCurrentRun(run.runId)) return;
 
       const baseName = primaryFile.name.replace(/\.[^/.]+$/, '');
       let ext = '.pdf';
@@ -898,9 +918,12 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
 
       const outName = `${baseName}_${t?.id || 'processed'}${ext}`;
       const buffer = await primaryFile.arrayBuffer();
+      if (!this.workspace.isCurrentRun(run.runId)) return;
+
       const blob = new File([buffer], outName, { type: mime });
       const url = URL.createObjectURL(blob);
 
+      this.workspace.trackUrl(url);
       this.toolResult.set({
         blob,
         url,
@@ -910,19 +933,15 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         formattedSize: this.pdfService.formatBytes(blob.size)
       });
 
-      this.currentState.set('completed');
-      this.layoutService.showFooter();
-      this.isProcessing.set(false);
+      this.workspace.completeRun(run.runId);
     } catch (err: unknown) {
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
       const msg = err instanceof Error ? err.message : 'Processing failed';
       this.errorMessage.set(msg);
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
-      this.isProcessing.set(false);
     }
   }
 
-  private async simulateExecution(toolName: string): Promise<void> {
+  private async simulateExecution(toolName: string, signal?: AbortSignal): Promise<void> {
     const steps = [
       { pct: 25, msg: 'Validating document structures and encoding...' },
       { pct: 50, msg: `Executing ${toolName} transformations locally...` },
@@ -930,6 +949,9 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
       { pct: 95, msg: 'Assembling final output package...' }
     ];
     for (const step of steps) {
+      if (signal?.aborted) {
+        throw new DOMException('Cancelled', 'AbortError');
+      }
       this.processingProgress.set(step.pct);
       this.processingMessage.set(step.msg);
       await new Promise(r => setTimeout(r, 220));

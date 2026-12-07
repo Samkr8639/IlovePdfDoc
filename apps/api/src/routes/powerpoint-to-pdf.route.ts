@@ -133,15 +133,6 @@ powerpointToPdfRouter.post(
     pruneExpiredJobs();
 
     try {
-      const { available } = await checkLibreOffice();
-      if (!available) {
-        throw new AppError(
-          503,
-          'ENGINE_UNAVAILABLE',
-          'PowerPoint to PDF conversion engine (LibreOffice Impress) is unavailable on this server.'
-        );
-      }
-
       const files = req.files as Express.Multer.File[] | undefined;
       if (!files || files.length === 0) {
         throw new AppError(400, 'NO_FILES_UPLOADED', 'Please select at least one presentation file to convert.');
@@ -194,9 +185,18 @@ powerpointToPdfRouter.post(
         }
       }
 
-      // Pre-validation of all files before initiating LibreOffice
+      // Pre-validation of all files before checking/invoking LibreOffice
       for (const file of files) {
         await validatePowerPointFile(file.buffer, file.originalname);
+      }
+
+      const { available } = await checkLibreOffice();
+      if (!available) {
+        throw new AppError(
+          503,
+          'ENGINE_UNAVAILABLE',
+          'PowerPoint to PDF conversion engine (LibreOffice Impress) is unavailable on this server.'
+        );
       }
 
       const jobId = crypto.randomUUID();

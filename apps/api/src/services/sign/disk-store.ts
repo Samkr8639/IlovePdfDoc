@@ -35,6 +35,16 @@ export class DiskSigningRequestRepository implements SigningRequestRepository {
   private readonly otpFile: string;
   private readonly quotaFile: string;
   private readonly locks = new Map<string, Promise<unknown>>();
+  private stateLock: Promise<unknown> = Promise.resolve();
+
+  private withStateLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.stateLock.then(fn, fn);
+    this.stateLock = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
 
   constructor(baseDir: string) {
     this.requestsDir = path.join(baseDir, 'requests');
@@ -137,46 +147,56 @@ export class DiskSigningRequestRepository implements SigningRequestRepository {
   }
 
   private readJsonMap<T>(filePath: string): Record<string, T> {
-    if (!fs.existsSync(filePath)) return {};
+    const map: Record<string, T> = Object.create(null);
+    if (!fs.existsSync(filePath)) return map;
     try {
-      return JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, T>;
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, T>;
+      return Object.assign(map, parsed);
     } catch {
-      return {};
+      return map;
     }
   }
 
   async saveOtpChallenge(challenge: SenderOtpChallenge): Promise<void> {
-    const map = this.readJsonMap<SenderOtpChallenge>(this.otpFile);
-    map[challenge.email.trim().toLowerCase()] = challenge;
-    writeJsonAtomic(this.otpFile, map);
+    return this.withStateLock(async () => {
+      const map = this.readJsonMap<SenderOtpChallenge>(this.otpFile);
+      map[challenge.email.trim().toLowerCase()] = challenge;
+      writeJsonAtomic(this.otpFile, map);
+    });
   }
 
   async getOtpChallenge(email: string): Promise<SenderOtpChallenge | null> {
-    const map = this.readJsonMap<SenderOtpChallenge>(this.otpFile);
-    return map[email.trim().toLowerCase()] || null;
+    return this.withStateLock(async () => {
+      const map = this.readJsonMap<SenderOtpChallenge>(this.otpFile);
+      return map[email.trim().toLowerCase()] || null;
+    });
   }
 
   async incrementSenderCreateCount(email: string, nowMs: number): Promise<{ hourCount: number; dayCount: number }> {
-    const key = email.trim().toLowerCase();
-    const map = this.readJsonMap<number[]>(this.quotaFile);
-    const list = (map[key] || []).filter((ts) => nowMs - ts < 24 * 60 * 60 * 1000);
-    list.push(nowMs);
-    map[key] = list;
-    writeJsonAtomic(this.quotaFile, map);
-    return {
-      hourCount: list.filter((ts) => nowMs - ts < 60 * 60 * 1000).length,
-      dayCount: list.length
-    };
+    return this.withStateLock(async () => {
+      const key = email.trim().toLowerCase();
+      const map = this.readJsonMap<number[]>(this.quotaFile);
+      const list = (map[key] || []).filter((ts) => nowMs - ts < 24 * 60 * 60 * 1000);
+      list.push(nowMs);
+      map[key] = list;
+      writeJsonAtomic(this.quotaFile, map);
+      return {
+        hourCount: list.filter((ts) => nowMs - ts < 60 * 60 * 1000).length,
+        dayCount: list.length
+      };
+    });
   }
 
   async getSenderQuotaCounts(email: string, nowMs: number): Promise<{ hourCount: number; dayCount: number }> {
-    const key = email.trim().toLowerCase();
-    const map = this.readJsonMap<number[]>(this.quotaFile);
-    const list = (map[key] || []).filter((ts) => nowMs - ts < 24 * 60 * 60 * 1000);
-    return {
-      hourCount: list.filter((ts) => nowMs - ts < 60 * 60 * 1000).length,
-      dayCount: list.length
-    };
+    return this.withStateLock(async () => {
+      const key = email.trim().toLowerCase();
+      const map = this.readJsonMap<number[]>(this.quotaFile);
+      const list = (map[key] || []).filter((ts) => nowMs - ts < 24 * 60 * 60 * 1000);
+      return {
+        hourCount: list.filter((ts) => nowMs - ts < 60 * 60 * 1000).length,
+        dayCount: list.length
+      };
+    });
   }
 }
 
@@ -202,7 +222,7 @@ export class DiskDocumentStorage implements DocumentStorage {
   async putEncrypted(key: string, data: StoredDocumentCiphertext): Promise<void> {
     const { metaPath, binPath } = this.pathsForKey(key);
     ensureDir(this.blobsDir);
-    const tmpBin = `${binPath}.tmp`;
+    const tmpBin = `${binPath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
     fs.writeFileSync(tmpBin, data.ciphertext, { mode: 0o600 });
     fs.renameSync(tmpBin, binPath);
     writeJsonAtomic(metaPath, {

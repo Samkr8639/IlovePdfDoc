@@ -8,14 +8,16 @@ import { CompressionProfile } from './types';
 
 const execFileAsync = promisify(execFile);
 
-let gsChecked = false;
+let gsCheckedAt = 0;
 let gsBinary: string | null = null;
+const GS_NEGATIVE_PROBE_TTL_MS = 30_000;
 
 /**
- * Probes once if Ghostscript binary (gswin64c or gs) exists on PATH
+ * Probes if Ghostscript binary (gswin64c or gs) exists on PATH (retries negative results after 30s)
  */
 export function findGhostscriptBinary(): string | null {
-  if (!gsChecked) {
+  if (gsBinary) return gsBinary;
+  if (gsCheckedAt === 0 || Date.now() - gsCheckedAt >= GS_NEGATIVE_PROBE_TTL_MS) {
     const candidates = process.platform === 'win32' ? ['gswin64c', 'gswin32c', 'gs'] : ['gs'];
     const probeCmd = process.platform === 'win32' ? 'where.exe' : 'which';
 
@@ -28,7 +30,7 @@ export function findGhostscriptBinary(): string | null {
         // continue search
       }
     }
-    gsChecked = true;
+    gsCheckedAt = Date.now();
   }
   return gsBinary;
 }

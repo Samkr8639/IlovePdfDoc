@@ -70,6 +70,9 @@ export class GuidedTourService {
 
   private resizeListener?: () => void;
   private scrollListener?: () => void;
+  private measureTimer: ReturnType<typeof setTimeout> | null = null;
+  private recheckTimer: ReturnType<typeof setTimeout> | null = null;
+  private measureSeq = 0;
 
   /**
    * Checks if this tour was previously completed or skipped in localStorage
@@ -122,12 +125,13 @@ export class GuidedTourService {
       return false;
     }
 
+    this.teardownWindowListeners();
     this.config.set(tourConfig);
     this.currentStepIndex.set(0);
     this.isActive.set(true);
 
     this.setupWindowListeners();
-    this.measureCurrentTarget();
+    void this.measureCurrentTarget();
 
     return true;
   }
@@ -195,29 +199,53 @@ export class GuidedTourService {
    * Cleanly closes the tour overlay and tears down listeners
    */
   private endTour(): void {
+    this.measureSeq++;
+    this.clearMeasureTimers();
     this.isActive.set(false);
     this.targetRect.set(null);
     this.teardownWindowListeners();
   }
 
+  private clearMeasureTimers(): void {
+    if (this.measureTimer) {
+      clearTimeout(this.measureTimer);
+      this.measureTimer = null;
+    }
+    if (this.recheckTimer) {
+      clearTimeout(this.recheckTimer);
+      this.recheckTimer = null;
+    }
+  }
+
   /**
    * Measures the target element for the current step and updates the spotlight rect
    */
-  measureCurrentTarget(): void {
+  async measureCurrentTarget(): Promise<void> {
     const step = this.currentStep();
     if (!step || typeof document === 'undefined') {
       this.targetRect.set(null);
       return;
     }
 
+    const seq = ++this.measureSeq;
+    this.clearMeasureTimers();
+
     if (step.actionBeforeStep) {
       try {
-        step.actionBeforeStep();
+        await step.actionBeforeStep();
       } catch {}
     }
 
+    if (!this.isActive() || this.currentStep()?.id !== step.id || seq !== this.measureSeq) {
+      return;
+    }
+
     // Measure after microtask/render
-    setTimeout(() => {
+    this.measureTimer = setTimeout(() => {
+      this.measureTimer = null;
+      if (!this.isActive() || this.currentStep()?.id !== step.id || seq !== this.measureSeq) {
+        return;
+      }
       const el = document.querySelector(step.targetSelector);
       if (!el) {
         // Fallback: If element not found, center spotlight in viewport
@@ -249,9 +277,13 @@ export class GuidedTourService {
     }, 50);
 
     // Re-verify after transitions settle
-    setTimeout(() => {
+    this.recheckTimer = setTimeout(() => {
+      this.recheckTimer = null;
+      if (!this.isActive() || this.currentStep()?.id !== step.id || seq !== this.measureSeq) {
+        return;
+      }
       const el = document.querySelector(step.targetSelector);
-      if (el && this.isActive() && this.currentStep()?.id === step.id) {
+      if (el) {
         const rect = el.getBoundingClientRect();
         this.targetRect.set({
           x: rect.left,

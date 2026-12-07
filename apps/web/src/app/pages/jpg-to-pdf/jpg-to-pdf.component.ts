@@ -25,6 +25,7 @@ import {
   UploadRejectionEvent,
   getToolUploadLimits
 } from '../../core/utils/upload-limits';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 import { ImageProbeService } from '../../core/services/jpg-to-pdf/image-probe.service';
 import {
   PageLayoutService,
@@ -73,7 +74,8 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   private pageLayoutService = inject(PageLayoutService);
   private jpgToPdfService = inject(JpgToPdfService);
 
-  private abortController: AbortController | null = null;
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
+
   private thumbnailUrls = new Set<string>();
   private resultObjectUrl: string | null = null;
   private lastFocusedBeforeModal: HTMLElement | null = null;
@@ -84,7 +86,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   private readonly confirmDialogRef = viewChild<ElementRef<HTMLElement>>('confirmDialog');
 
   // Workspace lifecycle
-  readonly currentState = signal<WorkspaceState>('upload');
+  readonly currentState = this.workspace.currentState;
   readonly selectedFiles = signal<JpgToPdfImageItem[]>([]);
   readonly errorMessage = signal<string | null>(null);
   readonly warnings = signal<string[]>([]);
@@ -94,14 +96,14 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   readonly isWorkspaceDragOver = signal<boolean>(false);
 
   // Processing state
-  readonly isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   readonly processingProgress = signal<number>(0);
   readonly processingMessage = signal<string>('');
   readonly buildResult = signal<JpgToPdfBuildResult | null>(null);
   readonly resultViewData = signal<MergeResult | null>(null);
 
   // Mobile sidebar controls
-  readonly isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
   readonly showAdvanced = signal<boolean>(false);
   readonly uploadLimits = JPG_TO_PDF_LIMITS;
 
@@ -182,7 +184,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   @HostListener('window:paste', ['$event'])
   onWindowPaste(event: ClipboardEvent): void {
     const state = this.currentState();
-    if (state !== 'upload' && state !== 'organize') return;
+    if (this.isProcessing() || (state !== 'upload' && state !== 'organize')) return;
 
     const clipboardData = event.clipboardData;
     if (!clipboardData) return;
@@ -244,15 +246,17 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.cancelProcessing();
-    this.cleanupThumbnails();
-    this.revokeResultUrl();
-    this.layoutService.showFooter();
+    this.workspace.destroy(() => {
+      this.cleanupThumbnails();
+      this.revokeResultUrl();
+      this.lastFocusedBeforeModal = null;
+    });
   }
 
   // File Upload and Validation
   async onFilesAdded(files: File[]): Promise<void> {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || this.isProcessing()) return;
+    const gen = this.workspace.generation;
     this.errorMessage.set(null);
     this.infoNotice.set(null);
 
@@ -302,11 +306,26 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     // Probe unique candidates concurrently in bounded chunks and apply count/size limits only to valid images
     const PROBE_CONCURRENCY = 6;
     for (let i = 0; i < uniqueCandidates.length && processedItems.length < remainingSlots; i += PROBE_CONCURRENCY) {
+      if (!this.workspace.isGeneration(gen)) {
+        for (const item of processedItems) {
+          URL.revokeObjectURL(item.thumbnailUrl);
+          this.thumbnailUrls.delete(item.thumbnailUrl);
+        }
+        return;
+      }
       const chunk = uniqueCandidates.slice(i, i + PROBE_CONCURRENCY);
       probedCount += chunk.length;
       const probes = await Promise.all(
         chunk.map(({ file }) => this.imageProbeService.probeImage(file))
       );
+
+      if (!this.workspace.isGeneration(gen)) {
+        for (const item of processedItems) {
+          URL.revokeObjectURL(item.thumbnailUrl);
+          this.thumbnailUrls.delete(item.thumbnailUrl);
+        }
+        return;
+      }
 
       for (let j = 0; j < chunk.length; j++) {
         const file = chunk[j].file;
@@ -349,6 +368,14 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
       }
     }
 
+    if (!this.workspace.isGeneration(gen)) {
+      for (const item of processedItems) {
+        URL.revokeObjectURL(item.thumbnailUrl);
+        this.thumbnailUrls.delete(item.thumbnailUrl);
+      }
+      return;
+    }
+
     if (processedItems.length >= remainingSlots && probedCount < uniqueCandidates.length) {
       hitCountLimit = true;
       localWarnings.push(`Reached maximum ${MAX_IMAGES_COUNT} images; extra files were skipped.`);
@@ -361,9 +388,8 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     }
 
     if (processedItems.length > 0) {
-      this.selectedFiles.set([...currentList, ...processedItems]);
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
+      this.selectedFiles.set([...this.selectedFiles(), ...processedItems]);
+      this.workspace.enterOrganize();
     } else if (hitCountLimit) {
       this.dropzoneRef()?.resetState();
       this.errorMessage.set(`Maximum ${MAX_IMAGES_COUNT} images can be added at once.`);
@@ -441,7 +467,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   }
 
   onWorkspaceDrop(event: DragEvent): void {
-    if (this.draggedIdx !== null) return;
+    if (this.draggedIdx !== null || this.currentState() !== 'organize' || this.isProcessing()) return;
     if (!event.dataTransfer?.files || event.dataTransfer.files.length === 0) return;
     event.preventDefault?.();
     event.stopPropagation?.();
@@ -750,30 +776,29 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const run = this.workspace.beginRun();
+    if (!run) return;
+
     this.errorMessage.set(null);
     this.infoNotice.set(null);
-    this.isSidePanelOpen.set(false);
-    this.isProcessing.set(true);
-    this.currentState.set('processing');
     this.processingProgress.set(0);
     this.processingMessage.set('Preparing images for conversion...');
-
-    const controller = new AbortController();
-    this.abortController = controller;
 
     try {
       const result = await this.jpgToPdfService.buildPdf(
         items,
         this.options(),
         (progress) => {
-          this.processingProgress.set(progress.percent);
-          this.processingMessage.set(progress.message);
+          if (this.workspace.isCurrentRun(run.runId)) {
+            this.processingProgress.set(progress.percent);
+            this.processingMessage.set(progress.message);
+          }
         },
-        controller.signal
+        run.signal
       );
 
-      if (controller.signal.aborted) {
-        throw new DOMException('Operation aborted by user.', 'AbortError');
+      if (!this.workspace.isCurrentRun(run.runId)) {
+        return;
       }
 
       this.revokeResultUrl();
@@ -790,46 +815,38 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
         formattedSize: this.formatBytes(result.outputSizeBytes),
         previewUrl: result.isZip ? undefined : url
       });
-      this.currentState.set('completed');
-      this.layoutService.showFooter();
+      this.workspace.completeRun(run.runId);
     } catch (err: any) {
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
       if (err?.name === 'AbortError') {
-        this.currentState.set('organize');
         this.infoNotice.set('Conversion cancelled.');
       } else {
-        this.currentState.set('organize');
         this.errorMessage.set(err?.message || 'An error occurred during PDF conversion.');
       }
-    } finally {
-      this.isProcessing.set(false);
-      this.abortController = null;
     }
   }
 
   cancelProcessing(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.isProcessing.set(false);
+    this.workspace.cancelRun('organize');
+    this.infoNotice.set('Conversion cancelled.');
   }
 
   resetWorkspace(): void {
-    this.cancelProcessing();
-    this.cleanupThumbnails();
-    this.revokeResultUrl();
-    this.selectedFiles.set([]);
-    this.errorMessage.set(null);
-    this.warnings.set([]);
-    this.infoNotice.set(null);
-    this.orientationNotice.set(null);
-    this.showClearConfirm.set(false);
-    this.isWorkspaceDragOver.set(false);
-    this.buildResult.set(null);
-    this.resultViewData.set(null);
-    this.currentState.set('upload');
-    this.isSidePanelOpen.set(false);
-    this.layoutService.showFooter();
+    this.workspace.reset(() => {
+      this.cleanupThumbnails();
+      this.revokeResultUrl();
+      this.selectedFiles.set([]);
+      this.errorMessage.set(null);
+      this.warnings.set([]);
+      this.infoNotice.set(null);
+      this.orientationNotice.set(null);
+      this.showClearConfirm.set(false);
+      this.isWorkspaceDragOver.set(false);
+      this.lastFocusedBeforeModal = null;
+      this.buildResult.set(null);
+      this.resultViewData.set(null);
+      this.processingProgress.set(0);
+    });
   }
 
   private revokeResultUrl(): void {

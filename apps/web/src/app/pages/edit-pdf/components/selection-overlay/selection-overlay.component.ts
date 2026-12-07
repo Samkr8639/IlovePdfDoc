@@ -54,14 +54,14 @@ import { PageDimensions } from '../../models/document-model';
           }
 
           <!-- 8 RESIZE HANDLES -->
-          <div class="resize-handle handle-nw" (mousedown)="onResizeHandleMouseDown('nw', $event)"></div>
-          <div class="resize-handle handle-n" (mousedown)="onResizeHandleMouseDown('n', $event)"></div>
-          <div class="resize-handle handle-ne" (mousedown)="onResizeHandleMouseDown('ne', $event)"></div>
-          <div class="resize-handle handle-e" (mousedown)="onResizeHandleMouseDown('e', $event)"></div>
-          <div class="resize-handle handle-se" (mousedown)="onResizeHandleMouseDown('se', $event)"></div>
-          <div class="resize-handle handle-s" (mousedown)="onResizeHandleMouseDown('s', $event)"></div>
-          <div class="resize-handle handle-sw" (mousedown)="onResizeHandleMouseDown('sw', $event)"></div>
-          <div class="resize-handle handle-w" (mousedown)="onResizeHandleMouseDown('w', $event)"></div>
+          <div class="resize-handle handle-nw" (mousedown)="onResizeHandleMouseDown('nw', $event)" (touchstart)="onResizeHandleTouchStart('nw', $event)"></div>
+          <div class="resize-handle handle-n" (mousedown)="onResizeHandleMouseDown('n', $event)" (touchstart)="onResizeHandleTouchStart('n', $event)"></div>
+          <div class="resize-handle handle-ne" (mousedown)="onResizeHandleMouseDown('ne', $event)" (touchstart)="onResizeHandleTouchStart('ne', $event)"></div>
+          <div class="resize-handle handle-e" (mousedown)="onResizeHandleMouseDown('e', $event)" (touchstart)="onResizeHandleTouchStart('e', $event)"></div>
+          <div class="resize-handle handle-se" (mousedown)="onResizeHandleMouseDown('se', $event)" (touchstart)="onResizeHandleTouchStart('se', $event)"></div>
+          <div class="resize-handle handle-s" (mousedown)="onResizeHandleMouseDown('s', $event)" (touchstart)="onResizeHandleTouchStart('s', $event)"></div>
+          <div class="resize-handle handle-sw" (mousedown)="onResizeHandleMouseDown('sw', $event)" (touchstart)="onResizeHandleTouchStart('sw', $event)"></div>
+          <div class="resize-handle handle-w" (mousedown)="onResizeHandleMouseDown('w', $event)" (touchstart)="onResizeHandleTouchStart('w', $event)"></div>
 
           <!-- QUICK ACTION: DELETE BUTTON -->
           <button
@@ -94,6 +94,7 @@ import { PageDimensions } from '../../models/document-model';
             type="button"
             class="element-quick-rotate-btn"
             (mousedown)="onRotateHandleMouseDown($event)"
+            (touchstart)="onRotateHandleTouchStart($event)"
             (click)="$event.stopPropagation()"
             title="Drag to rotate">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -212,6 +213,7 @@ export class SelectionOverlayComponent {
 
   readonly isMoving = signal<boolean>(false);
   private moveStart = { screenX: 0, screenY: 0, startXPt: 0, startYPt: 0 };
+  private lastTouchPos = { x: 0, y: 0 };
 
   private resizingHandle: string | null = null;
   private resizeStartScreen: ScreenRect = { x: 0, y: 0, width: 0, height: 0 };
@@ -273,6 +275,7 @@ export class SelectionOverlayComponent {
     const sel = this.areaService.selection();
     if (!sel) return;
 
+    this.lastTouchPos = { x: t.clientX, y: t.clientY };
     this.isMoving.set(true);
     this.moveStart = {
       screenX: t.clientX,
@@ -299,6 +302,19 @@ export class SelectionOverlayComponent {
     this.resizeStartScreen = this.getSelectionScreenRect(sel);
   }
 
+  onResizeHandleTouchStart(handle: string, event: TouchEvent): void {
+    if (event.touches.length === 0) return;
+    event.stopPropagation();
+    const t = event.touches[0];
+    const sel = this.areaService.selection();
+    if (!sel) return;
+
+    this.lastTouchPos = { x: t.clientX, y: t.clientY };
+    this.resizingHandle = handle;
+    this.resizeStartMouse = { x: t.clientX, y: t.clientY };
+    this.resizeStartScreen = this.getSelectionScreenRect(sel);
+  }
+
   // -------------------------------------------------------------
   // ROTATE DRAGGING
   // -------------------------------------------------------------
@@ -311,6 +327,27 @@ export class SelectionOverlayComponent {
     const sel = this.areaService.selection();
     if (!sel) return;
 
+    const screenRect = this.getSelectionScreenRect(sel);
+    const canvas = document.getElementById(`pdf-canvas-${this.pageIndex()}`);
+    const canvasRect = canvas?.getBoundingClientRect();
+
+    if (canvasRect) {
+      this.rotateCenter = {
+        x: canvasRect.left + screenRect.x + screenRect.width / 2,
+        y: canvasRect.top + screenRect.y + screenRect.height / 2
+      };
+      this.isRotating = true;
+    }
+  }
+
+  onRotateHandleTouchStart(event: TouchEvent): void {
+    if (event.touches.length === 0) return;
+    event.stopPropagation();
+    const t = event.touches[0];
+    const sel = this.areaService.selection();
+    if (!sel) return;
+
+    this.lastTouchPos = { x: t.clientX, y: t.clientY };
     const screenRect = this.getSelectionScreenRect(sel);
     const canvas = document.getElementById(`pdf-canvas-${this.pageIndex()}`);
     const canvasRect = canvas?.getBoundingClientRect();
@@ -343,8 +380,13 @@ export class SelectionOverlayComponent {
   onWindowTouchMove(event: TouchEvent): void {
     if (event.touches.length === 0) return;
     const t = event.touches[0];
+    this.lastTouchPos = { x: t.clientX, y: t.clientY };
     if (this.isMoving()) {
       this.handleMoveDrag(t.clientX, t.clientY);
+    } else if (this.resizingHandle) {
+      this.handleResizeDrag(t.clientX, t.clientY, false);
+    } else if (this.isRotating) {
+      this.handleRotateDrag(t.clientX, t.clientY);
     }
   }
 
@@ -360,8 +402,15 @@ export class SelectionOverlayComponent {
   @HostListener('window:touchend')
   onWindowTouchEnd(): void {
     if (this.isMoving()) {
-      this.isMoving.set(false);
+      this.finishMoveDrag(this.lastTouchPos.x, this.lastTouchPos.y);
     }
+    this.resizingHandle = null;
+    this.isRotating = false;
+  }
+
+  @HostListener('window:blur')
+  onWindowBlur(): void {
+    this.isMoving.set(false);
     this.resizingHandle = null;
     this.isRotating = false;
   }

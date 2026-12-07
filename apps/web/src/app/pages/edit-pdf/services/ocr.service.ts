@@ -73,6 +73,7 @@ export class OcrService {
     this.serverActionGuard.assertConsent('edit-pdf-ocr');
 
     // 2. Set up run-id guard to prevent race conditions or late responses
+    const previousJobId = this.activeJobId;
     const runId = `ocr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     this.currentActiveRunId = runId;
 
@@ -81,6 +82,10 @@ export class OcrService {
     this.activeAbortController = abortController;
 
     const baseUrl = this.getBaseUrl();
+    if (previousJobId) {
+      this.activeJobId = null;
+      void fetch(`${baseUrl}/edit-pdf/ocr/jobs/${previousJobId}`, { method: 'DELETE' }).catch(() => undefined);
+    }
 
     try {
       onProgress?.({
@@ -117,6 +122,7 @@ export class OcrService {
       let delayMs = 600;
       const maxPollAttempts = 150; // ~3-4 minutes max
       let attempts = 0;
+      let isDone = false;
 
       while (attempts < maxPollAttempts) {
         if (abortController.signal.aborted || this.currentActiveRunId !== runId) {
@@ -155,12 +161,17 @@ export class OcrService {
         });
 
         if (jobStatus.state === 'done') {
+          isDone = true;
           break;
         } else if (jobStatus.state === 'failed') {
           throw new Error(jobStatus.error || 'OCR recognition failed on the server');
         } else if (jobStatus.state === 'cancelled') {
           throw new Error('OCR job was cancelled');
         }
+      }
+
+      if (!isDone) {
+        throw new Error('OCR recognition timed out before completing.');
       }
 
       // 5. Fetch final structured result
@@ -189,6 +200,7 @@ export class OcrService {
       if (this.currentActiveRunId === runId) {
         this.activeAbortController = null;
         this.activeJobId = null;
+        this.currentActiveRunId = null;
       }
     }
   }

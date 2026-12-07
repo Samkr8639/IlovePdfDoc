@@ -249,11 +249,15 @@ export async function executePdfOcrJob(
 
   let totalConfidenceSum = 0;
   let totalLinesCount = 0;
+  const deadlineMs = Date.now() + OCR_JOB_TIMEOUT_MS;
 
   try {
     for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
       if (abortSignal?.aborted) {
         throw new Error('OCR job was cancelled by user');
+      }
+      if (Date.now() > deadlineMs) {
+        throw new Error(`OCR job exceeded total timeout of ${OCR_JOB_TIMEOUT_MS}ms`);
       }
 
       onProgress?.(

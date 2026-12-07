@@ -172,142 +172,155 @@ export class PdfToJpgService {
     // Arrangement: Separate images per page
     const convertedPages: ConvertedPageItem[] = [];
 
-    for (let idx = 0; idx < targetPages.length; idx++) {
-      if (signal?.aborted) {
-        throw new DOMException('Conversion cancelled by user', 'AbortError');
+    try {
+      for (let idx = 0; idx < targetPages.length; idx++) {
+        if (signal?.aborted) {
+          throw new DOMException('Conversion cancelled by user', 'AbortError');
+        }
+
+        const pageNum = targetPages[idx];
+        onProgress?.({
+          current: idx + 1,
+          total: targetPages.length,
+          percent: Math.round(((idx + 1) / targetPages.length) * 90),
+          statusText: `Converting page ${pageNum} of ${totalPages}...`
+        });
+
+        const page = await pdfDoc.getPage(pageNum);
+        const canvas = document.createElement('canvas');
+        try {
+          const unscaledViewport = page.getViewport({ scale: 1.0 });
+
+          // Safe render DPI check
+          const safeCalc = calculateSafeRenderDpi(
+            unscaledViewport.width,
+            unscaledViewport.height,
+            pagesOpt.dpi
+          );
+          if (safeCalc.isReduced && safeCalc.warning) {
+            warnings.push(`Page ${pageNum}: ${safeCalc.warning}`);
+          }
+
+          const effectiveDpi = safeCalc.safeDpi;
+          const scale = effectiveDpi / 72;
+          const viewport = page.getViewport({ scale });
+
+          canvas.width = Math.round(viewport.width);
+          canvas.height = Math.round(viewport.height);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Could not obtain canvas 2D context');
+
+          // 1. Fill solid background color
+          ctx.fillStyle = pagesOpt.backgroundColor || '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // 2. Render page
+          const renderContext: any = {
+            canvasContext: ctx,
+            viewport,
+            annotationMode: pagesOpt.includeAnnotations ? 1 : 0
+          };
+
+          await page.render(renderContext).promise;
+
+          // 3. Optional Grayscale pass
+          if (pagesOpt.grayscale) {
+            this.applyGrayscale(ctx, canvas.width, canvas.height);
+          }
+
+          // 4. Encode to JPEG
+          const rawBlob = await new Promise<Blob>((resolve) => {
+            canvas.toBlob(
+              (b) => resolve(b || new Blob([], { type: 'image/jpeg' })),
+              'image/jpeg',
+              pagesOpt.quality
+            );
+          });
+
+          // 5. Embed DPI in JFIF APP0 header if requested
+          let finalBlob = rawBlob;
+          if (pagesOpt.embedDpi) {
+            const rawBuffer = new Uint8Array(await rawBlob.arrayBuffer());
+            if (isValidJpeg(rawBuffer)) {
+              const patchedBuffer = embedJpegDpi(rawBuffer, effectiveDpi);
+              finalBlob = new Blob([patchedBuffer as BlobPart], { type: 'image/jpeg' });
+            }
+          }
+
+          const pageFilename = buildPageFilename(filename, pageNum, totalPages);
+          const previewUrl = URL.createObjectURL(finalBlob);
+
+          convertedPages.push({
+            pageNumber: pageNum,
+            filename: pageFilename,
+            width: Math.round(viewport.width),
+            height: Math.round(viewport.height),
+            dpi: effectiveDpi,
+            sizeBytes: finalBlob.size,
+            blob: finalBlob,
+            previewUrl,
+            warning: safeCalc.isReduced ? safeCalc.warning : undefined
+          });
+        } finally {
+          // Clean up canvas and page memory even on error/cancellation
+          canvas.width = 0;
+          canvas.height = 0;
+          try {
+            page.cleanup();
+          } catch {}
+        }
+
+        // Yield execution to keep browser UI responsive
+        await new Promise((r) => setTimeout(r, 0));
       }
 
-      const pageNum = targetPages[idx];
       onProgress?.({
-        current: idx + 1,
+        current: targetPages.length,
         total: targetPages.length,
-        percent: Math.round(((idx + 1) / targetPages.length) * 90),
-        statusText: `Converting page ${pageNum} of ${totalPages}...`
+        percent: 95,
+        statusText: 'Packaging output...'
       });
 
-      const page = await pdfDoc.getPage(pageNum);
-      const unscaledViewport = page.getViewport({ scale: 1.0 });
+      const isSingleImage = convertedPages.length === 1;
+      let zipBlob: Blob | undefined;
+      let zipFilename: string | undefined;
 
-      // Safe render DPI check
-      const safeCalc = calculateSafeRenderDpi(
-        unscaledViewport.width,
-        unscaledViewport.height,
-        pagesOpt.dpi
-      );
-      if (safeCalc.isReduced && safeCalc.warning) {
-        warnings.push(`Page ${pageNum}: ${safeCalc.warning}`);
-      }
-
-      const effectiveDpi = safeCalc.safeDpi;
-      const scale = effectiveDpi / 72;
-      const viewport = page.getViewport({ scale });
-
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(viewport.width);
-      canvas.height = Math.round(viewport.height);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Could not obtain canvas 2D context');
-
-      // 1. Fill solid background color
-      ctx.fillStyle = pagesOpt.backgroundColor || '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      // 2. Render page
-      const renderContext: any = {
-        canvasContext: ctx,
-        viewport,
-        annotationMode: pagesOpt.includeAnnotations ? 1 : 0
-      };
-
-      await page.render(renderContext).promise;
-
-      // 3. Optional Grayscale pass
-      if (pagesOpt.grayscale) {
-        this.applyGrayscale(ctx, canvas.width, canvas.height);
-      }
-
-      // 4. Encode to JPEG
-      const rawBlob = await new Promise<Blob>((resolve) => {
-        canvas.toBlob(
-          (b) => resolve(b || new Blob([], { type: 'image/jpeg' })),
-          'image/jpeg',
-          pagesOpt.quality
+      if (!isSingleImage) {
+        zipFilename = buildZipFilename(filename, 'convert_pages');
+        zipBlob = await createStreamingZip(
+          convertedPages.map((p) => ({ name: p.filename, blob: p.blob }))
         );
-      });
+      }
 
-      // 5. Embed DPI in JFIF APP0 header if requested
-      let finalBlob = rawBlob;
-      if (pagesOpt.embedDpi) {
-        const rawBuffer = new Uint8Array(await rawBlob.arrayBuffer());
-        if (isValidJpeg(rawBuffer)) {
-          const patchedBuffer = embedJpegDpi(rawBuffer, effectiveDpi);
-          finalBlob = new Blob([patchedBuffer as BlobPart], { type: 'image/jpeg' });
+      const totalOutputSizeBytes = isSingleImage
+        ? convertedPages[0].sizeBytes
+        : zipBlob?.size || convertedPages.reduce((sum, p) => sum + p.sizeBytes, 0);
+
+      return {
+        jobId: `p2j-${Date.now()}`,
+        mode: 'convert_pages',
+        inputFilename: filename,
+        originalSizeBytes: fileBytes.length,
+        pages: convertedPages,
+        images: [],
+        isSingleImage,
+        singleImageBlob: isSingleImage ? convertedPages[0].blob : undefined,
+        singleImageFilename: isSingleImage ? convertedPages[0].filename : undefined,
+        singleImagePreviewUrl: isSingleImage ? convertedPages[0].previewUrl : undefined,
+        zipBlob,
+        zipFilename,
+        totalOutputSizeBytes,
+        warnings,
+        processingTimeMs: Date.now() - startTime
+      };
+    } catch (err) {
+      for (const pageItem of convertedPages) {
+        if (pageItem.previewUrl) {
+          URL.revokeObjectURL(pageItem.previewUrl);
         }
       }
-
-      const pageFilename = buildPageFilename(filename, pageNum, totalPages);
-      const previewUrl = URL.createObjectURL(finalBlob);
-
-      convertedPages.push({
-        pageNumber: pageNum,
-        filename: pageFilename,
-        width: Math.round(viewport.width),
-        height: Math.round(viewport.height),
-        dpi: effectiveDpi,
-        sizeBytes: finalBlob.size,
-        blob: finalBlob,
-        previewUrl,
-        warning: safeCalc.isReduced ? safeCalc.warning : undefined
-      });
-
-      // Clean up canvas memory immediately
-      canvas.width = 0;
-      canvas.height = 0;
-      page.cleanup();
-
-      // Yield execution to keep browser UI responsive
-      await new Promise((r) => setTimeout(r, 0));
+      throw err;
     }
-
-    onProgress?.({
-      current: targetPages.length,
-      total: targetPages.length,
-      percent: 95,
-      statusText: 'Packaging output...'
-    });
-
-    const isSingleImage = convertedPages.length === 1;
-    let zipBlob: Blob | undefined;
-    let zipFilename: string | undefined;
-
-    if (!isSingleImage) {
-      zipFilename = buildZipFilename(filename, 'convert_pages');
-      zipBlob = await createStreamingZip(
-        convertedPages.map((p) => ({ name: p.filename, blob: p.blob }))
-      );
-    }
-
-    const totalOutputSizeBytes = isSingleImage
-      ? convertedPages[0].sizeBytes
-      : zipBlob?.size || convertedPages.reduce((sum, p) => sum + p.sizeBytes, 0);
-
-    return {
-      jobId: `p2j-${Date.now()}`,
-      mode: 'convert_pages',
-      inputFilename: filename,
-      originalSizeBytes: fileBytes.length,
-      pages: convertedPages,
-      images: [],
-      isSingleImage,
-      singleImageBlob: isSingleImage ? convertedPages[0].blob : undefined,
-      singleImageFilename: isSingleImage ? convertedPages[0].filename : undefined,
-      singleImagePreviewUrl: isSingleImage ? convertedPages[0].previewUrl : undefined,
-      zipBlob,
-      zipFilename,
-      totalOutputSizeBytes,
-      warnings,
-      processingTimeMs: Date.now() - startTime
-    };
   }
 
   /**
@@ -328,128 +341,143 @@ export class PdfToJpgService {
     const pageViewports: any[] = [];
     let totalHeightPx = 0;
     let maxWidthPx = 0;
-
-    // First pass: measure dimensions
-    for (const pageNum of targetPages) {
-      const page = await pdfDoc.getPage(pageNum);
-      const vp = page.getViewport({ scale: pagesOpt.dpi / 72 });
-      pageViewports.push({ pageNum, page, width: Math.round(vp.width), height: Math.round(vp.height) });
-      totalHeightPx += Math.round(vp.height);
-      maxWidthPx = Math.max(maxWidthPx, Math.round(vp.width));
-    }
-
-    // Check JPEG height limit (65,535 px)
-    const limitCheck = checkCombinedHeightLimit(totalHeightPx, maxWidthPx);
-    let scaleRatio = 1.0;
-    if (!limitCheck.safe) {
-      scaleRatio = limitCheck.maxAllowedHeight / totalHeightPx;
-      warnings.push(
-        `Combined height exceeded JPEG limit (${totalHeightPx}px). Scaled automatically by ${(scaleRatio * 100).toFixed(0)}%.`
-      );
-    }
-
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(maxWidthPx * scaleRatio);
-    canvas.height = Math.round(totalHeightPx * scaleRatio);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Could not obtain canvas 2D context');
 
-    ctx.fillStyle = pagesOpt.backgroundColor || '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    let currentY = 0;
-    for (let idx = 0; idx < pageViewports.length; idx++) {
-      if (signal?.aborted) {
-        throw new DOMException('Conversion cancelled by user', 'AbortError');
+    try {
+      // First pass: measure dimensions
+      for (const pageNum of targetPages) {
+        if (signal?.aborted) {
+          throw new DOMException('Conversion cancelled by user', 'AbortError');
+        }
+        const page = await pdfDoc.getPage(pageNum);
+        const vp = page.getViewport({ scale: pagesOpt.dpi / 72 });
+        pageViewports.push({ pageNum, page, width: Math.round(vp.width), height: Math.round(vp.height) });
+        totalHeightPx += Math.round(vp.height);
+        maxWidthPx = Math.max(maxWidthPx, Math.round(vp.width));
       }
 
-      const item = pageViewports[idx];
-      onProgress?.({
-        current: idx + 1,
-        total: pageViewports.length,
-        percent: Math.round(((idx + 1) / pageViewports.length) * 90),
-        statusText: `Stitching page ${item.pageNum}...`
-      });
+      // Check JPEG height limit (65,535 px)
+      const limitCheck = checkCombinedHeightLimit(totalHeightPx, maxWidthPx);
+      let scaleRatio = 1.0;
+      if (!limitCheck.safe) {
+        scaleRatio = limitCheck.maxAllowedHeight / totalHeightPx;
+        warnings.push(
+          `Combined height exceeded JPEG limit (${totalHeightPx}px). Scaled automatically by ${(scaleRatio * 100).toFixed(0)}%.`
+        );
+      }
 
-      const effectiveDpi = (pagesOpt.dpi * scaleRatio);
-      const vp = item.page.getViewport({ scale: effectiveDpi / 72 });
+      canvas.width = Math.round(maxWidthPx * scaleRatio);
+      canvas.height = Math.round(totalHeightPx * scaleRatio);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Could not obtain canvas 2D context');
 
-      // Create temporary canvas for individual page
-      const pageCanvas = document.createElement('canvas');
-      pageCanvas.width = Math.round(vp.width);
-      pageCanvas.height = Math.round(vp.height);
-      const pageCtx = pageCanvas.getContext('2d');
-      if (pageCtx) {
-        pageCtx.fillStyle = pagesOpt.backgroundColor || '#FFFFFF';
-        pageCtx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-        await item.page.render({
-          canvasContext: pageCtx,
-          viewport: vp,
-          annotationMode: pagesOpt.includeAnnotations ? 1 : 0
-        }).promise;
+      ctx.fillStyle = pagesOpt.backgroundColor || '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        if (pagesOpt.grayscale) {
-          this.applyGrayscale(pageCtx, pageCanvas.width, pageCanvas.height);
+      let currentY = 0;
+      for (let idx = 0; idx < pageViewports.length; idx++) {
+        if (signal?.aborted) {
+          throw new DOMException('Conversion cancelled by user', 'AbortError');
         }
 
-        ctx.drawImage(pageCanvas, 0, currentY);
+        const item = pageViewports[idx];
+        onProgress?.({
+          current: idx + 1,
+          total: pageViewports.length,
+          percent: Math.round(((idx + 1) / pageViewports.length) * 90),
+          statusText: `Stitching page ${item.pageNum}...`
+        });
+
+        const effectiveDpi = (pagesOpt.dpi * scaleRatio);
+        const vp = item.page.getViewport({ scale: effectiveDpi / 72 });
+
+        // Create temporary canvas for individual page
+        const pageCanvas = document.createElement('canvas');
+        try {
+          pageCanvas.width = Math.round(vp.width);
+          pageCanvas.height = Math.round(vp.height);
+          const pageCtx = pageCanvas.getContext('2d');
+          if (pageCtx) {
+            pageCtx.fillStyle = pagesOpt.backgroundColor || '#FFFFFF';
+            pageCtx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+            await item.page.render({
+              canvasContext: pageCtx,
+              viewport: vp,
+              annotationMode: pagesOpt.includeAnnotations ? 1 : 0
+            }).promise;
+
+            if (pagesOpt.grayscale) {
+              this.applyGrayscale(pageCtx, pageCanvas.width, pageCanvas.height);
+            }
+
+            ctx.drawImage(pageCanvas, 0, currentY);
+          }
+
+          currentY += Math.round(vp.height);
+        } finally {
+          pageCanvas.width = 0;
+          pageCanvas.height = 0;
+          try {
+            item.page.cleanup();
+          } catch {}
+        }
       }
 
-      currentY += Math.round(vp.height);
-      pageCanvas.width = 0;
-      pageCanvas.height = 0;
-      item.page.cleanup();
-    }
+      const rawBlob = await new Promise<Blob>((resolve) => {
+        canvas.toBlob(
+          (b) => resolve(b || new Blob([], { type: 'image/jpeg' })),
+          'image/jpeg',
+          pagesOpt.quality
+        );
+      });
 
-    const rawBlob = await new Promise<Blob>((resolve) => {
-      canvas.toBlob(
-        (b) => resolve(b || new Blob([], { type: 'image/jpeg' })),
-        'image/jpeg',
-        pagesOpt.quality
-      );
-    });
-
-    let finalBlob = rawBlob;
-    if (pagesOpt.embedDpi) {
-      const rawBuffer = new Uint8Array(await rawBlob.arrayBuffer());
-      if (isValidJpeg(rawBuffer)) {
-        const patchedBuffer = embedJpegDpi(rawBuffer, Math.round(pagesOpt.dpi * scaleRatio));
-        finalBlob = new Blob([patchedBuffer as BlobPart], { type: 'image/jpeg' });
+      let finalBlob = rawBlob;
+      if (pagesOpt.embedDpi) {
+        const rawBuffer = new Uint8Array(await rawBlob.arrayBuffer());
+        if (isValidJpeg(rawBuffer)) {
+          const patchedBuffer = embedJpegDpi(rawBuffer, Math.round(pagesOpt.dpi * scaleRatio));
+          finalBlob = new Blob([patchedBuffer as BlobPart], { type: 'image/jpeg' });
+        }
       }
+
+      const combinedFilename = buildCombinedFilename(filename);
+      const previewUrl = URL.createObjectURL(finalBlob);
+
+      const pageItem: ConvertedPageItem = {
+        pageNumber: 1,
+        filename: combinedFilename,
+        width: canvas.width,
+        height: canvas.height,
+        dpi: Math.round(pagesOpt.dpi * scaleRatio),
+        sizeBytes: finalBlob.size,
+        blob: finalBlob,
+        previewUrl
+      };
+
+      return {
+        jobId: `p2j-combined-${Date.now()}`,
+        mode: 'convert_pages',
+        inputFilename: filename,
+        originalSizeBytes,
+        pages: [pageItem],
+        images: [],
+        isSingleImage: true,
+        singleImageBlob: finalBlob,
+        singleImageFilename: combinedFilename,
+        singleImagePreviewUrl: previewUrl,
+        totalOutputSizeBytes: finalBlob.size,
+        warnings,
+        processingTimeMs: Date.now() - startTime
+      };
+    } finally {
+      for (const item of pageViewports) {
+        try {
+          item.page?.cleanup();
+        } catch {}
+      }
+      canvas.width = 0;
+      canvas.height = 0;
     }
-
-    const combinedFilename = buildCombinedFilename(filename);
-    const previewUrl = URL.createObjectURL(finalBlob);
-
-    const pageItem: ConvertedPageItem = {
-      pageNumber: 1,
-      filename: combinedFilename,
-      width: canvas.width,
-      height: canvas.height,
-      dpi: Math.round(pagesOpt.dpi * scaleRatio),
-      sizeBytes: finalBlob.size,
-      blob: finalBlob,
-      previewUrl
-    };
-
-    canvas.width = 0;
-    canvas.height = 0;
-
-    return {
-      jobId: `p2j-combined-${Date.now()}`,
-      mode: 'convert_pages',
-      inputFilename: filename,
-      originalSizeBytes,
-      pages: [pageItem],
-      images: [],
-      isSingleImage: true,
-      singleImageBlob: finalBlob,
-      singleImageFilename: combinedFilename,
-      singleImagePreviewUrl: previewUrl,
-      totalOutputSizeBytes: finalBlob.size,
-      warnings,
-      processingTimeMs: Date.now() - startTime
-    };
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -479,186 +507,240 @@ export class PdfToJpgService {
       pdfLibDoc = null;
     }
 
-    for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-      if (signal?.aborted) {
-        throw new DOMException('Image extraction cancelled by user', 'AbortError');
-      }
-
-      onProgress?.({
-        current: pageNum,
-        total: totalPages,
-        percent: Math.round((pageNum / totalPages) * 90),
-        statusText: `Scanning images on page ${pageNum} of ${totalPages}...`
-      });
-
-      const page = await pdfDoc.getPage(pageNum);
-      const opList = await page.getOperatorList();
-      const fnArray = opList.fnArray;
-      const argsArray = opList.argsArray;
-
-      let imageIdxOnPage = 1;
-
-      // OPS indices for image rendering in pdfjs-dist
-      // paintImageXObject = 85 (or matched via name)
-      // paintInlineImageXObject = 86
-      // paintImageMaskXObject = 87
-      for (let i = 0; i < fnArray.length; i++) {
+    try {
+      for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
         if (signal?.aborted) {
           throw new DOMException('Image extraction cancelled by user', 'AbortError');
         }
 
-        const fn = fnArray[i];
-        const args = argsArray[i];
+        onProgress?.({
+          current: pageNum,
+          total: totalPages,
+          percent: Math.round((pageNum / totalPages) * 90),
+          statusText: `Scanning images on page ${pageNum} of ${totalPages}...`
+        });
 
-        // Check for paintImageXObject or paintInlineImageXObject
-        const isImageXObject = fn === 85 || (args && typeof args[0] === 'string' && args[0].startsWith('g_'));
-        const isInlineImage = fn === 86;
-        const isMaskImage = fn === 87;
+        const page = await pdfDoc.getPage(pageNum);
+        try {
+          const opList = await page.getOperatorList();
+          const fnArray = opList.fnArray;
+          const argsArray = opList.argsArray;
 
-        if (isMaskImage && !extractOpt.includeMasks) {
-          continue;
-        }
+          let imageIdxOnPage = 1;
 
-        if (isImageXObject || isInlineImage) {
-          const objId = isImageXObject ? args[0] : null;
+          // OPS indices for image rendering in pdfjs-dist
+          // paintImageXObject = 85 (or matched via name)
+          // paintInlineImageXObject = 86
+          // paintImageMaskXObject = 87
+          for (let i = 0; i < fnArray.length; i++) {
+            if (signal?.aborted) {
+              throw new DOMException('Image extraction cancelled by user', 'AbortError');
+            }
 
-          try {
-            // Retrieve decoded image from pdf.js page.objs
-            const imgData = await new Promise<any>((resolve) => {
-              if (objId && page.objs.has(objId)) {
-                resolve(page.objs.get(objId));
-              } else if (objId) {
-                page.objs.get(objId, (data: any) => resolve(data));
-              } else {
-                resolve(args[0]);
+            const fn = fnArray[i];
+            const args = argsArray[i];
+
+            // Check for paintImageXObject or paintInlineImageXObject
+            const isImageXObject = fn === 85 || (args && typeof args[0] === 'string' && args[0].startsWith('g_'));
+            const isInlineImage = fn === 86;
+            const isMaskImage = fn === 87;
+
+            if (isMaskImage && !extractOpt.includeMasks) {
+              continue;
+            }
+
+            if (isImageXObject || isInlineImage) {
+              const objId = isImageXObject ? args[0] : null;
+
+              try {
+                // Retrieve decoded image from pdf.js page.objs with bounded timeout and abort
+                const imgData = await this.resolvePageObj(page, objId, args[0], signal);
+
+                if (!imgData || !imgData.width || !imgData.height) {
+                  continue;
+                }
+
+                const width = imgData.width;
+                const height = imgData.height;
+
+                // Filter minimum dimensions
+                if (width < extractOpt.minWidth || height < extractOpt.minHeight) {
+                  continue;
+                }
+
+                // Check for lossless DCT JPEG passthrough via pdf-lib
+                let losslessBlob: Blob | null = null;
+                if (extractOpt.keepOriginalJpegs && pdfLibDoc) {
+                  losslessBlob = await this.tryExtractLosslessDct(pdfLibDoc, pageNum, width, height);
+                }
+
+                let finalBlob: Blob;
+                let isLossless = false;
+
+                if (losslessBlob) {
+                  finalBlob = losslessBlob;
+                  isLossless = true;
+                } else {
+                  // Re-encode via canvas
+                  finalBlob = await this.renderImageToJpegBlob(
+                    imgData,
+                    extractOpt.quality,
+                    extractOpt.backgroundColor
+                  );
+                }
+
+                // Hash for deduplication
+                const rawBytes = new Uint8Array(await finalBlob.arrayBuffer());
+                const hash = computeImageHash(rawBytes, width, height);
+
+                if (extractOpt.skipDuplicates && hashToItem.has(hash)) {
+                  const existing = hashToItem.get(hash)!;
+                  if (!existing.usedOnPages.includes(pageNum)) {
+                    existing.usedOnPages.push(pageNum);
+                  }
+                  continue;
+                }
+
+                const imgFilename = buildExtractedImageFilename(
+                  filename,
+                  pageNum,
+                  imageIdxOnPage++,
+                  totalPages
+                );
+
+                const previewUrl = URL.createObjectURL(finalBlob);
+
+                const item: ExtractedImageItem = {
+                  id: `img-${pageNum}-${imageIdxOnPage}-${Date.now()}`,
+                  filename: imgFilename,
+                  pageNumber: pageNum,
+                  indexOnPage: imageIdxOnPage,
+                  width,
+                  height,
+                  sizeBytes: finalBlob.size,
+                  mimeType: 'image/jpeg',
+                  blob: finalBlob,
+                  previewUrl,
+                  usedOnPages: [pageNum],
+                  isLossless,
+                  colorSpace: imgData.colorSpace?.name
+                };
+
+                extractedItems.push(item);
+                hashToItem.set(hash, item);
+              } catch (imgErr: any) {
+                if (imgErr?.name === 'AbortError') {
+                  throw imgErr;
+                }
+                console.warn(`Failed extracting image on page ${pageNum}:`, imgErr);
               }
-            });
-
-            if (!imgData || !imgData.width || !imgData.height) {
-              continue;
             }
-
-            const width = imgData.width;
-            const height = imgData.height;
-
-            // Filter minimum dimensions
-            if (width < extractOpt.minWidth || height < extractOpt.minHeight) {
-              continue;
-            }
-
-            // Check for lossless DCT JPEG passthrough via pdf-lib
-            let losslessBlob: Blob | null = null;
-            if (extractOpt.keepOriginalJpegs && pdfLibDoc) {
-              losslessBlob = await this.tryExtractLosslessDct(pdfLibDoc, pageNum, width, height);
-            }
-
-            let finalBlob: Blob;
-            let isLossless = false;
-
-            if (losslessBlob) {
-              finalBlob = losslessBlob;
-              isLossless = true;
-            } else {
-              // Re-encode via canvas
-              finalBlob = await this.renderImageToJpegBlob(
-                imgData,
-                extractOpt.quality,
-                extractOpt.backgroundColor
-              );
-            }
-
-            // Hash for deduplication
-            const rawBytes = new Uint8Array(await finalBlob.arrayBuffer());
-            const hash = computeImageHash(rawBytes, width, height);
-
-            if (extractOpt.skipDuplicates && hashToItem.has(hash)) {
-              const existing = hashToItem.get(hash)!;
-              if (!existing.usedOnPages.includes(pageNum)) {
-                existing.usedOnPages.push(pageNum);
-              }
-              continue;
-            }
-
-            const imgFilename = buildExtractedImageFilename(
-              filename,
-              pageNum,
-              imageIdxOnPage++,
-              totalPages
-            );
-
-            const previewUrl = URL.createObjectURL(finalBlob);
-
-            const item: ExtractedImageItem = {
-              id: `img-${pageNum}-${imageIdxOnPage}-${Date.now()}`,
-              filename: imgFilename,
-              pageNumber: pageNum,
-              indexOnPage: imageIdxOnPage,
-              width,
-              height,
-              sizeBytes: finalBlob.size,
-              mimeType: 'image/jpeg',
-              blob: finalBlob,
-              previewUrl,
-              usedOnPages: [pageNum],
-              isLossless,
-              colorSpace: imgData.colorSpace?.name
-            };
-
-            extractedItems.push(item);
-            hashToItem.set(hash, item);
-          } catch (imgErr) {
-            console.warn(`Failed extracting image on page ${pageNum}:`, imgErr);
           }
+        } finally {
+          try {
+            page.cleanup();
+          } catch {}
         }
+
+        await new Promise((r) => setTimeout(r, 0));
       }
 
-      page.cleanup();
-      await new Promise((r) => setTimeout(r, 0));
-    }
+      if (extractedItems.length === 0) {
+        warnings.push('No qualifying images found matching the current minimum size filter.');
+      }
 
-    if (extractedItems.length === 0) {
-      warnings.push('No qualifying images found matching the current minimum size filter.');
-    }
+      onProgress?.({
+        current: totalPages,
+        total: totalPages,
+        percent: 95,
+        statusText: 'Packaging extracted images...'
+      });
 
-    onProgress?.({
-      current: totalPages,
-      total: totalPages,
-      percent: 95,
-      statusText: 'Packaging extracted images...'
+      const isSingleImage = extractedItems.length === 1;
+      let zipBlob: Blob | undefined;
+      let zipFilename: string | undefined;
+
+      if (!isSingleImage && extractedItems.length > 0) {
+        zipFilename = buildZipFilename(filename, 'extract_images');
+        zipBlob = await createStreamingZip(
+          extractedItems.map((img) => ({ name: img.filename, blob: img.blob }))
+        );
+      }
+
+      const totalOutputSizeBytes = isSingleImage
+        ? extractedItems[0].sizeBytes
+        : zipBlob?.size || extractedItems.reduce((sum, img) => sum + img.sizeBytes, 0);
+
+      return {
+        jobId: `p2j-extract-${Date.now()}`,
+        mode: 'extract_images',
+        inputFilename: filename,
+        originalSizeBytes: fileBytes.length,
+        pages: [],
+        images: extractedItems,
+        isSingleImage,
+        singleImageBlob: isSingleImage ? extractedItems[0].blob : undefined,
+        singleImageFilename: isSingleImage ? extractedItems[0].filename : undefined,
+        singleImagePreviewUrl: isSingleImage ? extractedItems[0].previewUrl : undefined,
+        zipBlob,
+        zipFilename,
+        totalOutputSizeBytes,
+        warnings,
+        processingTimeMs: Date.now() - startTime
+      };
+    } catch (err) {
+      for (const item of extractedItems) {
+        if (item.previewUrl) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      }
+      throw err;
+    }
+  }
+
+  private resolvePageObj(
+    page: any,
+    objId: string | null,
+    inlineFallback: any,
+    signal?: AbortSignal,
+    timeoutMs = 5000
+  ): Promise<any> {
+    if (!objId) {
+      return Promise.resolve(inlineFallback);
+    }
+    if (page.objs.has(objId)) {
+      return Promise.resolve(page.objs.get(objId));
+    }
+    if (signal?.aborted) {
+      return Promise.reject(new DOMException('Image extraction cancelled by user', 'AbortError'));
+    }
+    return new Promise<any>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new DOMException('Image extraction cancelled by user', 'AbortError'));
+      };
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(null);
+      }, timeoutMs);
+
+      signal?.addEventListener('abort', onAbort, { once: true });
+      page.objs.get(objId, (data: any) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(data);
+      });
     });
-
-    const isSingleImage = extractedItems.length === 1;
-    let zipBlob: Blob | undefined;
-    let zipFilename: string | undefined;
-
-    if (!isSingleImage && extractedItems.length > 0) {
-      zipFilename = buildZipFilename(filename, 'extract_images');
-      zipBlob = await createStreamingZip(
-        extractedItems.map((img) => ({ name: img.filename, blob: img.blob }))
-      );
-    }
-
-    const totalOutputSizeBytes = isSingleImage
-      ? extractedItems[0].sizeBytes
-      : zipBlob?.size || extractedItems.reduce((sum, img) => sum + img.sizeBytes, 0);
-
-    return {
-      jobId: `p2j-extract-${Date.now()}`,
-      mode: 'extract_images',
-      inputFilename: filename,
-      originalSizeBytes: fileBytes.length,
-      pages: [],
-      images: extractedItems,
-      isSingleImage,
-      singleImageBlob: isSingleImage ? extractedItems[0].blob : undefined,
-      singleImageFilename: isSingleImage ? extractedItems[0].filename : undefined,
-      singleImagePreviewUrl: isSingleImage ? extractedItems[0].previewUrl : undefined,
-      zipBlob,
-      zipFilename,
-      totalOutputSizeBytes,
-      warnings,
-      processingTimeMs: Date.now() - startTime
-    };
   }
 
   /**

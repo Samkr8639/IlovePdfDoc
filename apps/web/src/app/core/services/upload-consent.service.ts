@@ -24,6 +24,7 @@ export interface UploadConsentState {
 })
 export class UploadConsentService {
   private serverActionGuard = inject(ServerActionGuard);
+  private focusTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly state = signal<UploadConsentState | null>(null);
 
@@ -35,6 +36,12 @@ export class UploadConsentService {
     // Check if consent was already remembered for this session
     if (this.serverActionGuard.hasConsent(options.actionId)) {
       return true;
+    }
+
+    // Resolve any prior overlapping dialog cleanly so awaited callers never leak
+    const existing = this.state();
+    if (existing?.isOpen) {
+      this.closeDialog(existing, false);
     }
 
     const triggerElement = (typeof document !== 'undefined' ? document.activeElement : null) as HTMLElement | null;
@@ -88,8 +95,13 @@ export class UploadConsentService {
     state.resolve(result);
 
     // Restore focus to original trigger element for WCAG 2.2 AA compliance
+    if (this.focusTimer) {
+      clearTimeout(this.focusTimer);
+      this.focusTimer = null;
+    }
     if (state.triggerElement && typeof state.triggerElement.focus === 'function') {
-      setTimeout(() => {
+      this.focusTimer = setTimeout(() => {
+        this.focusTimer = null;
         try {
           state.triggerElement?.focus();
         } catch {

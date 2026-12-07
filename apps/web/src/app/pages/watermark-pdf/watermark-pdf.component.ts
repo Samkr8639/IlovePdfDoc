@@ -68,6 +68,7 @@ import {
   getToolUploadLimits,
   validateUploadBatch
 } from '../../core/utils/upload-limits';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 
 export type WatermarkWorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
 
@@ -157,15 +158,20 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
   readonly fontService = inject(WatermarkFontService);
   readonly complianceService = inject(WatermarkComplianceService);
   readonly guidedTourService = inject(GuidedTourService);
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
+
+  private guidedTourTimer: ReturnType<typeof setTimeout> | null = null;
+  private fontSyncSeq = 0;
+  private thumbnailSeq = 0;
 
   @ViewChild('imageFileInput') imageFileInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('docFileInput') docFileInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('watermarkPreview') watermarkPreviewRef?: WatermarkPreviewComponent;
 
   // Component state
-  readonly currentState = signal<WatermarkWorkspaceState>('upload');
+  readonly currentState = this.workspace.currentState;
   readonly errorMessage = signal<string | null>(null);
-  readonly isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
   readonly uploadLimits = getToolUploadLimits('watermark-pdf', {
     maxFileSizeBytes: WATERMARK_LIMITS.desktopMaxFileSizeBytes,
     maxTotalSizeBytes: WATERMARK_LIMITS.desktopMaxFileSizeBytes,
@@ -194,7 +200,7 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
   private defaultFontBytes?: Uint8Array;
 
   // Processing state
-  readonly isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   readonly processingProgress = signal<number>(0);
   readonly processingMessage = signal<string>('Applying watermark...');
 
@@ -494,8 +500,33 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.layoutService.showFooter();
+    this.clearGuidedTourTimer();
+    this.fontSyncSeq++;
+    this.thumbnailSeq++;
+    this.processingService.cancel();
+    this.destroyFileProxies();
     this.cleanupResultUrl();
+    const zipUrl = this.zipBlobUrl();
+    if (zipUrl) {
+      this.workspace.releaseUrl(zipUrl);
+      this.zipBlobUrl.set(null);
+    }
+    this.workspace.destroy();
+  }
+
+  private clearGuidedTourTimer(): void {
+    if (this.guidedTourTimer) {
+      clearTimeout(this.guidedTourTimer);
+      this.guidedTourTimer = null;
+    }
+  }
+
+  private destroyFileProxies(): void {
+    for (const item of this.files()) {
+      if (item.pdfProxy && typeof this.sharedPdfjs?.destroyDocument === 'function') {
+        void this.sharedPdfjs.destroyDocument(item.pdfProxy);
+      }
+    }
   }
 
   /**
@@ -507,6 +538,7 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
     italic?: boolean,
     text?: string
   ): Promise<void> {
+    const seq = ++this.fontSyncSeq;
     const textCfg = this.settings().textConfig;
     const resolvedFamily = family ?? textCfg.fontFamily;
     const resolvedBold = bold ?? textCfg.bold;
@@ -522,10 +554,12 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
 
     try {
       const bytes = await this.fontService.loadFontBuffer(url);
+      if (seq !== this.fontSyncSeq) return;
       if (bytes && bytes.length > 0) {
         this.currentFontBytes.set(bytes);
         this.defaultFontBytes = bytes;
         const font = await this.fontService.loadFontkitInstance(url);
+        if (seq !== this.fontSyncSeq) return;
         if (font) {
           this.fontkitFont.set(font);
         }
@@ -541,8 +575,11 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
   }
 
   async onFilesAdded(newFiles: File[]): Promise<void> {
+    if (this.isProcessing()) return;
     this.errorMessage.set(null);
     if (!newFiles || newFiles.length === 0) return;
+
+    const gen = this.workspace.bumpGeneration();
 
     if (newFiles.length > this.uploadLimits.maxFiles) {
       this.errorMessage.set(`Only ${this.uploadLimits.maxFiles} PDF file can be watermarked at a time.`);
@@ -569,11 +606,14 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
 
     try {
       const buffer = await file.arrayBuffer();
+      if (!this.workspace.isGeneration(gen)) return;
+
       const bytes = new Uint8Array(buffer);
       let pdfProxy: any;
       try {
         pdfProxy = await this.sharedPdfjs.loadDocument(bytes);
       } catch (loadErr: any) {
+        if (!this.workspace.isGeneration(gen)) return;
         const errStr = String(loadErr?.message || loadErr?.name || '').toLowerCase();
         if (errStr.includes('password') || loadErr?.code === 'PASSWORD_REQUIRED') {
           this.pendingEncryptedBytes = bytes;
@@ -586,7 +626,13 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
         throw loadErr;
       }
 
+      if (!this.workspace.isGeneration(gen)) {
+        await this.sharedPdfjs.destroyDocument(pdfProxy);
+        return;
+      }
+
       if (pdfProxy.numPages > WATERMARK_LIMITS.desktopMaxPages) {
+        await this.sharedPdfjs.destroyDocument(pdfProxy);
         this.errorMessage.set(
           `Document "${file.name}" has ${pdfProxy.numPages} pages, exceeding the 500-page limit.`
         );
@@ -595,6 +641,8 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
 
       const compliance = this.complianceService.checkCompliance(bytes);
       const fileSettings: WatermarkFileSettings = JSON.parse(JSON.stringify(this.settings()));
+
+      this.destroyFileProxies();
 
       const item: WatermarkFileItem = {
         id: `file_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -613,19 +661,22 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
       this.totalPages.set(item.totalPages);
       this.currentPage.set(1);
       if (item.pdfProxy) {
-        this.generateThumbnails(item.pdfProxy);
+        void this.generateThumbnails(item.pdfProxy);
       }
     } catch (err: any) {
+      if (!this.workspace.isGeneration(gen)) return;
       this.errorMessage.set(`Failed to load "${file.name}": ${err?.message || 'Invalid PDF'}`);
       return;
     }
 
-    this.currentState.set('organize');
-    this.layoutService.hideFooter();
+    if (!this.workspace.isGeneration(gen)) return;
+    this.workspace.enterOrganize();
 
     // Auto-launch guided tour for first-time users
     if (!this.guidedTourService.isTourCompleted('watermark-pdf')) {
-      setTimeout(() => {
+      this.clearGuidedTourTimer();
+      this.guidedTourTimer = setTimeout(() => {
+        this.guidedTourTimer = null;
         if (this.currentState() === 'organize' && !this.guidedTourService.isActive()) {
           this.startGuidedTour(false);
         }
@@ -752,6 +803,7 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
   }
 
   async generateThumbnails(pdfDoc: any): Promise<void> {
+    const seq = ++this.thumbnailSeq;
     const thumbs = new Map<number, string>();
     if (!pdfDoc) {
       this.pageThumbnails.set(thumbs);
@@ -759,27 +811,40 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
     }
     const total = pdfDoc.numPages;
     for (let p = 1; p <= total; p++) {
+      if (seq !== this.thumbnailSeq) return;
       try {
         const page = await pdfDoc.getPage(p);
         const viewport = page.getViewport({ scale: 0.18 });
         const offscreen = document.createElement('canvas');
-        offscreen.width = Math.floor(viewport.width);
-        offscreen.height = Math.floor(viewport.height);
-        const ctx = offscreen.getContext('2d');
-        if (ctx) {
-          await page.render({ canvasContext: ctx, viewport }).promise;
-          thumbs.set(p, offscreen.toDataURL('image/jpeg', 0.8));
+        try {
+          offscreen.width = Math.floor(viewport.width);
+          offscreen.height = Math.floor(viewport.height);
+          const ctx = offscreen.getContext('2d');
+          if (ctx) {
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            if (seq === this.thumbnailSeq) {
+              thumbs.set(p, offscreen.toDataURL('image/jpeg', 0.8));
+            }
+          }
+        } finally {
+          offscreen.width = 0;
+          offscreen.height = 0;
+          try {
+            page.cleanup();
+          } catch {}
         }
       } catch {
         // Fallback to placeholder in template
       }
     }
-    this.pageThumbnails.set(thumbs);
+    if (seq === this.thumbnailSeq) {
+      this.pageThumbnails.set(thumbs);
+    }
   }
 
   async rotatePage(pageNum: number): Promise<void> {
     const currentItem = this.currentFileItem();
-    if (!currentItem || pageNum < 1 || pageNum > currentItem.totalPages) return;
+    if (!currentItem || this.isProcessing() || pageNum < 1 || pageNum > currentItem.totalPages) return;
 
     try {
       const { PDFDocument, degrees } = await import('pdf-lib');
@@ -792,6 +857,7 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
 
       const updatedBytes = await pdfDoc.save();
       const newProxy = await this.sharedPdfjs.loadDocument(updatedBytes);
+      const oldProxy = currentItem.pdfProxy;
 
       const updatedFiles = this.files().map((f, idx) => {
         if (idx === this.selectedFileIndex()) {
@@ -805,6 +871,9 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
       });
 
       this.files.set(updatedFiles);
+      if (oldProxy && oldProxy !== newProxy) {
+        void this.sharedPdfjs.destroyDocument(oldProxy);
+      }
       await this.generateThumbnails(newProxy);
     } catch (err: any) {
       console.error('Failed to rotate page:', err);
@@ -814,7 +883,7 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
 
   async deletePage(pageNum: number): Promise<void> {
     const currentItem = this.currentFileItem();
-    if (!currentItem) return;
+    if (!currentItem || this.isProcessing()) return;
 
     if (currentItem.totalPages <= 1) {
       this.errorMessage.set('A document must have at least one page.');
@@ -829,6 +898,7 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
 
       const updatedBytes = await pdfDoc.save();
       const newProxy = await this.sharedPdfjs.loadDocument(updatedBytes);
+      const oldProxy = currentItem.pdfProxy;
       const newTotal = newProxy.numPages;
 
       const newCurrent = Math.min(this.currentPage(), newTotal);
@@ -848,6 +918,9 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
       });
 
       this.files.set(updatedFiles);
+      if (oldProxy && oldProxy !== newProxy) {
+        void this.sharedPdfjs.destroyDocument(oldProxy);
+      }
       await this.generateThumbnails(newProxy);
     } catch (err: any) {
       console.error('Failed to delete page:', err);
@@ -944,6 +1017,14 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
       // Quick tap / click: restore so the following click event can toggle cleanly
       this.isCompareActive.set(this.compareStateBeforePress);
       this.wasHeld = false;
+    }
+  }
+
+  @HostListener('window:pointerup')
+  @HostListener('window:blur')
+  onGlobalCompareRelease(): void {
+    if (this.holdStartTime) {
+      this.onCompareHoldEnd();
     }
   }
 
@@ -1174,14 +1255,21 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
     }
 
     try {
+      const gen = this.workspace.bumpGeneration();
       const pdfProxy = await this.sharedPdfjs.loadDocument(this.pendingEncryptedBytes, {
         password: pwd
       });
+      if (!this.workspace.isGeneration(gen)) {
+        await this.sharedPdfjs.destroyDocument(pdfProxy);
+        return;
+      }
       const file = this.pendingEncryptedFile;
       const bytes = this.pendingEncryptedBytes;
       const compliance = this.complianceService.checkCompliance(bytes);
       compliance.warningMessage =
         'This PDF was password-protected. The watermarked copy will be saved without encryption.';
+
+      this.destroyFileProxies();
 
       const addedItem: WatermarkFileItem = {
         id: `file_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1200,9 +1288,8 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
       this.selectedFileIndex.set(0);
       this.totalPages.set(pdfProxy.numPages);
       this.currentPage.set(1);
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
-      this.generateThumbnails(pdfProxy);
+      this.workspace.enterOrganize();
+      void this.generateThumbnails(pdfProxy);
       this.cancelPasswordPrompt();
     } catch {
       this.passwordError.set('Incorrect password. Please try again.');
@@ -1211,12 +1298,12 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
 
   confirmSignatureAndExecute(): void {
     this.showSignatureModal.set(false);
-    this.proceedWithExecution();
+    void this.proceedWithExecution();
   }
 
   // Execution: Add Watermark (Single or Multiple R-037, R-038, R-044)
   async executeWatermark(): Promise<void> {
-    if (!this.isSettingsValid() || this.files().length === 0) {
+    if (!this.isSettingsValid() || this.files().length === 0 || this.isProcessing()) {
       return;
     }
 
@@ -1231,11 +1318,19 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
   }
 
   async proceedWithExecution(): Promise<void> {
+    const run = this.workspace.beginRun();
+    if (!run) return;
+
+    this.cleanupResultUrl();
+    const oldZip = this.zipBlobUrl();
+    if (oldZip) {
+      this.workspace.releaseUrl(oldZip);
+      this.zipBlobUrl.set(null);
+    }
+
     this.errorMessage.set(null);
-    this.isProcessing.set(true);
     this.processingProgress.set(5);
     this.processingMessage.set('Preparing documents and stamping watermark...');
-    this.currentState.set('processing');
 
     try {
       if (this.files().length === 1) {
@@ -1249,6 +1344,7 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
           settingsToUse,
           this.currentFontBytes() || this.defaultFontBytes,
           progress => {
+            if (!this.workspace.isCurrentRun(run.runId)) return;
             this.processingProgress.set(progress.percent);
             if (progress.message) {
               this.processingMessage.set(progress.message);
@@ -1256,8 +1352,11 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
           }
         );
 
+        if (!this.workspace.isCurrentRun(run.runId)) return;
+
         const blob = new Blob([outcome.pdfBytes as any], { type: 'application/pdf' });
         const url = URL.createObjectURL(blob);
+        this.workspace.trackUrl(url);
         const formattedSize = this.formatBytes(blob.size);
 
         this.resultData.set({
@@ -1283,6 +1382,7 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
           filesToProcess,
           this.currentFontBytes() || this.defaultFontBytes,
           progress => {
+            if (!this.workspace.isCurrentRun(run.runId)) return;
             this.processingProgress.set(progress.percent);
             if (progress.message) {
               this.processingMessage.set(progress.message);
@@ -1290,8 +1390,11 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
           }
         );
 
+        if (!this.workspace.isCurrentRun(run.runId)) return;
+
         const zipBlob = new Blob([multiOutcome.zipBytes as any], { type: 'application/zip' });
         const zipUrl = URL.createObjectURL(zipBlob);
+        this.workspace.trackUrl(zipUrl);
         this.zipBlobUrl.set(zipUrl);
         this.zipFilename.set(multiOutcome.zipFilename);
         this.multiFileResults.set(multiOutcome.results);
@@ -1313,20 +1416,16 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
         });
       }
 
-      this.isProcessing.set(false);
-      this.currentState.set('completed');
-      this.layoutService.showFooter();
+      this.workspace.completeRun(run.runId);
     } catch (err: any) {
-      this.isProcessing.set(false);
-      this.currentState.set('organize');
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
       this.errorMessage.set(err?.message || 'An error occurred while stamping the watermark.');
     }
   }
 
   cancelProcessing(): void {
     this.processingService.cancel();
-    this.isProcessing.set(false);
-    this.currentState.set('organize');
+    this.workspace.cancelRun('organize');
   }
 
   async downloadSingleResult(res: WatermarkProcessResult): Promise<void> {
@@ -1341,23 +1440,32 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
   }
 
   resetTool(): void {
+    this.clearGuidedTourTimer();
+    this.thumbnailSeq++;
+    this.processingService.cancel();
+    this.cancelPasswordPrompt();
+    this.showSignatureModal.set(false);
+    this.destroyFileProxies();
     this.cleanupResultUrl();
     if (this.zipBlobUrl()) {
-      URL.revokeObjectURL(this.zipBlobUrl()!);
+      this.workspace.releaseUrl(this.zipBlobUrl()!);
       this.zipBlobUrl.set(null);
     }
-    this.files.set([]);
-    this.selectedFileIndex.set(0);
-    this.currentPage.set(1);
-    this.totalPages.set(1);
-    this.zoom.set(1.0);
-    this.resultData.set(null);
-    this.resultWarnings.set([]);
-    this.multiFileResults.set([]);
-    this.errorMessage.set(null);
-    this.settings.set(JSON.parse(JSON.stringify(WATERMARK_DEFAULT_SETTINGS)));
-    this.currentState.set('upload');
-    this.layoutService.showFooter();
+    this.workspace.reset(() => {
+      this.files.set([]);
+      this.selectedFileIndex.set(0);
+      this.currentPage.set(1);
+      this.totalPages.set(1);
+      this.zoom.set(1.0);
+      this.pageThumbnails.set(new Map());
+      this.isCompareActive.set(false);
+      this.resultData.set(null);
+      this.resultWarnings.set([]);
+      this.multiFileResults.set([]);
+      this.errorMessage.set(null);
+      this.processingProgress.set(0);
+      this.settings.set(JSON.parse(JSON.stringify(WATERMARK_DEFAULT_SETTINGS)));
+    });
   }
 
   // Helpers

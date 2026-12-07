@@ -362,7 +362,7 @@ interface StrokePath {
             #applyButton
             type="button"
             class="btn-primary-control"
-            [disabled]="!canApply()"
+            [disabled]="!canApply() || isApplying()"
             (click)="confirmApply()">
             Use {{ kind() === 'initials' ? 'Initials' : 'Signature' }}
           </button>
@@ -751,11 +751,14 @@ export class SignSignatureDialogComponent implements OnInit, AfterViewInit, OnDe
   readonly saveOnDevice = signal<boolean>(false); // Default OFF per privacy spec
   readonly savedRecords = signal<SavedSignatureRecord[]>([]);
   readonly dialogError = signal<string | null>(null);
+  readonly isApplying = signal<boolean>(false);
 
   private activeStroke: StrokePath | null = null;
   private isDrawing = false;
   private lastValidatedUpload: { format: 'png' | 'jpeg' | 'webp'; bytes: Uint8Array } | null = null;
   private prevFocusedEl: HTMLElement | null = null;
+  private destroyed = false;
+  private reprocessSeq = 0;
 
   readonly typedPreviewText = computed(() => {
     const val = this.typedValue().trim();
@@ -789,6 +792,8 @@ export class SignSignatureDialogComponent implements OnInit, AfterViewInit, OnDe
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.reprocessSeq++;
     this.revokeSavedUrls();
     if (this.prevFocusedEl && typeof this.prevFocusedEl.focus === 'function') {
       this.prevFocusedEl.focus();
@@ -908,18 +913,22 @@ export class SignSignatureDialogComponent implements OnInit, AfterViewInit, OnDe
 
   private async reprocessUploadedPreview(): Promise<void> {
     if (!this.lastValidatedUpload) return;
+    const seq = ++this.reprocessSeq;
     try {
       const processed = await this.imageService.processUploadedImageToPng(this.lastValidatedUpload, {
         removeWhiteBg: this.removeWhiteBg(),
         tolerance: this.bgTolerance()
       });
+      if (this.destroyed || seq !== this.reprocessSeq) return;
       this.uploadedPreviewUrl.set(processed.dataUrl);
     } catch (err: any) {
+      if (this.destroyed || seq !== this.reprocessSeq) return;
       this.dialogError.set(err?.message || 'Failed to process uploaded signature.');
     }
   }
 
   async confirmApply(): Promise<void> {
+    if (this.isApplying() || this.destroyed) return;
     this.dialogError.set(null);
     let dataUrl: string | null = null;
     const tab = this.activeTab();
@@ -946,34 +955,44 @@ export class SignSignatureDialogComponent implements OnInit, AfterViewInit, OnDe
       return;
     }
 
-    if (this.saveOnDevice()) {
-      try {
-        const res = await fetch(dataUrl);
-        const blob = await res.blob();
-        await this.storageService.save({
-          id: `sig-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          kind: this.kind(),
-          pngBlob: blob,
-          label: tab === 'type' ? this.typedValue().trim() : undefined,
-          created: Date.now()
-        });
-      } catch {
-        // Storage failures degrade silently per spec
+    this.isApplying.set(true);
+    try {
+      if (this.saveOnDevice()) {
+        try {
+          const res = await fetch(dataUrl);
+          const blob = await res.blob();
+          await this.storageService.save({
+            id: `sig-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            kind: this.kind(),
+            pngBlob: blob,
+            label: tab === 'type' ? this.typedValue().trim() : undefined,
+            created: Date.now()
+          });
+        } catch {
+          // Storage failures degrade silently per spec
+        }
       }
-    }
 
-    this.applied.emit({
-      imageDataUrl: dataUrl,
-      mode: tab,
-      text: tab === 'type' ? this.typedValue().trim() : undefined,
-      fontId: tab === 'type' ? this.selectedFontId() : undefined,
-      color: this.inkColor()
-    });
+      if (this.destroyed) return;
+      this.applied.emit({
+        imageDataUrl: dataUrl,
+        mode: tab,
+        text: tab === 'type' ? this.typedValue().trim() : undefined,
+        fontId: tab === 'type' ? this.selectedFontId() : undefined,
+        color: this.inkColor()
+      });
+    } finally {
+      this.isApplying.set(false);
+    }
   }
 
   async applySavedRecord(rec: SavedSignatureRecord): Promise<void> {
+    if (this.isApplying() || this.destroyed) return;
+    this.isApplying.set(true);
     const reader = new FileReader();
     reader.onload = () => {
+      this.isApplying.set(false);
+      if (this.destroyed) return;
       if (typeof reader.result === 'string') {
         this.applied.emit({
           imageDataUrl: reader.result,
@@ -982,6 +1001,9 @@ export class SignSignatureDialogComponent implements OnInit, AfterViewInit, OnDe
           color: this.inkColor()
         });
       }
+    };
+    reader.onerror = () => {
+      this.isApplying.set(false);
     };
     reader.readAsDataURL(rec.pngBlob);
   }

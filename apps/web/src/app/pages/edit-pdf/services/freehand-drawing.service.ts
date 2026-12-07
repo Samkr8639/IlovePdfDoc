@@ -134,6 +134,10 @@ export class FreehandDrawingService {
     };
   }
 
+  cancelHighlightDrag(): void {
+    this.isHighlighting = false;
+  }
+
   finishHighlightDrag(
     liveRect: LiveHighlightRect | null,
     page: PageDimensions,

@@ -113,7 +113,8 @@ export interface ConversionOptions {
 export async function convertWordToPdf(
   buffer: Buffer,
   originalname: string,
-  options: ConversionOptions = {}
+  options: ConversionOptions = {},
+  abortSignal?: AbortSignal
 ): Promise<ConversionResult> {
   const warnings: string[] = [];
   let fileBuffer = buffer;
@@ -139,7 +140,8 @@ export async function convertWordToPdf(
 
   const res = await runSofficeConversion(fileBuffer, ext, 'wtp', {
     profile: 'writer',
-    filterString
+    filterString,
+    abortSignal
   });
 
   return {

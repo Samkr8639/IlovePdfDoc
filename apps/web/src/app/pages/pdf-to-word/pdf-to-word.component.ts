@@ -16,8 +16,7 @@ import {
 import { PtAdSlotComponent } from '../../shared/components/pt-ad-slot/pt-ad-slot.component';
 
 import { LayoutService } from '../../core/services/layout.service';
-
-type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 
 @Component({
   selector: 'app-pdf-to-word',
@@ -36,22 +35,22 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
   private toolRegistry = inject(ToolRegistryService);
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
-  private abortController: AbortController | null = null;
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
 
-  currentState = signal<WorkspaceState>('upload');
+  readonly currentState = this.workspace.currentState;
   selectedFiles = signal<ValidatedPdfFile[]>([]);
   errorMessage = signal<string | null>(null);
   selectedMode = signal<PdfToWordMode>('no_ocr');
   documentAnalysis = signal<PdfDocumentAnalysis | null>(null);
 
-  isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   processingProgress = signal<number>(0);
   processingMessage = signal<string>('Validating document...');
   conversionResult = signal<ConvertedWordResult | null>(null);
   sourcePdfPreviewUrl = signal<string | null>(null);
 
   /** Controls the mobile slide-in settings panel */
-  isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
   readonly uploadLimits = getToolUploadLimits('pdf-to-word');
 
   readonly mergeResult = computed<MergeResult | null>(() => {
@@ -76,22 +75,20 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.revokeCurrentUrl();
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.layoutService.showFooter();
+    this.workspace.destroy(() => {
+      this.conversionResult.set(null);
+      this.sourcePdfPreviewUrl.set(null);
+    });
   }
 
   private revokeCurrentUrl(): void {
     const current = this.conversionResult();
     if (current?.url) {
-      URL.revokeObjectURL(current.url);
+      this.workspace.releaseUrl(current.url);
     }
     const pUrl = this.sourcePdfPreviewUrl();
     if (pUrl) {
-      URL.revokeObjectURL(pUrl);
+      this.workspace.releaseUrl(pUrl);
       this.sourcePdfPreviewUrl.set(null);
     }
   }
@@ -101,8 +98,9 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
   }
 
   async onFilesAdded(files: File[]): Promise<void> {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || this.isProcessing()) return;
     this.errorMessage.set(null);
+    const gen = this.workspace.generation;
 
     const existing = this.selectedFiles();
     const seen = new Set(existing.map(f => `${f.name}::${f.sizeBytes}::${f.file.lastModified}`));
@@ -142,6 +140,7 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
       const v = await this.pdfToWordService.validatePdf(f, {
         maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
       });
+      if (!this.workspace.isGeneration(gen)) return;
       if (v.isValid) {
         validated.push(v);
       } else {
@@ -149,24 +148,31 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
       }
     }
 
+    if (!this.workspace.isGeneration(gen)) return;
+
     if (validated.length > 0) {
-      const updated = [...existing, ...validated];
+      const updated = [...this.selectedFiles(), ...validated];
       this.selectedFiles.set(updated);
       if (duplicateCount > 0 && !this.errorMessage()) {
         this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
       }
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
+      this.workspace.enterOrganize();
 
       // Analyze the first document to determine if it has selectable text or is scanned
+      const headId = updated[0].id;
       try {
         const analysis = await this.pdfToWordService.analyzePdf(updated[0].file);
+        if (!this.workspace.isGeneration(gen) || this.selectedFiles()[0]?.id !== headId) {
+          return;
+        }
         this.documentAnalysis.set(analysis);
         if (analysis.isFullyScanned) {
           this.selectedMode.set('ocr');
         }
       } catch {
-        this.documentAnalysis.set(null);
+        if (this.workspace.isGeneration(gen) && this.selectedFiles()[0]?.id === headId) {
+          this.documentAnalysis.set(null);
+        }
       }
     }
   }
@@ -180,6 +186,7 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
   }
 
   async removeFile(id: string): Promise<void> {
+    if (this.isProcessing()) return;
     const updated = this.selectedFiles().filter(f => f.id !== id);
     this.selectedFiles.set(updated);
     if (updated.length === 0) {
@@ -187,32 +194,35 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const gen = this.workspace.generation;
+    const headId = updated[0].id;
     // Re-evaluate document analysis for the new head file if needed
     try {
       const analysis = await this.pdfToWordService.analyzePdf(updated[0].file);
+      if (!this.workspace.isGeneration(gen) || this.selectedFiles()[0]?.id !== headId) {
+        return;
+      }
       this.documentAnalysis.set(analysis);
       if (analysis.isFullyScanned) {
         this.selectedMode.set('ocr');
       }
     } catch {
-      this.documentAnalysis.set(null);
+      if (this.workspace.isGeneration(gen) && this.selectedFiles()[0]?.id === headId) {
+        this.documentAnalysis.set(null);
+      }
     }
   }
 
   async startConversion(): Promise<void> {
     const files = this.selectedFiles();
-    if (files.length === 0 || this.isProcessing()) return;
+    if (files.length === 0) return;
+
+    const run = this.workspace.beginRun();
+    if (!run) return;
 
     this.revokeCurrentUrl();
-    if (this.abortController) {
-      this.abortController.abort();
-    }
-    this.abortController = new AbortController();
-
-    this.isProcessing.set(true);
     this.processingProgress.set(10);
     this.processingMessage.set('Preparing conversion...');
-    this.currentState.set('processing');
     this.errorMessage.set(null);
 
     try {
@@ -220,28 +230,32 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
         files,
         { mode: this.selectedMode() },
         (progress, message) => {
-          this.processingProgress.set(progress);
-          this.processingMessage.set(message);
+          if (this.workspace.isCurrentRun(run.runId)) {
+            this.processingProgress.set(progress);
+            this.processingMessage.set(message);
+          }
         }
       );
 
       // Only update if not aborted/reset
-      if (!this.abortController?.signal.aborted) {
-        if (files[0]?.file) {
-          this.sourcePdfPreviewUrl.set(URL.createObjectURL(files[0].file));
-        }
-        this.conversionResult.set(result);
-        this.currentState.set('completed');
-        this.layoutService.showFooter();
+      if (!this.workspace.isCurrentRun(run.runId)) {
+        if (result?.url) URL.revokeObjectURL(result.url);
+        return;
       }
+
+      if (files[0]?.file) {
+        const previewUrl = URL.createObjectURL(files[0].file);
+        this.workspace.trackUrl(previewUrl);
+        this.sourcePdfPreviewUrl.set(previewUrl);
+      }
+      if (result?.url) {
+        this.workspace.trackUrl(result.url);
+      }
+      this.conversionResult.set(result);
+      this.workspace.completeRun(run.runId);
     } catch (err) {
-      if (!this.abortController?.signal.aborted) {
-        this.errorMessage.set(err instanceof Error ? err.message : 'Conversion failed. Please try again.');
-        this.currentState.set('organize');
-        this.layoutService.hideFooter();
-      }
-    } finally {
-      this.isProcessing.set(false);
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
+      this.errorMessage.set(err instanceof Error ? err.message : 'Conversion failed. Please try again.');
     }
   }
 
@@ -270,17 +284,14 @@ export class PdfToWordComponent implements OnInit, OnDestroy {
   }
 
   resetWorkspace(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.revokeCurrentUrl();
-    this.selectedFiles.set([]);
-    this.conversionResult.set(null);
-    this.errorMessage.set(null);
-    this.documentAnalysis.set(null);
-    this.selectedMode.set('no_ocr');
-    this.currentState.set('upload');
-    this.layoutService.showFooter();
+    this.workspace.reset(() => {
+      this.selectedFiles.set([]);
+      this.conversionResult.set(null);
+      this.sourcePdfPreviewUrl.set(null);
+      this.errorMessage.set(null);
+      this.documentAnalysis.set(null);
+      this.selectedMode.set('no_ocr');
+      this.processingProgress.set(0);
+    });
   }
 }

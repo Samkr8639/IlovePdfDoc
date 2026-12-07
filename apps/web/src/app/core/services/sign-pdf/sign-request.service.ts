@@ -92,8 +92,42 @@ export interface CompletedFieldSubmission {
 export class SignRequestService {
   private readonly baseUrl = environment.apiBaseUrl || '/api/v1';
   private csrfToken: string | null = null;
-  private senderOtpToken: string | null = null;
-  private signerOtpToken: string | null = null;
+  private csrfPromise: Promise<string> | null = null;
+  private readonly senderOtpTokens = new Map<string, string>();
+  private lastVerifiedSenderEmail: string | null = null;
+  private readonly signerOtpTokens = new Map<string, string>();
+
+  clearSenderOtpToken(email?: string): void {
+    if (email) {
+      const normalized = email.trim().toLowerCase();
+      this.senderOtpTokens.delete(normalized);
+      if (this.lastVerifiedSenderEmail === normalized) {
+        this.lastVerifiedSenderEmail = null;
+      }
+    } else {
+      this.senderOtpTokens.clear();
+      this.lastVerifiedSenderEmail = null;
+    }
+  }
+
+  clearSignerOtpToken(token?: string): void {
+    if (token) {
+      this.signerOtpTokens.delete(token);
+    } else {
+      this.signerOtpTokens.clear();
+    }
+  }
+
+  private getSenderOtpTokenFor(email?: string): string | undefined {
+    const normalized = email?.trim().toLowerCase();
+    if (normalized && this.senderOtpTokens.has(normalized)) {
+      return this.senderOtpTokens.get(normalized);
+    }
+    if (this.lastVerifiedSenderEmail) {
+      return this.senderOtpTokens.get(this.lastVerifiedSenderEmail);
+    }
+    return undefined;
+  }
 
   async getFeatures(signal?: AbortSignal): Promise<ApiFeaturesData> {
     if (!SIGN_PDF_FEATURES.requestSignatures) {
@@ -111,24 +145,69 @@ export class SignRequestService {
     }
   }
 
-  async ensureCsrfToken(signal?: AbortSignal): Promise<string> {
-    if (this.csrfToken) return this.csrfToken;
-    const res = await fetch(`${this.baseUrl}/sign/csrf`, {
-      credentials: 'include',
-      signal
-    });
-    if (!res.ok) {
-      throw new Error(await this.extractErrorMessage(res, 'Remote signing requests are currently disabled.'));
+  async ensureCsrfToken(signal?: AbortSignal, forceRefresh = false): Promise<string> {
+    if (forceRefresh) {
+      this.csrfToken = null;
     }
-    const json = (await res.json()) as ApiResponse<{ csrfToken: string }>;
-    this.csrfToken = json.data?.csrfToken || '';
-    return this.csrfToken;
+    if (this.csrfToken) return this.csrfToken;
+    if (!this.csrfPromise) {
+      this.csrfPromise = (async () => {
+        const res = await fetch(`${this.baseUrl}/sign/csrf`, {
+          credentials: 'include'
+        });
+        if (!res.ok) {
+          throw new Error(await this.extractErrorMessage(res, 'Remote signing requests are currently disabled.'));
+        }
+        const json = (await res.json()) as ApiResponse<{ csrfToken: string }>;
+        const token = json.data?.csrfToken || '';
+        this.csrfToken = token || null;
+        return token;
+      })().finally(() => {
+        this.csrfPromise = null;
+      });
+    }
+    if (!signal) {
+      return this.csrfPromise;
+    }
+    if (signal.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    return Promise.race([
+      this.csrfPromise,
+      new Promise<never>((_, reject) => {
+        const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+        signal.addEventListener('abort', onAbort, { once: true });
+      })
+    ]);
+  }
+
+  private async fetchWithCsrf(
+    url: string,
+    buildInit: (csrf: string) => RequestInit,
+    signal?: AbortSignal
+  ): Promise<Response> {
+    let csrf = await this.ensureCsrfToken(signal);
+    let res = await fetch(url, { ...buildInit(csrf), signal });
+    if (res.status === 403) {
+      try {
+        const cloned = res.clone();
+        const errJson = await cloned.json();
+        if (errJson?.error?.code === 'CSRF_INVALID') {
+          csrf = await this.ensureCsrfToken(signal, true);
+          res = await fetch(url, { ...buildInit(csrf), signal });
+        }
+      } catch {
+        // Not a CSRF JSON response; return original 403
+      }
+    }
+    return res;
   }
 
   async getSignerSession(token: string, signal?: AbortSignal): Promise<SignerSessionPayload> {
+    const signerOtp = this.signerOtpTokens.get(token);
     const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}`, {
       credentials: 'include',
-      headers: this.signerOtpToken ? { 'x-signer-otp-token': this.signerOtpToken } : undefined,
+      headers: signerOtp ? { 'x-signer-otp-token': signerOtp } : undefined,
       signal
     });
     if (!res.ok) {
@@ -142,13 +221,15 @@ export class SignRequestService {
     token: string,
     signal?: AbortSignal
   ): Promise<{ sent: boolean; expiresInSeconds: number }> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}/otp/start`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: csrf ? { 'x-csrf-token': csrf } : undefined,
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/t/${encodeURIComponent(token)}/otp/start`,
+      (csrf) => ({
+        method: 'POST',
+        credentials: 'include',
+        headers: csrf ? { 'x-csrf-token': csrf } : undefined
+      }),
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Failed to send verification code.'));
     }
@@ -161,31 +242,34 @@ export class SignRequestService {
     code: string,
     signal?: AbortSignal
   ): Promise<{ verified: boolean; signerOtpToken?: string }> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}/otp/verify`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrf ? { 'x-csrf-token': csrf } : {})
-      },
-      body: JSON.stringify({ code }),
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/t/${encodeURIComponent(token)}/otp/verify`,
+      (csrf) => ({
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(csrf ? { 'x-csrf-token': csrf } : {})
+        },
+        body: JSON.stringify({ code })
+      }),
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Invalid verification code.'));
     }
     const json = (await res.json()) as ApiResponse<{ verified: boolean; signerOtpToken?: string }>;
     if (json.data?.signerOtpToken) {
-      this.signerOtpToken = json.data.signerOtpToken;
+      this.signerOtpTokens.set(token, json.data.signerOtpToken);
     }
     return json.data;
   }
 
   async fetchSignerPdfBytes(token: string, signal?: AbortSignal): Promise<Uint8Array> {
+    const signerOtp = this.signerOtpTokens.get(token);
     const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}/document`, {
       credentials: 'include',
-      headers: this.signerOtpToken ? { 'x-signer-otp-token': this.signerOtpToken } : undefined,
+      headers: signerOtp ? { 'x-signer-otp-token': signerOtp } : undefined,
       signal
     });
     if (!res.ok) {
@@ -199,18 +283,21 @@ export class SignRequestService {
     payload: { consentGiven: boolean; completedFields: CompletedFieldSubmission[] },
     signal?: AbortSignal
   ): Promise<{ status: 'partial' | 'completed'; completedAt?: string; finalSha256?: string }> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}/complete`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrf ? { 'x-csrf-token': csrf } : {}),
-        ...(this.signerOtpToken ? { 'x-signer-otp-token': this.signerOtpToken } : {})
-      },
-      body: JSON.stringify(payload),
+    const signerOtp = this.signerOtpTokens.get(token);
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/t/${encodeURIComponent(token)}/complete`,
+      (csrf) => ({
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(csrf ? { 'x-csrf-token': csrf } : {}),
+          ...(signerOtp ? { 'x-signer-otp-token': signerOtp } : {})
+        },
+        body: JSON.stringify(payload)
+      }),
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Could not submit signature.'));
     }
@@ -219,18 +306,21 @@ export class SignRequestService {
   }
 
   async declineSigner(token: string, reason: string, signal?: AbortSignal): Promise<{ status: 'declined' }> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}/decline`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrf ? { 'x-csrf-token': csrf } : {}),
-        ...(this.signerOtpToken ? { 'x-signer-otp-token': this.signerOtpToken } : {})
-      },
-      body: JSON.stringify({ reason }),
+    const signerOtp = this.signerOtpTokens.get(token);
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/t/${encodeURIComponent(token)}/decline`,
+      (csrf) => ({
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(csrf ? { 'x-csrf-token': csrf } : {}),
+          ...(signerOtp ? { 'x-signer-otp-token': signerOtp } : {})
+        },
+        body: JSON.stringify({ reason })
+      }),
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Could not decline document.'));
     }
@@ -242,17 +332,19 @@ export class SignRequestService {
     email: string,
     signal?: AbortSignal
   ): Promise<{ sent: boolean; expiresInSeconds: number; _devOtpCode?: string }> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const res = await fetch(`${this.baseUrl}/sign/sender/verify-start`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrf ? { 'x-csrf-token': csrf } : {})
-      },
-      body: JSON.stringify({ email }),
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/sender/verify-start`,
+      (csrf) => ({
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(csrf ? { 'x-csrf-token': csrf } : {})
+        },
+        body: JSON.stringify({ email })
+      }),
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Failed to send verification code.'));
     }
@@ -265,23 +357,27 @@ export class SignRequestService {
     code: string,
     signal?: AbortSignal
   ): Promise<{ verified: boolean; verificationToken?: string }> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const res = await fetch(`${this.baseUrl}/sign/sender/verify-confirm`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrf ? { 'x-csrf-token': csrf } : {})
-      },
-      body: JSON.stringify({ email, code }),
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/sender/verify-confirm`,
+      (csrf) => ({
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(csrf ? { 'x-csrf-token': csrf } : {})
+        },
+        body: JSON.stringify({ email, code })
+      }),
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Invalid verification code.'));
     }
     const json = (await res.json()) as ApiResponse<{ verified: boolean; verificationToken?: string }>;
     if (json.data?.verificationToken) {
-      this.senderOtpToken = json.data.verificationToken;
+      const normalized = email.trim().toLowerCase();
+      this.senderOtpTokens.set(normalized, json.data.verificationToken);
+      this.lastVerifiedSenderEmail = normalized;
     }
     return json.data;
   }
@@ -292,22 +388,31 @@ export class SignRequestService {
     payload: CreateSignRequestInput,
     signal?: AbortSignal
   ): Promise<SenderRequestCreateResult> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const form = new FormData();
-    form.append('file', new Blob([pdfBytes.slice(0).buffer], { type: 'application/pdf' }), filename);
-    form.append('payload', JSON.stringify(payload));
-    const headers: Record<string, string> = {};
-    if (csrf) headers['x-csrf-token'] = csrf;
-    if (this.senderOtpToken) headers['x-sender-otp-token'] = this.senderOtpToken;
-    const res = await fetch(`${this.baseUrl}/sign/requests`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: Object.keys(headers).length ? headers : undefined,
-      body: form,
+    const senderEmail = payload.senderEmail?.trim().toLowerCase();
+    const senderOtp = this.getSenderOtpTokenFor(senderEmail);
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/requests`,
+      (csrf) => {
+        const form = new FormData();
+        form.append('file', new Blob([pdfBytes.slice(0).buffer], { type: 'application/pdf' }), filename);
+        form.append('payload', JSON.stringify(payload));
+        const headers: Record<string, string> = {};
+        if (csrf) headers['x-csrf-token'] = csrf;
+        if (senderOtp) headers['x-sender-otp-token'] = senderOtp;
+        return {
+          method: 'POST',
+          credentials: 'include',
+          headers: Object.keys(headers).length ? headers : undefined,
+          body: form
+        };
+      },
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Could not create signature request.'));
+    }
+    if (senderOtp) {
+      this.clearSenderOtpToken(senderEmail || this.lastVerifiedSenderEmail || undefined);
     }
     const json = (await res.json()) as ApiResponse<SenderRequestCreateResult>;
     return json.data;
@@ -337,18 +442,20 @@ export class SignRequestService {
     newEmail?: string,
     signal?: AbortSignal
   ): Promise<{ resent: boolean; email: string; devSigningUrl?: string }> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const res = await fetch(`${this.baseUrl}/sign/requests/${encodeURIComponent(requestId)}/resend`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-sender-token': senderToken,
-        ...(csrf ? { 'x-csrf-token': csrf } : {})
-      },
-      body: JSON.stringify({ signerId, ...(newEmail ? { newEmail } : {}) }),
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/requests/${encodeURIComponent(requestId)}/resend`,
+      (csrf) => ({
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-sender-token': senderToken,
+          ...(csrf ? { 'x-csrf-token': csrf } : {})
+        },
+        body: JSON.stringify({ signerId, ...(newEmail ? { newEmail } : {}) })
+      }),
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Could not resend invitation.'));
     }
@@ -361,16 +468,18 @@ export class SignRequestService {
     senderToken: string,
     signal?: AbortSignal
   ): Promise<{ status: 'cancelled' }> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const res = await fetch(`${this.baseUrl}/sign/requests/${encodeURIComponent(requestId)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: {
-        'x-sender-token': senderToken,
-        ...(csrf ? { 'x-csrf-token': csrf } : {})
-      },
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/requests/${encodeURIComponent(requestId)}`,
+      (csrf) => ({
+        method: 'DELETE',
+        credentials: 'include',
+        headers: {
+          'x-sender-token': senderToken,
+          ...(csrf ? { 'x-csrf-token': csrf } : {})
+        }
+      }),
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Could not cancel signature request.'));
     }
@@ -419,20 +528,24 @@ export class SignRequestService {
     location?: string,
     signal?: AbortSignal
   ): Promise<{ blob: Blob; signerCn: string; issuerCn: string }> {
-    const csrf = await this.ensureCsrfToken(signal);
-    const form = new FormData();
-    form.append('pdf', new Blob([pdfBytes.slice(0).buffer], { type: 'application/pdf' }), filename);
-    form.append('certificate', certFile, certFile.name);
-    form.append('password', password);
-    if (reason?.trim()) form.append('reason', reason.trim());
-    if (location?.trim()) form.append('location', location.trim());
-    const res = await fetch(`${this.baseUrl}/sign/certificate-sign`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: csrf ? { 'x-csrf-token': csrf } : undefined,
-      body: form,
+    const res = await this.fetchWithCsrf(
+      `${this.baseUrl}/sign/certificate-sign`,
+      (csrf) => {
+        const form = new FormData();
+        form.append('pdf', new Blob([pdfBytes.slice(0).buffer], { type: 'application/pdf' }), filename);
+        form.append('certificate', certFile, certFile.name);
+        form.append('password', password);
+        if (reason?.trim()) form.append('reason', reason.trim());
+        if (location?.trim()) form.append('location', location.trim());
+        return {
+          method: 'POST',
+          credentials: 'include',
+          headers: csrf ? { 'x-csrf-token': csrf } : undefined,
+          body: form
+        };
+      },
       signal
-    });
+    );
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Certificate signing failed. Check your certificate and password.'));
     }

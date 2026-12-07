@@ -267,6 +267,7 @@ export class DropzoneComponent {
   private grabDY = 0;
   private activePointer = -1;
   private destroyed = false;
+  private launchToken = 0;
 
   constructor() {
     afterNextRender(() => {
@@ -358,11 +359,18 @@ export class DropzoneComponent {
 
   /** Clears visual score/progress state when downstream header probing rejects all files. */
   resetState(): void {
+    this.launchToken++;
     this.cleanup();
     this.job = DEFAULT_JOB;
     this.uploadedCount.set(0);
     this.activeUpload.set(null);
     this.hasBall.set(false);
+    this.isDragOver.set(false);
+    this.cardHot.set(false);
+    this.netSwish.set(false);
+    this.rimHit.set(false);
+    this.plusVisible.set(false);
+    this.scoreBump.set(false);
     this.phase.set('idle');
     this.trail.set([]);
     this.ballLabel.set(DEFAULT_NAME);
@@ -375,6 +383,11 @@ export class DropzoneComponent {
    * showing its actual name and badge. The user can then slingshot or click to launch it.
    */
   private prepareFileForLaunch(files: File[]): void {
+    this.launchToken++;
+    this.cleanup();
+    this.plusVisible.set(false);
+    this.scoreBump.set(false);
+    this.cardHot.set(false);
     const total = files.reduce((sum, f) => sum + f.size, 0);
     const first = files[0].name;
     const job: Job = {
@@ -767,29 +780,44 @@ export class DropzoneComponent {
    */
   private runScoreTimeline(): void {
     const job = this.job;
+    const token = this.launchToken;
 
     this.later(120, () => {
+      if (token !== this.launchToken) return;
       this.plusVisible.set(true);
-      this.later(850, () => this.plusVisible.set(false));
+      this.later(850, () => {
+        if (token === this.launchToken) this.plusVisible.set(false);
+      });
     });
 
     this.later(260, () => {
+      if (token !== this.launchToken) return;
       this.uploadedCount.update((c) => c + job.count);
       this.scoreBump.set(true);
-      this.later(320, () => this.scoreBump.set(false));
+      this.later(320, () => {
+        if (token === this.launchToken) this.scoreBump.set(false);
+      });
     });
 
-    this.later(300, () => this.cardHot.set(false));
+    this.later(300, () => {
+      if (token === this.launchToken) this.cardHot.set(false);
+    });
 
     this.later(520, () => {
+      if (token !== this.launchToken) return;
       this.activeUpload.set({ name: job.name, size: job.size, progress: 0, isComplete: false });
-      this.later(40, () => this.activeUpload.update((u) => (u ? { ...u, progress: 100 } : u)));
+      this.later(40, () => {
+        if (token === this.launchToken) {
+          this.activeUpload.update((u) => (u ? { ...u, progress: 100 } : u));
+        }
+      });
       this.later(780, () => {
+        if (token !== this.launchToken) return;
         this.activeUpload.update((u) => (u ? { ...u, isComplete: true } : u));
         this.hasBall.set(false);
         this.hideBall();
         const emitFiles = () => {
-          if (this.destroyed) {
+          if (this.destroyed || token !== this.launchToken) {
             return;
           }
           this.phase.set('idle');
@@ -800,7 +828,7 @@ export class DropzoneComponent {
 
         if (!this.reduceMotion && this.pageTransition?.canAnimateTransitions()) {
           this.later(220, () => {
-            if (this.destroyed) {
+            if (this.destroyed || token !== this.launchToken) {
               return;
             }
             void this.pageTransition!

@@ -56,9 +56,9 @@ export interface OcrPageResult {
 
 /**
  * Get or create a Tesseract OCR worker for the given allowlisted language.
- * Always attaches an errorHandler so worker init/fetch failures reject instead of crashing the Node process.
+ * Always called under `withOcrMutex` so concurrent requests never terminate an in-use worker.
  */
-export async function getOcrWorker(lang = 'eng'): Promise<any> {
+async function getOcrWorker(lang = 'eng'): Promise<any> {
   const safeLang = validateOcrLanguage(lang);
   if (activeWorker && activeWorkerLang === safeLang) {
     return activeWorker;
@@ -253,7 +253,8 @@ async function recognizeInternal(
   try {
     return await Promise.race([ocrPromise, timeoutPromise]);
   } catch (err) {
-    if (timedOutOrAborted && activeWorker) {
+    // Terminate & clear cached worker on timeout, abort, OR unexpected worker failure so a wedged worker is never reused.
+    if ((timedOutOrAborted || activeWorker === worker) && activeWorker) {
       try {
         await activeWorker.terminate();
       } catch {

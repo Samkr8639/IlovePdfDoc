@@ -38,6 +38,8 @@ export class HeaderComponent implements OnInit, OnDestroy {
   readonly mobileMenuOpen = computed(() => this.layoutService.isMobileSidebarOpen());
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
   private placeholderTimer: ReturnType<typeof setInterval> | null = null;
+  private searchScrollTimer: ReturnType<typeof setTimeout> | null = null;
+  private searchRafId: number | null = null;
   private popoverTl: gsap.core.Timeline | null = null;
   private navSub: Subscription | null = null;
 
@@ -100,6 +102,14 @@ export class HeaderComponent implements OnInit, OnDestroy {
       clearTimeout(this.closeTimer);
       this.closeTimer = null;
     }
+    if (this.searchScrollTimer) {
+      clearTimeout(this.searchScrollTimer);
+      this.searchScrollTimer = null;
+    }
+    if (this.searchRafId !== null && this.isBrowser) {
+      cancelAnimationFrame(this.searchRafId);
+      this.searchRafId = null;
+    }
     if (this.placeholderTimer) {
       clearInterval(this.placeholderTimer);
       this.placeholderTimer = null;
@@ -110,8 +120,9 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
   onSearchFocus(): void {
     const wasOpen = this.isSearchOpen();
-    this.isSearchOpen.set(true);
     this.closeMenu();
+    this.closeMobileMenu();
+    this.isSearchOpen.set(true);
     if (!wasOpen) {
       this.animateSearchPopover();
     }
@@ -150,6 +161,14 @@ export class HeaderComponent implements OnInit, OnDestroy {
   }
 
   closeSearch(): void {
+    if (this.searchScrollTimer) {
+      clearTimeout(this.searchScrollTimer);
+      this.searchScrollTimer = null;
+    }
+    if (this.searchRafId !== null && this.isBrowser) {
+      cancelAnimationFrame(this.searchRafId);
+      this.searchRafId = null;
+    }
     this.popoverTl?.kill();
     this.popoverTl = null;
     this.isSearchOpen.set(false);
@@ -158,6 +177,8 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
   openSearch(): void {
     const wasOpen = this.isSearchOpen();
+    this.closeMenu();
+    this.closeMobileMenu();
     this.isSearchOpen.set(true);
     if (!wasOpen) {
       this.animateSearchPopover();
@@ -168,8 +189,16 @@ export class HeaderComponent implements OnInit, OnDestroy {
     if (!this.isBrowser || this.animationService.prefersReducedMotion) {
       return;
     }
+    if (this.searchRafId !== null) {
+      cancelAnimationFrame(this.searchRafId);
+      this.searchRafId = null;
+    }
     this.ngZone.runOutsideAngular(() => {
-      requestAnimationFrame(() => {
+      this.searchRafId = requestAnimationFrame(() => {
+        this.searchRafId = null;
+        if (!this.isSearchOpen()) {
+          return;
+        }
         const panel = this.elementRef.nativeElement.querySelector('.search-dropdown-panel') as HTMLElement | null;
         if (!panel) {
           return;
@@ -230,7 +259,11 @@ export class HeaderComponent implements OnInit, OnDestroy {
   }
 
   private scrollToSelectedItem(): void {
-    setTimeout(() => {
+    if (this.searchScrollTimer) {
+      clearTimeout(this.searchScrollTimer);
+    }
+    this.searchScrollTimer = setTimeout(() => {
+      this.searchScrollTimer = null;
       const selectedEl = this.elementRef.nativeElement.querySelector('.dropdown-item.selected') as HTMLElement | null;
       selectedEl?.scrollIntoView({ block: 'nearest' });
     }, 0);
@@ -272,6 +305,8 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
   openMenu(menu: 'all' = 'all'): void {
     this.cancelCloseMenu();
+    this.closeSearch();
+    this.closeMobileMenu();
     this.activeMenu.set(menu);
   }
 
@@ -303,6 +338,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
   toggleMobileMenu(): void {
     this.closeMenu();
+    this.closeSearch();
     this.layoutService.toggleMobileSidebar();
   }
 

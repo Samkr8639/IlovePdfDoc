@@ -28,8 +28,7 @@ import {
   getToolUploadLimits,
   validateUploadBatch
 } from '../../core/utils/upload-limits';
-
-type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 
 @Component({
   selector: 'app-powerpoint-to-pdf',
@@ -50,12 +49,10 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
   private toolRegistry = inject(ToolRegistryService);
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
-
-  private abortController: AbortController | null = null;
-  private currentRunId = 0;
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
 
   // Workspace state
-  readonly currentState = signal<WorkspaceState>('upload');
+  readonly currentState = this.workspace.currentState;
   readonly selectedFiles = signal<ValidatedPowerPointFile[]>([]);
   readonly errorMessage = signal<string | null>(null);
 
@@ -85,14 +82,14 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
   readonly mergeFiles = signal<boolean>(false);
 
   // Processing state
-  readonly isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   readonly processingProgress = signal<number>(0);
   readonly processingMessage = signal<string>('Preparing presentation conversion...');
   readonly conversionResult = signal<ConvertedPowerPointToPdfResult | null>(null);
   readonly isWarningsDismissed = signal<boolean>(false);
 
   /** Controls mobile slide-in settings panel */
-  readonly isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
 
   /** Controls collapsible advanced settings accordion */
   readonly showAdvanced = signal<boolean>(false);
@@ -167,13 +164,10 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.revokeCurrentUrl();
-    this.pptService.cleanupThumbnails(this.selectedFiles());
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.layoutService.showFooter();
+    this.workspace.destroy(() => {
+      this.pptService.cleanupThumbnails(this.selectedFiles());
+      this.conversionResult.set(null);
+    });
   }
 
   // ────────────────────────────────────────────────────────────
@@ -186,8 +180,9 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
 
   async onFilesAdded(files: File[] | FileList): Promise<void> {
     const incoming = Array.from(files || []);
-    if (incoming.length === 0) return;
+    if (incoming.length === 0 || this.isProcessing()) return;
     this.errorMessage.set(null);
+    const gen = this.workspace.generation;
 
     const current = [...this.selectedFiles()];
     const seen = new Set(current.map(f => `${f.name}::${f.sizeBytes}::${f.file.lastModified}`));
@@ -225,6 +220,10 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
     const validatedList: ValidatedPowerPointFile[] = [];
     for (const file of batchCheck.accepted) {
       const validated = await this.pptService.validateFile(file);
+      if (!this.workspace.isGeneration(gen)) {
+        if (validated.isValid) this.pptService.cleanupThumbnails([validated]);
+        return;
+      }
       if (!validated.isValid) {
         this.errorMessage.set(validated.error || `File '${file.name}' could not be accepted.`);
         continue;
@@ -232,19 +231,24 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
       validatedList.push(validated);
     }
 
+    if (!this.workspace.isGeneration(gen)) {
+      this.pptService.cleanupThumbnails(validatedList);
+      return;
+    }
+
     if (validatedList.length > 0) {
-      this.selectedFiles.set([...current, ...validatedList]);
+      this.selectedFiles.set([...this.selectedFiles(), ...validatedList]);
       if (duplicateCount > 0 && !this.errorMessage()) {
         this.errorMessage.set(`${duplicateCount} duplicate file(s) skipped.`);
       }
       if (this.currentState() === 'upload') {
-        this.currentState.set('organize');
-        this.layoutService.hideFooter();
+        this.workspace.enterOrganize();
       }
     }
   }
 
   removeFile(index: number): void {
+    if (this.isProcessing()) return;
     const files = [...this.selectedFiles()];
     if (index >= 0 && index < files.length) {
       const removed = files.splice(index, 1);
@@ -287,14 +291,12 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const run = this.workspace.beginRun();
+    if (!run) return;
+
     this.errorMessage.set(null);
-    this.isProcessing.set(true);
-    this.currentState.set('processing');
     this.processingProgress.set(10);
     this.processingMessage.set('Preparing conversion request...');
-
-    const runId = ++this.currentRunId;
-    this.abortController = new AbortController();
 
     const options: PowerPointToPdfOptions = {
       output: this.outputFormat(),
@@ -326,78 +328,66 @@ export class PowerPointToPdfComponent implements OnInit, OnDestroy {
         files,
         options,
         (percent, message) => {
-          if (this.currentRunId === runId) {
+          if (this.workspace.isCurrentRun(run.runId)) {
             this.processingProgress.set(percent);
             this.processingMessage.set(message);
           }
         },
-        this.abortController.signal
+        run.signal
       );
 
-      if (this.currentRunId !== runId) return;
+      if (!this.workspace.isCurrentRun(run.runId)) {
+        if (result?.url) URL.revokeObjectURL(result.url);
+        return;
+      }
 
       this.revokeCurrentUrl();
+      this.workspace.trackUrl(result.url);
       this.conversionResult.set(result);
-      this.isProcessing.set(false);
-      this.currentState.set('completed');
-      this.layoutService.showFooter();
+      this.workspace.completeRun(run.runId);
     } catch (err: any) {
-      if (this.currentRunId !== runId) return;
-
-      this.isProcessing.set(false);
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
-      const msg = err.message || 'PowerPoint conversion failed. Please try again.';
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
+      const msg = err?.message || 'PowerPoint conversion failed. Please try again.';
       this.errorMessage.set(msg);
-    } finally {
-      this.abortController = null;
     }
   }
 
   cancelConversion(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.currentRunId++;
-    this.isProcessing.set(false);
-    this.currentState.set('organize');
-    this.layoutService.hideFooter();
+    this.workspace.cancelRun('organize');
     this.errorMessage.set('Conversion was cancelled.');
   }
 
   resetWorkspace(): void {
-    this.revokeCurrentUrl();
-    this.pptService.cleanupThumbnails(this.selectedFiles());
-    this.selectedFiles.set([]);
-    this.conversionResult.set(null);
-    this.errorMessage.set(null);
-    this.isProcessing.set(false);
-    this.isSidePanelOpen.set(false);
-    this.showAdvanced.set(false);
-    this.isWarningsDismissed.set(false);
-    this.outputFormat.set('pdf');
-    this.slideRange.set('');
-    this.slideMode.set('all');
-    this.layout.set('slides');
-    this.pageSize.set('as_slide');
-    this.handoutPerPage.set(3);
-    this.handoutOrientation.set('portrait');
-    this.handoutFrames.set(false);
-    this.imageQuality.set('standard');
-    this.mergeFiles.set(false);
-    this.currentState.set('upload');
-    this.layoutService.showFooter();
+    this.workspace.reset(() => {
+      this.pptService.cleanupThumbnails(this.selectedFiles());
+      this.selectedFiles.set([]);
+      this.conversionResult.set(null);
+      this.errorMessage.set(null);
+      this.processingProgress.set(0);
+      this.showAdvanced.set(false);
+      this.isWarningsDismissed.set(false);
+      this.outputFormat.set('pdf');
+      this.slideRange.set('');
+      this.slideMode.set('all');
+      this.includeHiddenSlides.set(false);
+      this.layout.set('slides');
+      this.pageSize.set('as_slide');
+      this.handoutPerPage.set(3);
+      this.handoutOrientation.set('portrait');
+      this.handoutFrames.set(false);
+      this.comments.set(false);
+      this.bookmarks.set(true);
+      this.tagged.set(true);
+      this.hyperlinks.set(true);
+      this.imageQuality.set('standard');
+      this.mergeFiles.set(false);
+    });
   }
 
   private revokeCurrentUrl(): void {
     const res = this.conversionResult();
     if (res?.url) {
-      try {
-        URL.revokeObjectURL(res.url);
-      } catch {
-        // ignore
-      }
+      this.workspace.releaseUrl(res.url);
     }
   }
 }

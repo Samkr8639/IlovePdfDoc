@@ -201,11 +201,19 @@
   }
 
   @if (showSignatureDialogForFieldId()) {
-    <app-sign-signature-dialog
-      [kind]="'signature'"
-      [initialName]="session()?.signer?.name || ''"
-      (applied)="onDialogApplied($event)"
-      (cancelled)="showSignatureDialogForFieldId.set(null)" />
+    @if (activeDialogKind() === 'stamp') {
+      <app-sign-stamp-dialog
+        [initialStamp]="activeDialogField()?.stampSource || null"
+        [isEditing]="true"
+        (applied)="onDialogApplied($event)"
+        (cancelled)="showSignatureDialogForFieldId.set(null)" />
+    } @else {
+      <app-sign-signature-dialog
+        [kind]="activeDialogKind() === 'initials' ? 'initials' : 'signature'"
+        [initialName]="session()?.signer?.name || ''"
+        (applied)="onDialogApplied($event)"
+        (cancelled)="showSignatureDialogForFieldId.set(null)" />
+    }
   }
 
   @if (showDeclineModal()) {
@@ -220,8 +228,8 @@
           (ngModelChange)="declineReason.set($event)"
           placeholder="Enter reason (optional)"></textarea>
         <div class="sr-modal-actions">
-          <button type="button" class="sr-btn-secondary" (click)="showDeclineModal.set(false)">Cancel</button>
-          <button type="button" class="sr-btn-primary" (click)="confirmDecline()">Confirm Decline</button>
+          <button type="button" class="sr-btn-secondary" [disabled]="isSubmitting()" (click)="showDeclineModal.set(false)">Cancel</button>
+          <button type="button" class="sr-btn-primary" [disabled]="isSubmitting()" (click)="confirmDecline()">Confirm Decline</button>
         </div>
       </div>
     </div>

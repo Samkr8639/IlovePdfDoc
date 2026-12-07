@@ -35,23 +35,38 @@ const DEFAULT_TIMEOUT_MS = parseInt(process.env['OFFICE_TO_PDF_TIMEOUT_MS'] || '
 
 let libreOfficeVersion: string | null = null;
 let libreOfficeAvailable = false;
-let libreOfficeChecked = false;
+let libreOfficeCheckedAt = 0;
+let libreOfficeProbeInFlight: Promise<{ available: boolean; version: string | null }> | null = null;
+const NEGATIVE_PROBE_TTL_MS = 30_000;
 
 export async function checkLibreOffice(): Promise<{ available: boolean; version: string | null }> {
-  if (libreOfficeChecked) {
+  if (libreOfficeAvailable) {
+    return { available: true, version: libreOfficeVersion };
+  }
+  if (libreOfficeCheckedAt > 0 && Date.now() - libreOfficeCheckedAt < NEGATIVE_PROBE_TTL_MS) {
+    return { available: false, version: null };
+  }
+  if (libreOfficeProbeInFlight) {
+    return libreOfficeProbeInFlight;
+  }
+
+  libreOfficeProbeInFlight = (async () => {
+    try {
+      const binary = getSofficeBinary();
+      const { stdout } = await execFileAsync(binary, ['--version'], { timeout: 10000 });
+      libreOfficeVersion = stdout.trim();
+      libreOfficeAvailable = true;
+    } catch {
+      libreOfficeAvailable = false;
+      libreOfficeVersion = null;
+    } finally {
+      libreOfficeCheckedAt = Date.now();
+      libreOfficeProbeInFlight = null;
+    }
     return { available: libreOfficeAvailable, version: libreOfficeVersion };
-  }
-  try {
-    const binary = getSofficeBinary();
-    const { stdout } = await execFileAsync(binary, ['--version'], { timeout: 10000 });
-    libreOfficeVersion = stdout.trim();
-    libreOfficeAvailable = true;
-  } catch {
-    libreOfficeAvailable = false;
-    libreOfficeVersion = null;
-  }
-  libreOfficeChecked = true;
-  return { available: libreOfficeAvailable, version: libreOfficeVersion };
+  })();
+
+  return libreOfficeProbeInFlight;
 }
 
 export function killProcessTree(pid: number): Promise<void> {

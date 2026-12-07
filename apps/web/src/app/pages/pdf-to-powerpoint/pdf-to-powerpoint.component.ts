@@ -20,10 +20,8 @@ import {
   getToolUploadLimits,
   validateUploadBatch
 } from '../../core/utils/upload-limits';
-
-type WorkspaceState = 'upload' | 'organize' | 'processing' | 'completed';
-
 import { LayoutService } from '../../core/services/layout.service';
+import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
 
 @Component({
   selector: 'app-pdf-to-powerpoint',
@@ -42,11 +40,9 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
   private toolRegistry = inject(ToolRegistryService);
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
+  private readonly workspace = new WorkspaceStateMachine(this.layoutService);
 
-  private abortController: AbortController | null = null;
-  private currentRunId = 0;
-
-  readonly currentState = signal<WorkspaceState>('upload');
+  readonly currentState = this.workspace.currentState;
   readonly selectedFiles = signal<ValidatedPdfFile[]>([]);
   readonly errorMessage = signal<string | null>(null);
   readonly selectedMode = signal<PdfToPowerPointMode>('no_ocr');
@@ -56,14 +52,14 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
   // Per-file document analysis map to prevent stale data
   readonly fileAnalysisMap = signal<Map<string, PdfDocumentAnalysis>>(new Map());
 
-  readonly isProcessing = signal<boolean>(false);
+  readonly isProcessing = this.workspace.isProcessing;
   readonly processingProgress = signal<number>(0);
   readonly processingMessage = signal<string>('Validating document...');
   readonly conversionResult = signal<ConvertedPowerPointResult | null>(null);
   readonly sourcePdfPreviewUrl = signal<string | null>(null);
 
   /** Controls the mobile slide-in settings panel */
-  readonly isSidePanelOpen = signal<boolean>(false);
+  readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
   readonly uploadLimits = getToolUploadLimits('pdf-to-powerpoint');
 
   // Check if OCR is available in the current environment
@@ -138,23 +134,21 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.currentRunId++;
-    this.revokeCurrentUrl();
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.layoutService.showFooter();
+    this.workspace.destroy(() => {
+      this.revokeCurrentUrl();
+      this.conversionResult.set(null);
+      this.sourcePdfPreviewUrl.set(null);
+    });
   }
 
   private revokeCurrentUrl(): void {
     const current = this.conversionResult();
     if (current?.url) {
-      URL.revokeObjectURL(current.url);
+      this.workspace.releaseUrl(current.url);
     }
     const pUrl = this.sourcePdfPreviewUrl();
     if (pUrl) {
-      URL.revokeObjectURL(pUrl);
+      this.workspace.releaseUrl(pUrl);
       this.sourcePdfPreviewUrl.set(null);
     }
   }
@@ -168,8 +162,9 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
   }
 
   async onFilesAdded(files: File[]): Promise<void> {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || this.isProcessing()) return;
     this.errorMessage.set(null);
+    const gen = this.workspace.generation;
 
     const validated: ValidatedPdfFile[] = [];
     const existingKeys = new Set(this.selectedFiles().map(f => this.fileKey(f.file)));
@@ -208,28 +203,36 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
         const v = await this.pptService.validatePdf(f, {
           maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
         });
+        if (!this.workspace.isGeneration(gen)) return;
         if (v.isValid) {
           validated.push(v);
         } else {
           this.errorMessage.set(v.error || `Invalid PDF document: ${f.name}`);
         }
       } catch {
+        if (!this.workspace.isGeneration(gen)) return;
         this.errorMessage.set(`Failed to validate file: ${f.name}`);
       }
     }
 
+    if (!this.workspace.isGeneration(gen)) return;
+
     if (validated.length > 0) {
-      this.selectedFiles.set(validated);
-      this.currentState.set('organize');
-      this.layoutService.hideFooter();
+      this.selectedFiles.set([...this.selectedFiles(), ...validated]);
+      if (duplicatesSkipped > 0 && !this.errorMessage()) {
+        this.errorMessage.set(`${duplicatesSkipped} duplicate file(s) skipped.`);
+      }
+      this.workspace.enterOrganize();
 
       // Analyze documents and update analysis map
-      const analysisMap = new Map<string, PdfDocumentAnalysis>();
+      const analysisMap = new Map<string, PdfDocumentAnalysis>(this.fileAnalysisMap());
       for (const item of validated) {
         try {
           const analysis = await this.pptService.analyzePdf(item.file);
+          if (!this.workspace.isGeneration(gen)) return;
           analysisMap.set(item.id, analysis);
         } catch {
+          if (!this.workspace.isGeneration(gen)) return;
           // Fallback analysis
           analysisMap.set(item.id, {
             totalPages: item.pageCount || 1,
@@ -245,7 +248,8 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
       this.fileAnalysisMap.set(analysisMap);
 
       // Preselect OCR ONLY when ALL files are fully scanned and OCR is available
-      const allFullyScanned = validated.every(item => {
+      const currentFiles = this.selectedFiles();
+      const allFullyScanned = currentFiles.length > 0 && currentFiles.every(item => {
         const a = analysisMap.get(item.id);
         return a && a.isFullyScanned;
       });
@@ -260,7 +264,9 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
     if (!input.files || input.files.length === 0) return;
     const rawFiles = Array.from(input.files);
     input.value = '';
+    if (this.isProcessing()) return;
 
+    const gen = this.workspace.generation;
     const current = [...this.selectedFiles()];
     const currentMap = new Map(this.fileAnalysisMap());
     const existingKeys = new Set(current.map(f => this.fileKey(f.file)));
@@ -294,12 +300,15 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
         const v = await this.pptService.validatePdf(file, {
           maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
         });
+        if (!this.workspace.isGeneration(gen)) return;
         if (v.isValid) {
           current.push(v);
           try {
             const analysis = await this.pptService.analyzePdf(file);
+            if (!this.workspace.isGeneration(gen)) return;
             currentMap.set(v.id, analysis);
           } catch {
+            if (!this.workspace.isGeneration(gen)) return;
             currentMap.set(v.id, {
               totalPages: v.pageCount || 1,
               digitalPages: 1,
@@ -315,10 +324,13 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
           this.errorMessage.set(v.error || `Invalid PDF document: ${file.name}`);
         }
       } catch {
+        if (!this.workspace.isGeneration(gen)) return;
         hasInvalid = true;
         this.errorMessage.set(`Failed to validate file: ${file.name}`);
       }
     }
+
+    if (!this.workspace.isGeneration(gen)) return;
 
     if (duplicatesSkipped > 0 && !hasInvalid) {
       this.errorMessage.set(`${duplicatesSkipped} duplicate file(s) ignored.`);
@@ -331,6 +343,7 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
   }
 
   removeFile(id: string): void {
+    if (this.isProcessing()) return;
     const updated = this.selectedFiles().filter(f => f.id !== id);
     const updatedMap = new Map(this.fileAnalysisMap());
     updatedMap.delete(id);
@@ -356,14 +369,7 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
   }
 
   cancelConversion(): void {
-    this.currentRunId++;
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.isProcessing.set(false);
-    this.currentState.set('organize');
-    this.layoutService.hideFooter();
+    this.workspace.cancelRun('organize');
     this.errorMessage.set('Conversion was cancelled.');
   }
 
@@ -371,18 +377,12 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
     const files = this.selectedFiles();
     if (files.length === 0 || this.isProcessing()) return;
 
-    this.revokeCurrentUrl();
-    if (this.abortController) {
-      this.abortController.abort();
-    }
-    const controller = new AbortController();
-    this.abortController = controller;
-    const runId = ++this.currentRunId;
+    const run = this.workspace.beginRun();
+    if (!run) return;
 
-    this.isProcessing.set(true);
+    this.revokeCurrentUrl();
     this.processingProgress.set(10);
     this.processingMessage.set('Preparing conversion...');
-    this.currentState.set('processing');
     this.errorMessage.set(null);
     this.dismissedWarnings.set(false);
 
@@ -394,33 +394,33 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
           slideSize: this.selectedSlideSize()
         },
         (progress, message) => {
-          if (this.currentRunId === runId && !controller.signal.aborted) {
+          if (this.workspace.isCurrentRun(run.runId)) {
             this.processingProgress.set(progress);
             this.processingMessage.set(message);
           }
         },
-        controller.signal
+        run.signal
       );
 
       // Verify runId guard and controller signal before applying result
-      if (this.currentRunId === runId && !controller.signal.aborted) {
-        if (files[0]?.file) {
-          this.sourcePdfPreviewUrl.set(URL.createObjectURL(files[0].file));
-        }
-        this.conversionResult.set(result);
-        this.currentState.set('completed');
-        this.layoutService.showFooter();
+      if (!this.workspace.isCurrentRun(run.runId)) {
+        if (result?.url) URL.revokeObjectURL(result.url);
+        return;
       }
+
+      if (files[0]?.file) {
+        const previewUrl = URL.createObjectURL(files[0].file);
+        this.workspace.trackUrl(previewUrl);
+        this.sourcePdfPreviewUrl.set(previewUrl);
+      }
+      if (result?.url) {
+        this.workspace.trackUrl(result.url);
+      }
+      this.conversionResult.set(result);
+      this.workspace.completeRun(run.runId);
     } catch (err: unknown) {
-      if (this.currentRunId === runId && !controller.signal.aborted) {
-        this.errorMessage.set(err instanceof Error ? err.message : 'Conversion failed. Please try again.');
-        this.currentState.set('organize');
-        this.layoutService.hideFooter();
-      }
-    } finally {
-      if (this.currentRunId === runId) {
-        this.isProcessing.set(false);
-      }
+      if (!this.workspace.failRun(run.runId, 'organize')) return;
+      this.errorMessage.set(err instanceof Error ? err.message : 'Conversion failed. Please try again.');
     }
   }
 
@@ -453,21 +453,17 @@ export class PdfToPowerPointComponent implements OnInit, OnDestroy {
   }
 
   resetWorkspace(): void {
-    this.currentRunId++;
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.isSidePanelOpen.set(false);
-    this.revokeCurrentUrl();
-    this.selectedFiles.set([]);
-    this.fileAnalysisMap.set(new Map());
-    this.conversionResult.set(null);
-    this.errorMessage.set(null);
-    this.dismissedWarnings.set(false);
-    this.selectedMode.set('no_ocr');
-    this.selectedSlideSize.set('match_pdf');
-    this.currentState.set('upload');
-    this.layoutService.showFooter();
+    this.workspace.reset(() => {
+      this.revokeCurrentUrl();
+      this.selectedFiles.set([]);
+      this.fileAnalysisMap.set(new Map());
+      this.conversionResult.set(null);
+      this.sourcePdfPreviewUrl.set(null);
+      this.errorMessage.set(null);
+      this.dismissedWarnings.set(false);
+      this.selectedMode.set('no_ocr');
+      this.selectedSlideSize.set('match_pdf');
+      this.processingProgress.set(0);
+    });
   }
 }

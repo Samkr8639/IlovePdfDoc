@@ -21,20 +21,32 @@ function nativeImport(url: string): Promise<any> {
 }
 
 let cachedConverter: any = null;
+let converterPromise: Promise<any> | null = null;
 
 async function getConverter() {
   if (cachedConverter) return cachedConverter;
-  let enginePath = path.resolve(__dirname, 'engine.mjs');
-  if (!fs.existsSync(enginePath)) {
-    enginePath = path.resolve(__dirname, '../../../src/services/pdf-to-word/engine.mjs');
+  if (converterPromise) return converterPromise;
+
+  converterPromise = (async () => {
+    let enginePath = path.resolve(__dirname, 'engine.mjs');
+    if (!fs.existsSync(enginePath)) {
+      enginePath = path.resolve(__dirname, '../../../src/services/pdf-to-word/engine.mjs');
+    }
+    if (!fs.existsSync(enginePath)) {
+      enginePath = path.resolve(__dirname, '../../src/services/pdf-to-word/engine.mjs');
+    }
+    const url = pathToFileURL(enginePath).href;
+    const mod = await nativeImport(url);
+    cachedConverter = mod.convertPdfToDocx;
+    return cachedConverter;
+  })();
+
+  try {
+    return await converterPromise;
+  } catch (err) {
+    converterPromise = null;
+    throw err;
   }
-  if (!fs.existsSync(enginePath)) {
-    enginePath = path.resolve(__dirname, '../../src/services/pdf-to-word/engine.mjs');
-  }
-  const url = pathToFileURL(enginePath).href;
-  const mod = await nativeImport(url);
-  cachedConverter = mod.convertPdfToDocx;
-  return cachedConverter;
 }
 
 /**

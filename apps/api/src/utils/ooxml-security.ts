@@ -221,7 +221,9 @@ export function sanitizeRelationshipsXml(
     const type = String(rel['@_Type'] || '').toLowerCase();
 
     // Always block active/template/external-fetch relationship types first regardless of Target/TargetMode
-    if (DANGEROUS_REL_TYPES.some((dt) => type.includes(dt))) {
+    // Match trailing relationship segment or '/<type>' suffix so '.../package/2006/relationships/metadata/core-properties' is not false-positived.
+    const relSuffix = type.split('/').pop() || type;
+    if (DANGEROUS_REL_TYPES.includes(relSuffix)) {
       changed = true;
       warnings.push(`Removed unsafe document relationship (${type || 'unknown'}): ${rawTarget}`);
       return false;

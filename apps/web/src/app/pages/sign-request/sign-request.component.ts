@@ -27,13 +27,17 @@ import {
   SignSignatureDialogComponent,
   SignatureApplyResult
 } from '../sign-pdf/components/signature-dialog/signature-dialog.component';
+import {
+  SignStampDialogComponent,
+  StampApplyResult
+} from '../sign-pdf/components/stamp-dialog/stamp-dialog.component';
 
 type SignerRouteState = 'loading' | 'disabled' | 'waiting_turn' | 'otp_required' | 'ready' | 'completed' | 'declined' | 'error';
 
 @Component({
   selector: 'app-sign-request',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SignSignatureDialogComponent],
+  imports: [CommonModule, FormsModule, RouterLink, SignSignatureDialogComponent, SignStampDialogComponent],
   templateUrl: './sign-request.component.html',
   styleUrl: './sign-request.component.css'
 })
@@ -64,6 +68,19 @@ export class SignRequestComponent implements OnInit, OnDestroy {
   readonly otpSent = signal<boolean>(false);
   readonly otpBusy = signal<boolean>(false);
 
+  readonly activeDialogField = computed<SignFieldElement | null>(() => {
+    const id = this.showSignatureDialogForFieldId();
+    if (!id) return null;
+    return this.fields().find((f) => f.id === id) || null;
+  });
+
+  readonly activeDialogKind = computed<'signature' | 'initials' | 'stamp'>(() => {
+    const f = this.activeDialogField();
+    if (f?.type === 'initials') return 'initials';
+    if (f?.type === 'stamp') return 'stamp';
+    return 'signature';
+  });
+
   readonly totalFieldCount = computed(() => this.fields().length);
   readonly completedFieldCount = computed(() =>
     this.fields().filter((f) => this.isFieldFilled(f)).length
@@ -80,6 +97,8 @@ export class SignRequestComponent implements OnInit, OnDestroy {
 
   private token = '';
   private abortController: AbortController | null = null;
+  private renderTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
   private pdfDocProxy: any = null;
   private renderedCanvases = new Map<number, HTMLCanvasElement>();
 
@@ -99,12 +118,21 @@ export class SignRequestComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    if (this.renderTimer) {
+      clearTimeout(this.renderTimer);
+      this.renderTimer = null;
+    }
     this.abortController?.abort();
     this.meta.removeTag("name='robots'");
     this.cleanupPdfDoc();
   }
 
   async loadSession(): Promise<void> {
+    if (this.renderTimer) {
+      clearTimeout(this.renderTimer);
+      this.renderTimer = null;
+    }
     this.abortController?.abort();
     const ctrl = new AbortController();
     this.abortController = ctrl;
@@ -154,8 +182,12 @@ export class SignRequestComponent implements OnInit, OnDestroy {
 
       this.cleanupPdfDoc();
       this.pdfDocProxy = await this.pdfjs.loadDocument(pdfBytes);
+      if (this.destroyed || ctrl.signal.aborted) return;
       this.routeState.set('ready');
-      setTimeout(() => void this.renderAllPages(), 30);
+      this.renderTimer = setTimeout(() => {
+        this.renderTimer = null;
+        void this.renderAllPages(ctrl.signal);
+      }, 30);
     } catch (err: any) {
       if (ctrl.signal.aborted) return;
       this.errorMessage.set(err?.message || 'Unable to load signing session.');
@@ -223,11 +255,15 @@ export class SignRequestComponent implements OnInit, OnDestroy {
     }
   }
 
-  onDialogApplied(res: SignatureApplyResult): void {
+  onDialogApplied(res: SignatureApplyResult | StampApplyResult): void {
     const fieldId = this.showSignatureDialogForFieldId();
     this.showSignatureDialogForFieldId.set(null);
     if (!fieldId) return;
-    this.updateField(fieldId, { imageDataUrl: res.imageDataUrl, text: res.text });
+    if ('source' in res) {
+      this.updateField(fieldId, { imageDataUrl: res.imageDataUrl, stampSource: res.source });
+    } else {
+      this.updateField(fieldId, { imageDataUrl: res.imageDataUrl, text: res.text });
+    }
   }
 
   updateField(fieldId: string, patch: Partial<SignFieldElement>): void {
@@ -264,6 +300,7 @@ export class SignRequestComponent implements OnInit, OnDestroy {
   }
 
   async confirmDecline(): Promise<void> {
+    if (this.isSubmitting()) return;
     this.isSubmitting.set(true);
     this.errorMessage.set(null);
     try {
@@ -277,26 +314,36 @@ export class SignRequestComponent implements OnInit, OnDestroy {
     }
   }
 
-  private async renderAllPages(): Promise<void> {
-    if (!this.pdfDocProxy || typeof document === 'undefined') return;
+  private async renderAllPages(signal?: AbortSignal): Promise<void> {
+    if (this.destroyed || signal?.aborted || !this.pdfDocProxy || typeof document === 'undefined') return;
     const pages = this.session()?.pagesMeta || [];
     const z = this.pageZoom();
     const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
     for (const p of pages) {
+      if (this.destroyed || signal?.aborted || this.routeState() !== 'ready' || !this.pdfDocProxy) return;
       const target = document.getElementById(`signer-page-canvas-${p.pageIndex}`) as HTMLCanvasElement | null;
       if (!target) continue;
       const pdfPage = await this.pdfDocProxy.getPage(p.pageIndex + 1);
-      const disp = this.transform.getPageDisplaySize(p, z);
-      const unitVp = pdfPage.getViewport({ scale: 1.0 });
-      const vp = pdfPage.getViewport({ scale: (disp.width / Math.max(1, unitVp.width)) * dpr });
-      target.width = Math.round(vp.width);
-      target.height = Math.round(vp.height);
-      target.style.width = `${disp.width}px`;
-      target.style.height = `${disp.height}px`;
-      const ctx = target.getContext('2d');
-      if (!ctx) continue;
-      await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
-      this.renderedCanvases.set(p.pageIndex, target);
+      try {
+        if (this.destroyed || signal?.aborted || this.routeState() !== 'ready') return;
+        const disp = this.transform.getPageDisplaySize(p, z);
+        const unitVp = pdfPage.getViewport({ scale: 1.0 });
+        const vp = pdfPage.getViewport({ scale: (disp.width / Math.max(1, unitVp.width)) * dpr });
+        target.width = Math.round(vp.width);
+        target.height = Math.round(vp.height);
+        target.style.width = `${disp.width}px`;
+        target.style.height = `${disp.height}px`;
+        const ctx = target.getContext('2d');
+        if (!ctx) continue;
+        await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+        if (!this.destroyed && !signal?.aborted) {
+          this.renderedCanvases.set(p.pageIndex, target);
+        }
+      } finally {
+        try {
+          pdfPage.cleanup?.();
+        } catch {}
+      }
     }
   }
 

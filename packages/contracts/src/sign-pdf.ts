@@ -662,18 +662,46 @@ export const SignFieldPlacementSchema = z.object({
   checkboxConfig: z.any().optional()
 });
 
-export const CreateSignRequestSchema = z.object({
-  senderName: z.string().trim().min(1).max(120),
-  senderEmail: z.string().trim().email().max(254),
-  title: z.string().trim().min(1).max(SIGN_PDF_LIMITS.maxTitleLength),
-  message: z.string().trim().max(SIGN_PDF_LIMITS.maxMessageLength).optional().default(''),
-  order: z.enum(['parallel', 'sequential']).default('parallel'),
-  expiryDays: z.number().int().min(SIGN_PDF_LIMITS.minExpiryDays).max(SIGN_PDF_LIMITS.maxExpiryDays).default(SIGN_PDF_LIMITS.defaultExpiryDays),
-  remindersEnabled: z.boolean().default(true),
-  requireSignerOtp: z.boolean().default(false),
-  signers: z.array(SignerInputSchema).min(1).max(SIGN_PDF_LIMITS.maxSigners),
-  fields: z.array(SignFieldPlacementSchema).min(1).max(500)
-});
+export const CreateSignRequestSchema = z
+  .object({
+    senderName: z.string().trim().min(1).max(120),
+    senderEmail: z.string().trim().email().max(254),
+    title: z.string().trim().min(1).max(SIGN_PDF_LIMITS.maxTitleLength),
+    message: z.string().trim().max(SIGN_PDF_LIMITS.maxMessageLength).optional().default(''),
+    order: z.enum(['parallel', 'sequential']).default('parallel'),
+    expiryDays: z.number().int().min(SIGN_PDF_LIMITS.minExpiryDays).max(SIGN_PDF_LIMITS.maxExpiryDays).default(SIGN_PDF_LIMITS.defaultExpiryDays),
+    remindersEnabled: z.boolean().default(true),
+    requireSignerOtp: z.boolean().default(false),
+    signers: z.array(SignerInputSchema).min(1).max(SIGN_PDF_LIMITS.maxSigners),
+    fields: z.array(SignFieldPlacementSchema).min(1).max(500)
+  })
+  .superRefine((val, ctx) => {
+    const signerIds = new Set<string>();
+    const signerEmails = new Set<string>();
+    const orderIndices = new Set<number>();
+    for (let i = 0; i < val.signers.length; i++) {
+      const s = val.signers[i];
+      if (signerIds.has(s.id)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signers', i, 'id'], message: 'Duplicate signer id.' });
+      }
+      signerIds.add(s.id);
+      const lower = s.email.toLowerCase();
+      if (signerEmails.has(lower)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signers', i, 'email'], message: 'Duplicate signer email.' });
+      }
+      signerEmails.add(lower);
+      if (val.order === 'sequential') {
+        if (orderIndices.has(s.orderIndex)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['signers', i, 'orderIndex'],
+            message: 'Duplicate orderIndex is not permitted in sequential signing mode.'
+          });
+        }
+        orderIndices.add(s.orderIndex);
+      }
+    }
+  });
 
 export type CreateSignRequestInput = z.infer<typeof CreateSignRequestSchema>;
 

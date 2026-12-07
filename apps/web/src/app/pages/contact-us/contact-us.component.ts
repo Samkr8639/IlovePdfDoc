@@ -1,6 +1,7 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ContactService } from '../../core/services/contact.service';
 import { SeoService } from '../../core/services/seo.service';
 import { ContactSubmissionResult } from '@paperflow/contracts';
@@ -21,9 +22,10 @@ interface ContactFormData {
   templateUrl: './contact-us.component.html',
   styleUrl: './contact-us.component.css'
 })
-export class ContactUsComponent implements OnInit {
+export class ContactUsComponent implements OnInit, OnDestroy {
   private readonly contactService = inject(ContactService);
   private readonly seo = inject(SeoService);
+  private submitSub: Subscription | null = null;
 
   readonly currentStep = signal<number>(1);
   readonly isSubmitting = signal<boolean>(false);
@@ -67,6 +69,11 @@ export class ContactUsComponent implements OnInit {
         }
       ]
     });
+  }
+
+  ngOnDestroy(): void {
+    this.submitSub?.unsubscribe();
+    this.submitSub = null;
   }
 
   getStepTitle(): string {
@@ -117,18 +124,23 @@ export class ContactUsComponent implements OnInit {
   }
 
   goToStep(step: number): void {
+    if (this.isSubmitting() || this.submissionResult() !== null) {
+      return;
+    }
+    const clamped = Math.max(1, Math.min(4, Math.trunc(step)));
     this.apiError.set(null);
-    if (step === 2) {
+    if (clamped >= 2) {
       this.nameTouched.set(true);
       this.emailTouched.set(true);
       if (!this.isStep1Valid()) {
         return;
       }
     }
-    if (step === 4 && this.formData.message.trim().length < 10) {
+    if (clamped === 4 && this.formData.message.trim().length < 10) {
+      this.apiError.set('Please enter a message of at least 10 characters.');
       return;
     }
-    this.currentStep.set(step);
+    this.currentStep.set(clamped);
   }
 
   getSelectedInterestsString(): string {
@@ -139,7 +151,18 @@ export class ContactUsComponent implements OnInit {
   }
 
   submitInquiry(): void {
-    if (this.isSubmitting()) {
+    if (this.isSubmitting() || this.submissionResult() !== null) {
+      return;
+    }
+    if (!this.isStep1Valid()) {
+      this.nameTouched.set(true);
+      this.emailTouched.set(true);
+      this.currentStep.set(1);
+      return;
+    }
+    if (this.formData.message.trim().length < 10) {
+      this.apiError.set('Please enter a message of at least 10 characters.');
+      this.currentStep.set(3);
       return;
     }
 
@@ -159,9 +182,11 @@ export class ContactUsComponent implements OnInit {
     this.isSubmitting.set(true);
     this.apiError.set(null);
 
-    this.contactService.submitInquiry(payload).subscribe({
+    this.submitSub?.unsubscribe();
+    this.submitSub = this.contactService.submitInquiry(payload).subscribe({
       next: (res) => {
         this.isSubmitting.set(false);
+        this.submitSub = null;
         if (res && res.success) {
           this.submissionResult.set(res.data);
         } else {
@@ -170,6 +195,7 @@ export class ContactUsComponent implements OnInit {
       },
       error: (err) => {
         this.isSubmitting.set(false);
+        this.submitSub = null;
         const errMsg = err?.error?.error?.message || 'Could not submit your message. Please check your connection and try again.';
         this.apiError.set(errMsg);
       }
@@ -177,6 +203,9 @@ export class ContactUsComponent implements OnInit {
   }
 
   resetForm(): void {
+    this.submitSub?.unsubscribe();
+    this.submitSub = null;
+    this.isSubmitting.set(false);
     this.submissionResult.set(null);
     this.currentStep.set(1);
     this.apiError.set(null);

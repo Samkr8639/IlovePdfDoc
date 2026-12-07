@@ -13,6 +13,7 @@ import {
 } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
 import { requirePremiumForOcr } from '../middleware/premiumOcrGate';
+import { BoundedJobStore } from '../utils/job-store';
 import {
   convertPdfToExcel,
   convertMultiplePdfsToOneWorkbook
@@ -64,17 +65,12 @@ export interface PdfToExcelJob {
   warnings: string[];
 }
 
-// In-memory job repository with auto-pruning (ephemeral 10-minute volatile retention)
-export const excelJobStore = new Map<string, PdfToExcelJob>();
+// Bounded ephemeral job repository (entries + cumulative bytes ceiling with periodic pruning)
+export const excelJobStore = new BoundedJobStore<PdfToExcelJob>(80, 256 * 1024 * 1024);
 const JOB_RETENTION_MS = 10 * 60 * 1000; // 10 minutes
 
 export function pruneExpiredExcelJobs(): void {
-  const now = Date.now();
-  for (const [id, job] of excelJobStore.entries()) {
-    if (job.expiresAt <= now) {
-      excelJobStore.delete(id);
-    }
-  }
+  excelJobStore.pruneExpired();
 }
 
 /**
@@ -329,7 +325,11 @@ pdfToExcelRouter.post(
         warnings: Array.from(new Set(globalWarnings))
       };
 
-      excelJobStore.set(jobId, job);
+      const estimatedBytes =
+        (singleWorkbookBuffer?.length || 0) +
+        (zipBuffer?.length || 0) +
+        (singleWorkbookBuffer ? 0 : outputFiles.reduce((acc, f) => acc + f.buffer.length, 0));
+      excelJobStore.set(jobId, job, estimatedBytes);
 
       const tableFiles: PdfToExcelTableFile[] = outputFiles.map(f => ({
         filename: f.xlsxFilename,
@@ -448,22 +448,23 @@ pdfToExcelRouter.get('/jobs/:jobId/download', (req: Request, res: Response, next
       );
     }
 
-    // Ephemeral deletion on download
-    excelJobStore.delete(jobId);
-
     if (job.singleWorkbookBuffer) {
       const filename = job.singleWorkbookFilename || 'workbook.xlsx';
       res.type(XLSX_MIME_TYPE);
       setContentDisposition(res, filename);
       res.setHeader('Content-Length', job.singleWorkbookBuffer.length);
-      return res.status(200).send(job.singleWorkbookBuffer);
+      res.status(200).send(job.singleWorkbookBuffer);
+      excelJobStore.delete(jobId);
+      return;
     }
 
     if (job.zipBuffer) {
       res.type('application/zip');
       setContentDisposition(res, 'converted_excel_workbooks.zip');
       res.setHeader('Content-Length', job.zipBuffer.length);
-      return res.status(200).send(job.zipBuffer);
+      res.status(200).send(job.zipBuffer);
+      excelJobStore.delete(jobId);
+      return;
     }
 
     if (job.files.length === 1) {
@@ -471,7 +472,9 @@ pdfToExcelRouter.get('/jobs/:jobId/download', (req: Request, res: Response, next
       res.type(XLSX_MIME_TYPE);
       setContentDisposition(res, file.xlsxFilename);
       res.setHeader('Content-Length', file.buffer.length);
-      return res.status(200).send(file.buffer);
+      res.status(200).send(file.buffer);
+      excelJobStore.delete(jobId);
+      return;
     }
 
     throw new AppError(500, 'DOWNLOAD_ERROR', 'File buffer unavailable for download.');

@@ -21,14 +21,16 @@ import { CompressionProfile } from './types';
 
 const execFileAsync = promisify(execFile);
 
-let qpdfChecked = false;
+let qpdfCheckedAt = 0;
 let isQpdfInstalled = false;
+const QPDF_NEGATIVE_PROBE_TTL_MS = 30_000;
 
 /**
- * Checks once at startup if qpdf binary is available on system PATH
+ * Probes if qpdf binary is available on system PATH (retries negative results after 30s)
  */
 export function checkQpdfAvailable(): boolean {
-  if (!qpdfChecked) {
+  if (isQpdfInstalled) return true;
+  if (qpdfCheckedAt === 0 || Date.now() - qpdfCheckedAt >= QPDF_NEGATIVE_PROBE_TTL_MS) {
     try {
       const probeCmd = process.platform === 'win32' ? 'where.exe' : 'which';
       execFileSync(probeCmd, ['qpdf'], { stdio: 'ignore' });
@@ -36,7 +38,7 @@ export function checkQpdfAvailable(): boolean {
     } catch {
       isQpdfInstalled = false;
     }
-    qpdfChecked = true;
+    qpdfCheckedAt = Date.now();
   }
   return isQpdfInstalled;
 }

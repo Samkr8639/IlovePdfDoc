@@ -13,6 +13,7 @@ import {
 } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
 import { requirePremiumForOcr } from '../middleware/premiumOcrGate';
+import { BoundedJobStore } from '../utils/job-store';
 import { convertPdfToPptx } from '../services/pdf-to-powerpoint';
 
 export const pdfToPowerPointRouter = Router();
@@ -57,17 +58,12 @@ export interface PdfToPowerPointJob {
   warnings: string[];
 }
 
-// In-memory job repository with auto-pruning (ephemeral 10-minute volatile retention)
-export const pptxJobStore = new Map<string, PdfToPowerPointJob>();
+// Bounded ephemeral job repository (entries + cumulative bytes ceiling with periodic pruning)
+export const pptxJobStore = new BoundedJobStore<PdfToPowerPointJob>(80, 256 * 1024 * 1024);
 const JOB_RETENTION_MS = 10 * 60 * 1000; // 10 minutes
 
 function pruneExpiredJobs(): void {
-  const now = Date.now();
-  for (const [id, job] of pptxJobStore.entries()) {
-    if (job.expiresAt <= now) {
-      pptxJobStore.delete(id);
-    }
-  }
+  pptxJobStore.pruneExpired();
 }
 
 /**
@@ -262,7 +258,9 @@ pdfToPowerPointRouter.post(
         warnings: Array.from(new Set(globalWarnings))
       };
 
-      pptxJobStore.set(jobId, job);
+      const estimatedBytes =
+        (zipBuffer?.length || 0) + outputFiles.reduce((acc, f) => acc + f.buffer.length, 0);
+      pptxJobStore.set(jobId, job, estimatedBytes);
 
       const responseFiles: ConvertedPowerPointFileItem[] = outputFiles.map(f => ({
         id: f.id,
@@ -398,22 +396,23 @@ pdfToPowerPointRouter.get('/jobs/:jobId/download', (req: Request, res: Response,
       );
     }
 
-    // Ephemeral deletion on download
-    pptxJobStore.delete(jobId);
-
     if (job.files.length === 1) {
       const file = job.files[0];
       res.type(PPTX_MIME_TYPE);
       setContentDisposition(res, file.pptxFilename);
       res.setHeader('Content-Length', file.buffer.length);
-      return res.status(200).send(file.buffer);
+      res.status(200).send(file.buffer);
+      pptxJobStore.delete(jobId);
+      return;
     }
 
     if (job.zipBuffer) {
       res.type('application/zip');
       setContentDisposition(res, 'converted_powerpoint_presentations.zip');
       res.setHeader('Content-Length', job.zipBuffer.length);
-      return res.status(200).send(job.zipBuffer);
+      res.status(200).send(job.zipBuffer);
+      pptxJobStore.delete(jobId);
+      return;
     }
 
     throw new AppError(500, 'DOWNLOAD_ERROR', 'File buffer unavailable for download.');
