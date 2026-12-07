@@ -20,7 +20,6 @@
   "104": "PdfToPowerPointComponent",
   "105": "BasePdfManager",
   "111": "ExcelToPdfComponent",
-  "113": "XFAFactory",
   "114": "SimpleXMLParser",
   "117": "XMLParserBase",
   "118": "ImageProbeService",

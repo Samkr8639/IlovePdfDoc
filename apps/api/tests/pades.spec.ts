@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -13,6 +13,7 @@ import {
   UnsupportedPkcs12CipherError
 } from '@paperflow/sign-core';
 import { createApp } from '../src/app';
+import { resolveOpenSslBinary } from '../src/services/sign/certificate-sign';
 import {
   DiskDocumentStorage,
   DiskSigningRequestRepository
@@ -38,10 +39,14 @@ describe('Phase 3 PAdES Digital Certificates & Persistent Disk Store', () => {
   });
 
   it('signs PDF cleanly in pure WebCrypto from PBES2 .p12, verifies via OpenSSL cms -verify, and rejects tampering', async () => {
-    execSync(`openssl req -x509 -newkey rsa:2048 -keyout "${tmpDir}/k.pem" -out "${tmpDir}/c.pem" -days 1 -nodes -subj "/CN=Browser Signer" 2>/dev/null`);
-    execSync(`openssl pkcs12 -export -keypbe AES-256-CBC -certpbe AES-256-CBC -out "${tmpDir}/aes.p12" -inkey "${tmpDir}/k.pem" -in "${tmpDir}/c.pem" -passout pass:p12pass`);
+    const opensslBin = resolveOpenSslBinary();
+    const keyPath = path.join(tmpDir, 'k.pem');
+    const certPath = path.join(tmpDir, 'c.pem');
+    const aesP12Path = path.join(tmpDir, 'aes.p12');
+    execFileSync(opensslBin, ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', keyPath, '-out', certPath, '-days', '1', '-nodes', '-subj', '/CN=Browser Signer'], { stdio: 'ignore' });
+    execFileSync(opensslBin, ['pkcs12', '-export', '-keypbe', 'AES-256-CBC', '-certpbe', 'AES-256-CBC', '-out', aesP12Path, '-inkey', keyPath, '-in', certPath, '-passout', 'pass:p12pass'], { stdio: 'ignore' });
 
-    const p12Bytes = new Uint8Array(fs.readFileSync(path.join(tmpDir, 'aes.p12')));
+    const p12Bytes = new Uint8Array(fs.readFileSync(aesP12Path));
     await expect(parsePkcs12WithWebCrypto(p12Bytes, 'wrong-password')).rejects.toThrow(InvalidPkcs12PasswordError);
 
     const identity = await parsePkcs12WithWebCrypto(p12Bytes, 'p12pass');
@@ -57,24 +62,31 @@ describe('Phase 3 PAdES Digital Certificates & Persistent Disk Store', () => {
 
     // Cryptographic verification using external OpenSSL CMS verifier
     const extracted = extractPdfSignaturePayload(signedPdfBytes);
-    fs.writeFileSync(path.join(tmpDir, 'signed.bin'), extracted.signedData);
-    fs.writeFileSync(path.join(tmpDir, 'sig.der'), extracted.cmsDer);
-    execSync(`openssl cms -verify -binary -inform DER -in "${tmpDir}/sig.der" -content "${tmpDir}/signed.bin" -CAfile "${tmpDir}/c.pem" -out /dev/null`);
+    const signedBinPath = path.join(tmpDir, 'signed.bin');
+    const sigDerPath = path.join(tmpDir, 'sig.der');
+    const tamperedBinPath = path.join(tmpDir, 'tampered.bin');
+    fs.writeFileSync(signedBinPath, extracted.signedData);
+    fs.writeFileSync(sigDerPath, extracted.cmsDer);
+    execFileSync(opensslBin, ['cms', '-verify', '-binary', '-inform', 'DER', '-in', sigDerPath, '-content', signedBinPath, '-CAfile', certPath, '-out', os.devNull], { stdio: 'ignore' });
 
     // Flip 1 byte in signed region -> OpenSSL verification MUST fail
     const tampered = new Uint8Array(extracted.signedData);
     tampered[10] ^= 0xff;
-    fs.writeFileSync(path.join(tmpDir, 'tampered.bin'), tampered);
+    fs.writeFileSync(tamperedBinPath, tampered);
     expect(() => {
-      execSync(`openssl cms -verify -binary -inform DER -in "${tmpDir}/sig.der" -content "${tmpDir}/tampered.bin" -CAfile "${tmpDir}/c.pem" -out /dev/null 2>/dev/null`);
+      execFileSync(opensslBin, ['cms', '-verify', '-binary', '-inform', 'DER', '-in', sigDerPath, '-content', tamperedBinPath, '-CAfile', certPath, '-out', os.devNull], { stdio: 'ignore' });
     }).toThrow();
   });
 
   it('detects legacy 3DES .p12 in WebCrypto and signs it via POST /api/v1/sign/certificate-sign verified by OpenSSL', async () => {
-    execSync(`openssl req -x509 -newkey rsa:2048 -keyout "${tmpDir}/k.pem" -out "${tmpDir}/c.pem" -days 1 -nodes -subj "/CN=Legacy Signer" 2>/dev/null`);
-    execSync(`openssl pkcs12 -export -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -out "${tmpDir}/legacy.p12" -inkey "${tmpDir}/k.pem" -in "${tmpDir}/c.pem" -passout pass:legacypass`);
+    const opensslBin = resolveOpenSslBinary();
+    const keyPath = path.join(tmpDir, 'k.pem');
+    const certPath = path.join(tmpDir, 'c.pem');
+    const legacyP12Path = path.join(tmpDir, 'legacy.p12');
+    execFileSync(opensslBin, ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', keyPath, '-out', certPath, '-days', '1', '-nodes', '-subj', '/CN=Legacy Signer'], { stdio: 'ignore' });
+    execFileSync(opensslBin, ['pkcs12', '-export', '-keypbe', 'PBE-SHA1-3DES', '-certpbe', 'PBE-SHA1-3DES', '-out', legacyP12Path, '-inkey', keyPath, '-in', certPath, '-passout', 'pass:legacypass'], { stdio: 'ignore' });
 
-    const p12Buf = fs.readFileSync(path.join(tmpDir, 'legacy.p12'));
+    const p12Buf = fs.readFileSync(legacyP12Path);
     await expect(parsePkcs12WithWebCrypto(new Uint8Array(p12Buf), 'legacypass')).rejects.toThrow(UnsupportedPkcs12CipherError);
 
     const pdfBuf = await buildSamplePdf();
@@ -96,9 +108,11 @@ describe('Phase 3 PAdES Digital Certificates & Persistent Disk Store', () => {
     expect(res.headers['x-signer-cn']).toBe('Legacy Signer');
 
     const extracted = extractPdfSignaturePayload(new Uint8Array(res.body as Buffer));
-    fs.writeFileSync(path.join(tmpDir, 'srv.bin'), extracted.signedData);
-    fs.writeFileSync(path.join(tmpDir, 'srv.der'), extracted.cmsDer);
-    execSync(`openssl cms -verify -binary -inform DER -in "${tmpDir}/srv.der" -content "${tmpDir}/srv.bin" -CAfile "${tmpDir}/c.pem" -out /dev/null`);
+    const srvBinPath = path.join(tmpDir, 'srv.bin');
+    const srvDerPath = path.join(tmpDir, 'srv.der');
+    fs.writeFileSync(srvBinPath, extracted.signedData);
+    fs.writeFileSync(srvDerPath, extracted.cmsDer);
+    execFileSync(opensslBin, ['cms', '-verify', '-binary', '-inform', 'DER', '-in', srvDerPath, '-content', srvBinPath, '-CAfile', certPath, '-out', os.devNull], { stdio: 'ignore' });
 
     // Wrong password rejected cleanly with 400
     const badRes = await request(app)

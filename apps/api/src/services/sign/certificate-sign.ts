@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -8,6 +8,39 @@ import { AppError } from '../../middleware/errorHandler';
 import { SIGN_ERROR_CODES } from '@paperflow/contracts';
 
 const execFileAsync = promisify(execFile);
+
+let cachedOpenSslBin: string | null = null;
+
+/**
+ * Resolves the OpenSSL executable across POSIX and Windows (including Git for Windows).
+ */
+export function resolveOpenSslBinary(): string {
+  if (cachedOpenSslBin) return cachedOpenSslBin;
+  const candidates = [
+    process.env.OPENSSL_BIN,
+    'openssl',
+    ...(process.platform === 'win32'
+      ? [
+          'C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe',
+          'C:\\Program Files\\Git\\usr\\bin\\openssl.exe',
+          'C:\\Program Files\\OpenSSL-Win64\\bin\\openssl.exe'
+        ]
+      : [])
+  ].filter(Boolean) as string[];
+
+  for (const bin of candidates) {
+    try {
+      execFileSync(bin, ['version'], { stdio: 'ignore', timeout: 3000 });
+      cachedOpenSslBin = bin;
+      return bin;
+    } catch {
+      // try next candidate
+    }
+  }
+
+  cachedOpenSslBin = 'openssl';
+  return cachedOpenSslBin;
+}
 
 export interface ServerCertificateSignResult {
   signedPdfBytes: Buffer;
@@ -45,6 +78,7 @@ export async function signPdfWithPkcs12OpenSsl(
     );
   }
 
+  const opensslBin = resolveOpenSslBinary();
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-cert-'));
   try {
     fs.chmodSync(workDir, 0o700);
@@ -60,12 +94,12 @@ export async function signPdfWithPkcs12OpenSsl(
     try {
       // Extract unencrypted private key & leaf cert into strict 0600 files inside ephemeral dir
       await execFileAsync(
-        'openssl',
+        opensslBin,
         ['pkcs12', '-in', p12Path, '-nocerts', '-nodes', '-passin', `file:${passPath}`, '-out', keyPath],
         { timeout: 10000 }
       );
       await execFileAsync(
-        'openssl',
+        opensslBin,
         ['pkcs12', '-in', p12Path, '-clcerts', '-nokeys', '-passin', `file:${passPath}`, '-out', certPath],
         { timeout: 10000 }
       );
@@ -77,7 +111,7 @@ export async function signPdfWithPkcs12OpenSsl(
     let hasChain = false;
     try {
       await execFileAsync(
-        'openssl',
+        opensslBin,
         ['pkcs12', '-in', p12Path, '-cacerts', '-nokeys', '-passin', `file:${passPath}`, '-out', chainPath],
         { timeout: 10000 }
       );
@@ -91,8 +125,8 @@ export async function signPdfWithPkcs12OpenSsl(
       throw new AppError(400, 'INVALID_CERTIFICATE_OR_PASSWORD', 'Certificate archive does not contain an X.509 signing certificate.');
     }
 
-    const subjOut = await execFileAsync('openssl', ['x509', '-in', certPath, '-noout', '-subject'], { timeout: 5000 });
-    const issuerOut = await execFileAsync('openssl', ['x509', '-in', certPath, '-noout', '-issuer'], { timeout: 5000 });
+    const subjOut = await execFileAsync(opensslBin, ['x509', '-in', certPath, '-noout', '-subject'], { timeout: 5000 });
+    const issuerOut = await execFileAsync(opensslBin, ['x509', '-in', certPath, '-noout', '-issuer'], { timeout: 5000 });
     const signerCommonName = parseCnFromOpenSslSubject(subjOut.stdout || '');
     const issuerCommonName = parseCnFromOpenSslSubject(issuerOut.stdout || '');
 
@@ -119,7 +153,7 @@ export async function signPdfWithPkcs12OpenSsl(
           '-md', 'sha256',
           '-out', sigDerPath
         ];
-        await execFileAsync('openssl', cmsArgs, { timeout: 10000 });
+        await execFileAsync(opensslBin, cmsArgs, { timeout: 10000 });
         return new Uint8Array(fs.readFileSync(sigDerPath));
       }
     );
