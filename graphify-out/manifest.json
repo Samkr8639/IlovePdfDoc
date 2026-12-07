@@ -42,9 +42,9 @@
     "semantic_hash": "45537d64703fa675d63781714a9160a3"
   },
   "apps/api/src/app.ts": {
-    "mtime": 1796650084.607687,
-    "seen": 1796650819.3197188,
-    "ast_hash": "14f481005376bdbff7c4f5453ab00562",
+    "mtime": 1796652734.1103997,
+    "seen": 1796653133.0330954,
+    "ast_hash": "4053022272f19d209e548e6b352fcf70",
     "semantic_hash": ""
   },
   "apps/api/src/config/env.ts": {
@@ -72,9 +72,9 @@
     "semantic_hash": "1b71f7cefbff5f53ba914b95eddeebea"
   },
   "apps/api/src/middleware/premiumOcrGate.ts": {
-    "mtime": 1796650104.9727979,
-    "seen": 1796650819.319733,
-    "ast_hash": "619f4229f8da7419b3da3c4ca1562f2a",
+    "mtime": 1796652652.7427762,
+    "seen": 1796653133.033103,
+    "ast_hash": "62ae93bf723c9e501a7587346c0fcc34",
     "semantic_hash": ""
   },
   "apps/api/src/middleware/rateLimiter.ts": {
@@ -84,10 +84,10 @@
     "semantic_hash": "d10a4daac5f4f9a8d828fbc0044793cd"
   },
   "apps/api/src/routes/compress.route.ts": {
-    "mtime": 1793110535.3151717,
-    "seen": 1794460514.251003,
-    "ast_hash": "f6a7d1c1912391f767da7507333b6862",
-    "semantic_hash": "f6a7d1c1912391f767da7507333b6862"
+    "mtime": 1796652688.1038873,
+    "seen": 1796653133.0331056,
+    "ast_hash": "e51896716ff10ab8c24537c55209836b",
+    "semantic_hash": ""
   },
   "apps/api/src/routes/contact.route.ts": {
     "mtime": 1793110535.3151717,
@@ -96,16 +96,16 @@
     "semantic_hash": "94a83b648946bfb42169efce6698d0de"
   },
   "apps/api/src/routes/edit-pdf-ocr.route.ts": {
-    "mtime": 1796650322.7703276,
-    "seen": 1796650819.3197443,
-    "ast_hash": "992fcff4a43b8a015474c8cabe96f9a7",
+    "mtime": 1796653093.3562222,
+    "seen": 1796653133.0331082,
+    "ast_hash": "8b527330764f037ce98a5d297f463105",
     "semantic_hash": ""
   },
   "apps/api/src/routes/excel-to-pdf.route.ts": {
-    "mtime": 1793870001.9971898,
-    "seen": 1794460514.2512016,
-    "ast_hash": "391900e3a9d8165282085fdea5cc152d",
-    "semantic_hash": "391900e3a9d8165282085fdea5cc152d"
+    "mtime": 1796652707.8600998,
+    "seen": 1796653133.0331094,
+    "ast_hash": "e2b9742024fad49ed51ddf60faeab47b",
+    "semantic_hash": ""
   },
   "apps/api/src/routes/health.route.ts": {
     "mtime": 1793954781.618794,
@@ -126,16 +126,16 @@
     "semantic_hash": "1641ce8efa435c4785e04ac02280b77c"
   },
   "apps/api/src/routes/pdf-to-word.route.ts": {
-    "mtime": 1796650300.7918763,
-    "seen": 1796650819.3197575,
-    "ast_hash": "45b4809dbf175e5842cfe2cd222b1bb2",
+    "mtime": 1796652870.787294,
+    "seen": 1796653133.0331166,
+    "ast_hash": "91cf0e2e6cf30468aaf4431926d1bcdf",
     "semantic_hash": ""
   },
   "apps/api/src/routes/powerpoint-to-pdf.route.ts": {
-    "mtime": 1793954781.6199186,
-    "seen": 1794460514.2515352,
-    "ast_hash": "f0a652fa190de1e82d1dc19313183c6f",
-    "semantic_hash": "f0a652fa190de1e82d1dc19313183c6f"
+    "mtime": 1796652708.0239196,
+    "seen": 1796653133.033118,
+    "ast_hash": "a60b81fc62150ff6fc6241de93f6efa9",
+    "semantic_hash": ""
   },
   "apps/api/src/routes/tools.route.ts": {
     "mtime": 1793110535.316197,
@@ -144,9 +144,9 @@
     "semantic_hash": "7300a376136dc9caa17f22e45a814b80"
   },
   "apps/api/src/routes/word-to-pdf.route.ts": {
-    "mtime": 1796650300.7506628,
-    "seen": 1796650819.3197632,
-    "ast_hash": "0faeef9034cfcbe65ff3bb805a456035",
+    "mtime": 1796652687.961202,
+    "seen": 1796653133.0331218,
+    "ast_hash": "245cdcc27d5e079999d2ce7503372c6b",
     "semantic_hash": ""
   },
   "apps/api/src/services/compress/ghostscript-optimizer.ts": {
@@ -168,9 +168,9 @@
     "semantic_hash": "a3ac0b1abf625c21fc9b56e89bdac5cf"
   },
   "apps/api/src/services/compress/structural-optimizer.ts": {
-    "mtime": 1796650322.994208,
-    "seen": 1796650819.319769,
-    "ast_hash": "1ff6c6717342eb2d5bed138499c31e56",
+    "mtime": 1796652592.4512675,
+    "seen": 1796653133.0331273,
+    "ast_hash": "341837723cfbddaea810b68445e940f8",
     "semantic_hash": ""
   },
   "apps/api/src/services/compress/types.ts": {
@@ -180,39 +180,39 @@
     "semantic_hash": ""
   },
   "apps/api/src/services/excel-to-pdf/csv-handler.ts": {
-    "mtime": 1793870001.9983234,
-    "seen": 1794460514.2520704,
-    "ast_hash": "9e70e38040c34831e6d99cb6c1b17147",
-    "semantic_hash": "9e70e38040c34831e6d99cb6c1b17147"
+    "mtime": 1796652623.7320895,
+    "seen": 1796653133.03313,
+    "ast_hash": "e5ce7d743c4c40f2c77675ba434d6a72",
+    "semantic_hash": ""
   },
   "apps/api/src/services/excel-to-pdf/index.ts": {
-    "mtime": 1796650387.0587237,
-    "seen": 1796650819.3197742,
-    "ast_hash": "7e0ccf8f695f71426313b3bc3f66200a",
+    "mtime": 1796652592.176986,
+    "seen": 1796653133.0331311,
+    "ast_hash": "abd494f3527f7ca1fbedc45d7ebcb1bf",
     "semantic_hash": ""
   },
   "apps/api/src/services/excel-to-pdf/normalize-xlsx.ts": {
-    "mtime": 1796650387.2176929,
-    "seen": 1796650819.3197756,
-    "ast_hash": "f39571fb9c8b1febb6f5f5cb8e8e14d7",
+    "mtime": 1796652624.0791054,
+    "seen": 1796653133.033132,
+    "ast_hash": "bdbfe4d38de4cd27d36219af98bb239c",
     "semantic_hash": ""
   },
   "apps/api/src/services/excel-to-pdf/validate.ts": {
-    "mtime": 1796650555.995957,
-    "seen": 1796650819.3197765,
-    "ast_hash": "3e24c09ce0de57b540f3fe4cf23bb681",
+    "mtime": 1796652592.2141244,
+    "seen": 1796653133.0331333,
+    "ast_hash": "f5da819bd4385f42bb10a871e30689f9",
     "semantic_hash": ""
   },
   "apps/api/src/services/ocr/edit-pdf-ocr.engine.ts": {
-    "mtime": 1793854985.3770208,
-    "seen": 1794460514.2523403,
-    "ast_hash": "002eaaf1d36dd28d52ef32de04791295",
-    "semantic_hash": "002eaaf1d36dd28d52ef32de04791295"
+    "mtime": 1796652653.0043247,
+    "seen": 1796653133.0331347,
+    "ast_hash": "f8abe78cef4cc983fc03c3b2ba45eb0f",
+    "semantic_hash": ""
   },
   "apps/api/src/services/ocr/index.ts": {
-    "mtime": 1796650300.8414476,
-    "seen": 1796650819.3197794,
-    "ast_hash": "8766da527fe08fcf61a2fec228f8ab8a",
+    "mtime": 1796652652.8861923,
+    "seen": 1796653133.0331357,
+    "ast_hash": "87040c7bfc20161ea6187090155f27f0",
     "semantic_hash": ""
   },
   "apps/api/src/services/office-to-pdf/index.ts": {
@@ -222,9 +222,9 @@
     "semantic_hash": "6e07d5f54b3373c795312c8ac279d2c0"
   },
   "apps/api/src/services/office-to-pdf/soffice-runner.ts": {
-    "mtime": 1796650360.7691693,
-    "seen": 1796650819.3197827,
-    "ast_hash": "ccba786cff335dd99ded295890166981",
+    "mtime": 1796652861.1352937,
+    "seen": 1796653133.033138,
+    "ast_hash": "9387b6dea8d8af93aa919b80a2d4a63f",
     "semantic_hash": ""
   },
   "apps/api/src/services/office-to-pdf/types.ts": {
@@ -234,9 +234,9 @@
     "semantic_hash": "b3f3e20983f2d76492e2a31b95317da1"
   },
   "apps/api/src/services/pdf-layout/analyze.mjs": {
-    "mtime": 1796650300.8986137,
-    "seen": 1796650819.3197849,
-    "ast_hash": "f5b812c09ad1a7ebf6aeac8ef8f48223",
+    "mtime": 1796652653.0952518,
+    "seen": 1796653133.0331404,
+    "ast_hash": "66d05b5dffc302c66872a568bdc6918b",
     "semantic_hash": ""
   },
   "apps/api/src/services/pdf-layout/index.ts": {
@@ -246,10 +246,10 @@
     "semantic_hash": "d1e5864df0fc4a854553081ba38e8f30"
   },
   "apps/api/src/services/pdf-to-excel/build.ts": {
-    "mtime": 1793273383.174486,
-    "seen": 1794460514.2528079,
-    "ast_hash": "fd9e4f019d93ad225ba01fa0acbc0fa4",
-    "semantic_hash": "fd9e4f019d93ad225ba01fa0acbc0fa4"
+    "mtime": 1796652592.3580022,
+    "seen": 1796653133.0331433,
+    "ast_hash": "0d06ae7c184d78c0c97790f5b1049f00",
+    "semantic_hash": ""
   },
   "apps/api/src/services/pdf-to-excel/coverage.ts": {
     "mtime": 1796650323.0755785,
@@ -318,10 +318,10 @@
     "semantic_hash": "d4b8826dccccd095d0066f0d156e2a94"
   },
   "apps/api/src/services/pdf-to-word/pdf-layout-extractor.ts": {
-    "mtime": 1793110535.3193543,
-    "seen": 1794460514.2536204,
-    "ast_hash": "a2142f4e7842d24402e12e6677b40f53",
-    "semantic_hash": "a2142f4e7842d24402e12e6677b40f53"
+    "mtime": 1796652707.7052937,
+    "seen": 1796653133.0331578,
+    "ast_hash": "bef86e4a9a34a7c9411d96ce070596b5",
+    "semantic_hash": ""
   },
   "apps/api/src/services/powerpoint-to-pdf/index.ts": {
     "mtime": 1796650406.7431426,
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "apps/api/src/services/powerpoint-to-pdf/normalize-pptx.ts": {
-    "mtime": 1796650406.844316,
-    "seen": 1796650819.3198087,
-    "ast_hash": "c08202ae8d5f26527ae1db3e6d8dd37d",
+    "mtime": 1796652624.1736908,
+    "seen": 1796653133.0331604,
+    "ast_hash": "3a97c50e912f2a0f9b260d2a5042a761",
     "semantic_hash": ""
   },
   "apps/api/src/services/powerpoint-to-pdf/post.ts": {
@@ -354,9 +354,9 @@
     "semantic_hash": ""
   },
   "apps/api/src/services/word-to-pdf/normalize-docx.ts": {
-    "mtime": 1796650360.8096795,
-    "seen": 1796650819.3198273,
-    "ast_hash": "c85870f9e4251c67904f373627f44137",
+    "mtime": 1796652592.138668,
+    "seen": 1796653133.0331771,
+    "ast_hash": "1d120faa7b608b0960509b6c3cd46029",
     "semantic_hash": ""
   },
   "apps/api/tests/compress-effectiveness.spec.ts": {
@@ -552,14 +552,14 @@
     "semantic_hash": ""
   },
   "apps/web/public/.well-known/ai-catalog.json": {
-    "mtime": 1796650766.3995185,
-    "seen": 1796650819.3198864,
+    "mtime": 1796653106.1084995,
+    "seen": 1796653133.0332332,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
   "apps/web/public/ai-catalog.json": {
-    "mtime": 1796650766.3995185,
-    "seen": 1796650819.3198903,
+    "mtime": 1796653106.1092162,
+    "seen": 1796653133.0332355,
     "ast_hash": "3fe6c7d08c6aecdcb5892a31457b5d15",
     "semantic_hash": ""
   },
@@ -1056,9 +1056,9 @@
     "semantic_hash": "68ed7c6908f049eae15304e0572ac965"
   },
   "apps/web/src/app/pages/edit-pdf/directives/content-editable-model.directive.ts": {
-    "mtime": 1796650472.275569,
-    "seen": 1796650819.3200994,
-    "ast_hash": "3033bd6172f2a65f546484a77a19db47",
+    "mtime": 1796652780.5552828,
+    "seen": 1796653133.033419,
+    "ast_hash": "b52b741409cafeec57a420240d2dd06e",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/edit-pdf.component.spec.ts": {
@@ -1068,9 +1068,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/edit-pdf.component.ts": {
-    "mtime": 1796638724.7667983,
-    "seen": 1796645207.1957057,
-    "ast_hash": "e961b67a839f6d1451db8945ce5567b4",
+    "mtime": 1796652805.7648451,
+    "seen": 1796653133.0334213,
+    "ast_hash": "e4c74e3d3f9d113e0fb6d7dccf7bbdd9",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/models/document-model.ts": {
@@ -1212,9 +1212,9 @@
     "semantic_hash": "5c5d075e6a4f8e73368a275cd43e176b"
   },
   "apps/web/src/app/pages/edit-pdf/services/text-formatting.service.ts": {
-    "mtime": 1796650472.3538678,
-    "seen": 1796650819.3201334,
-    "ast_hash": "57631758594b0750008dbf6792a80a86",
+    "mtime": 1796652781.0154443,
+    "seen": 1796653133.0334516,
+    "ast_hash": "306aa8d558f2902490d74b5d20b2dc3f",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/services/viewport-navigation.service.spec.ts": {
@@ -1488,9 +1488,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/result-view/result-view.component.ts": {
-    "mtime": 1796638708.7250338,
-    "seen": 1796645207.195818,
-    "ast_hash": "2a25edd28d6aa5cc10fe51d5870b1303",
+    "mtime": 1796652805.8215146,
+    "seen": 1796653133.0335424,
+    "ast_hash": "7f5bacb8845765a551529178839ea149",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/upload-consent-dialog/upload-consent-dialog.component.spec.ts": {
@@ -1676,14 +1676,14 @@
     "semantic_hash": ""
   },
   "apps/web/public/llms-full.txt": {
-    "mtime": 1796650766.3981733,
-    "seen": 1796650819.3202996,
+    "mtime": 1796653106.106908,
+    "seen": 1796653133.0336058,
     "ast_hash": "ea179d86a08f06b255683917d1727c8a",
     "semantic_hash": ""
   },
   "apps/web/public/llms.txt": {
-    "mtime": 1796650766.3971345,
-    "seen": 1796650819.3203006,
+    "mtime": 1796653106.1058645,
+    "seen": 1796653133.0336072,
     "ast_hash": "87086b49e5f6f03066d2e274df3accc6",
     "semantic_hash": ""
   },
@@ -2084,9 +2084,9 @@
     "semantic_hash": ""
   },
   "apps/api/src/routes/sign.route.ts": {
-    "mtime": 1796650198.998286,
-    "seen": 1796650819.3197603,
-    "ast_hash": "cf9c0150ed55620afbaf8532280dbbe0",
+    "mtime": 1796652780.312087,
+    "seen": 1796653133.0331192,
+    "ast_hash": "61475ef6d13bbb3b41a38bc6e3d3d9c7",
     "semantic_hash": ""
   },
   "apps/api/src/services/sign/audit.ts": {
@@ -2138,9 +2138,9 @@
     "semantic_hash": ""
   },
   "apps/api/src/services/sign/sign-workflow.service.ts": {
-    "mtime": 1796650146.6430228,
-    "seen": 1796650819.319825,
-    "ast_hash": "9aac6a50455e3e42e7dff5360357f59a",
+    "mtime": 1796652734.5645604,
+    "seen": 1796653133.0331748,
+    "ast_hash": "2c0f085a1185e7cc2bbf5342c8231202",
     "semantic_hash": ""
   },
   "apps/api/tests/pades.spec.ts": {
@@ -2330,9 +2330,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/sign-pdf/sign-request.service.ts": {
-    "mtime": 1796650199.091488,
-    "seen": 1796650819.3200102,
-    "ast_hash": "e05bc5dff53d023a0514bc901cc9be39",
+    "mtime": 1796652781.2659867,
+    "seen": 1796653133.03334,
+    "ast_hash": "7fedddbb205273f624e5860cb5432e85",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/sign-pdf/signature-image.service.ts": {
@@ -2402,9 +2402,9 @@
     "semantic_hash": ""
   },
   "packages/contracts/src/sign-pdf.ts": {
-    "mtime": 1796650084.639464,
-    "seen": 1796650819.3202605,
-    "ast_hash": "fb1bc6fd94ae1a07614a06d1025bfe5c",
+    "mtime": 1796652734.6183715,
+    "seen": 1796653133.033571,
+    "ast_hash": "4cbf1278b40b56559484b9376ee1c0f0",
     "semantic_hash": ""
   },
   "packages/sign-core/package.json": {
@@ -2438,9 +2438,9 @@
     "semantic_hash": ""
   },
   "packages/sign-core/src/pkcs12-browser.ts": {
-    "mtime": 1796650472.4623,
-    "seen": 1796650819.320274,
-    "ast_hash": "5287700ceb71d484edd2336f27dbadab",
+    "mtime": 1796652781.8236692,
+    "seen": 1796653133.0335834,
+    "ast_hash": "57d77a992142864de494914c964b757e",
     "semantic_hash": ""
   },
   "packages/sign-core/src/text-decode.ts": {
@@ -2480,9 +2480,9 @@
     "semantic_hash": ""
   },
   "scripts/serve-prod.mjs": {
-    "mtime": 1796650084.5781817,
-    "seen": 1796650819.3202884,
-    "ast_hash": "f48d7c054f90680d5a9d3118f58964e7",
+    "mtime": 1796652780.426584,
+    "seen": 1796653133.0335965,
+    "ast_hash": "9afe58b22ad0a1096562a271cef81984",
     "semantic_hash": ""
   },
   "apps/web/public/fonts/sign/LICENSE-OFL.txt": {
@@ -2498,15 +2498,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/sign-pdf/sign-pdf.component.html": {
-    "mtime": 1796634940.9320118,
-    "seen": 1796634970.6235936,
-    "ast_hash": "0785ab66800f10e226dddb927b31fdd4",
+    "mtime": 1796652781.487034,
+    "seen": 1796653133.033633,
+    "ast_hash": "1929431bb69d1610b8a9de7f59d8fa67",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/sign-request/sign-request.component.html": {
-    "mtime": 1796650199.2650242,
-    "seen": 1796650819.3203304,
-    "ast_hash": "b7a2156628007098099bab16f5500f47",
+    "mtime": 1796652781.376948,
+    "seen": 1796653133.033634,
+    "ast_hash": "d89c18d142fd286772550e9849eda9e4",
     "semantic_hash": ""
   },
   "docs/sign-pdf.md": {
@@ -2870,15 +2870,15 @@
     "semantic_hash": ""
   },
   "apps/api/src/utils/filename.ts": {
-    "mtime": 1796650278.0119958,
-    "seen": 1796650819.3198287,
-    "ast_hash": "507122ee9ec08f49052a1ce0eb69e9f0",
+    "mtime": 1796652563.989494,
+    "seen": 1796653133.0331783,
+    "ast_hash": "bd54ab1df33cbedbf3c7cfed1ac3c920",
     "semantic_hash": ""
   },
   "apps/api/src/utils/ooxml-security.ts": {
-    "mtime": 1796650549.9906259,
-    "seen": 1796650819.319831,
-    "ast_hash": "c2f3d507d6200338abb18998205f7c57",
+    "mtime": 1796653021.13671,
+    "seen": 1796653133.033182,
+    "ast_hash": "75dd6a376f257aa43e98306308e36630",
     "semantic_hash": ""
   },
   "apps/api/src/utils/zlib-safe.ts": {
@@ -2888,21 +2888,27 @@
     "semantic_hash": ""
   },
   "apps/api/tests/security-hardening.spec.ts": {
-    "mtime": 1796650649.033341,
-    "seen": 1796650819.319873,
-    "ast_hash": "4af6d048f57ae547eac3feeb7ad747ed",
+    "mtime": 1796653021.208361,
+    "seen": 1796653133.0332215,
+    "ast_hash": "296ef616b5dd9db369d1c2b646b3a8a5",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/utils/rich-text-sanitizer.spec.ts": {
-    "mtime": 1796650513.619474,
-    "seen": 1796650819.3201394,
-    "ast_hash": "cf80ef815d7370e276079b6714aa3fe0",
+    "mtime": 1796652806.0761495,
+    "seen": 1796653133.033458,
+    "ast_hash": "f9602bdeeb98b64db28577f3f5be5fea",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/utils/rich-text-sanitizer.ts": {
-    "mtime": 1796650472.220158,
-    "seen": 1796650819.3201408,
-    "ast_hash": "a853caca3e4c0144a363374163ffd7da",
+    "mtime": 1796652780.4889705,
+    "seen": 1796653133.0334592,
+    "ast_hash": "9f4709dc54bf2d96ed514a6c7a6da8d1",
+    "semantic_hash": ""
+  },
+  "apps/api/src/utils/job-store.ts": {
+    "mtime": 1796652536.8970537,
+    "seen": 1796653133.03318,
+    "ast_hash": "8e208d54184f582f16c1c64e270dda29",
     "semantic_hash": ""
   },
   "package-lock.json": {
