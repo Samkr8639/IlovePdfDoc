@@ -39,6 +39,7 @@ import { BrowserPdfService, MergeResult } from '../../core/services/browser-pdf.
 import { SharedPdfjsService } from '../../core/services/shared-pdfjs.service';
 import { SeoService } from '../../core/services/seo.service';
 import { LayoutService } from '../../core/services/layout.service';
+import { FileDownloadService } from '../../core/services/file-download.service';
 import { ToolRegistryService } from '../../core/services/tool-registry.service';
 import { WatermarkExportService } from '../../core/services/watermark-pdf/watermark-export.service';
 import { WatermarkProcessingService } from '../../core/services/watermark-pdf/watermark-processing.service';
@@ -147,6 +148,7 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
   private sharedPdfjs = inject(SharedPdfjsService);
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
+  private fileDownload = inject(FileDownloadService);
   private toolRegistry = inject(ToolRegistryService);
   private exportService = inject(WatermarkExportService);
   private processingService = inject(WatermarkProcessingService);
@@ -1327,27 +1329,15 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
     this.currentState.set('organize');
   }
 
-  downloadSingleResult(res: WatermarkProcessResult): void {
+  async downloadSingleResult(res: WatermarkProcessResult): Promise<void> {
     const blob = new Blob([res.pdfBytes as any], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = res.filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await this.fileDownload.saveFile(blob, res.filename, 'application/pdf');
   }
 
-  downloadAllZip(): void {
+  async downloadAllZip(): Promise<void> {
     const url = this.zipBlobUrl();
     if (!url) return;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = this.zipFilename();
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    await this.fileDownload.saveFile(url, this.zipFilename(), 'application/zip');
   }
 
   resetTool(): void {

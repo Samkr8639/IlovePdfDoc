@@ -43,6 +43,7 @@ import { CommandHistoryService } from '../edit-pdf/services/command-history';
 import { CoordinateTransformService } from '../edit-pdf/services/coordinate-transform';
 import { ViewportNavigationService } from '../edit-pdf/services/viewport-navigation.service';
 import { LayoutService } from '../../core/services/layout.service';
+import { FileDownloadService } from '../../core/services/file-download.service';
 import { SeoService } from '../../core/services/seo.service';
 import { SharedPdfjsService, PdfPasswordError } from '../../core/services/shared-pdfjs.service';
 import { ToolRegistryService } from '../../core/services/tool-registry.service';
@@ -115,6 +116,7 @@ interface SmartGuideLine {
 })
 export class SignPdfComponent implements OnInit, OnDestroy {
   private readonly layoutService = inject(LayoutService);
+  private readonly fileDownload = inject(FileDownloadService);
   private readonly seo = inject(SeoService);
   private readonly toolRegistry = inject(ToolRegistryService);
   private readonly pdfjs = inject(SharedPdfjsService);
@@ -2442,15 +2444,8 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     }
   }
 
-  private triggerBlobDownload(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  private async triggerBlobDownload(blob: Blob, filename: string): Promise<void> {
+    await this.fileDownload.saveFile(blob, filename);
   }
 
   cancelSigning(): void {

@@ -16,6 +16,7 @@ import {
   PdfPageAnalysis
 } from '@paperflow/contracts';
 import { BrowserPdfService, ValidatedPdfFile } from './browser-pdf.service';
+import { FileDownloadService } from './file-download.service';
 import { environment } from '../../../environments/environment';
 
 export interface ConvertedWordResult {
@@ -36,6 +37,7 @@ export interface ConvertedWordResult {
 })
 export class PdfToWordService {
   private pdfService = inject(BrowserPdfService);
+  private fileDownload = inject(FileDownloadService);
 
   /**
    * Validates a single PDF file for conversion
@@ -287,14 +289,9 @@ export class PdfToWordService {
   }
 
   /**
-   * Triggers download of generated Word document
+   * Triggers download of generated Word document (Save As folder picker when supported)
    */
-  downloadDocument(result: ConvertedWordResult): void {
-    const a = document.createElement('a');
-    a.href = result.url;
-    a.download = result.filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  async downloadDocument(result: ConvertedWordResult): Promise<void> {
+    await this.fileDownload.saveFile(result.blob || result.url, result.filename);
   }
 }

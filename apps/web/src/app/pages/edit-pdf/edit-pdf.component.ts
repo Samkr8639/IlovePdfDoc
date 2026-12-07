@@ -30,6 +30,7 @@ import { ProcessingStateComponent } from '../../shared/components/processing-sta
 import { UploadConsentService } from '../../core/services/upload-consent.service';
 import { SeoService } from '../../core/services/seo.service';
 import { LayoutService } from '../../core/services/layout.service';
+import { FileDownloadService } from '../../core/services/file-download.service';
 import { BrowserPdfService, ValidatedPdfFile } from '../../core/services/browser-pdf.service';
 import {
   EDIT_PDF_IMAGE_MAX_BYTES,
@@ -129,6 +130,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   private uploadConsent = inject(UploadConsentService);
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
+  private fileDownload = inject(FileDownloadService);
   private browserPdf = inject(BrowserPdfService);
   private transform = inject(CoordinateTransformService);
   readonly history = inject(CommandHistoryService);
@@ -3328,15 +3330,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         this.elements()
       );
 
-      const downloadUrl = URL.createObjectURL(exportedBlob);
-      const link = document.createElement('a');
-      link.href = downloadUrl;
       const baseName = this.currentFileName().replace(/\.pdf$/i, '');
-      link.download = `${baseName}_edited.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 5000);
+      await this.fileDownload.saveFile(exportedBlob, `${baseName}_edited.pdf`, 'application/pdf');
     } catch (err) {
       console.error('Failed to export edited PDF document:', err);
       this.errorMessage.set('Failed to export edited PDF document.');

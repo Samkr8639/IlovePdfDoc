@@ -2,6 +2,7 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { Router, RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import { MergeResult } from '../../../core/services/browser-pdf.service';
+import { FileDownloadService } from '../../../core/services/file-download.service';
 
 export interface NextToolRecommendation {
   route: string;
@@ -58,6 +59,7 @@ const NEXT_TOOL_POOL: NextToolRecommendation[] = [
 export class ResultViewComponent {
   private sanitizer = inject(DomSanitizer);
   private router = inject(Router, { optional: true });
+  private fileDownload = inject(FileDownloadService);
 
   result = input.required<MergeResult>();
   previewPdfUrl = input<string | null>(null);
@@ -156,7 +158,7 @@ export class ResultViewComponent {
     this.showPreview.update(show => !show);
   }
 
-  downloadFile(event?: Event): void {
+  async downloadFile(event?: Event): Promise<void> {
     if (event) {
       event.preventDefault();
       event.stopPropagation();
@@ -165,15 +167,19 @@ export class ResultViewComponent {
     if (!res) return;
 
     try {
-      const anchor = document.createElement('a');
-      anchor.href = res.url;
-      anchor.download = res.filename;
-      anchor.style.display = 'none';
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
+      await this.fileDownload.saveFile(res.blob || res.url, res.filename);
     } catch {
-      // Fallback
+      // Keep UI quiet — browser may block downloads without a user gesture
+    }
+  }
+
+  async downloadItem(event: Event, item: { blob?: Blob; url?: string; filename: string }): Promise<void> {
+    event.preventDefault();
+    event.stopPropagation();
+    try {
+      await this.fileDownload.saveFile(item.blob || item.url || '', item.filename);
+    } catch {
+      // Ignore cancelled / blocked downloads
     }
   }
 }

@@ -27,6 +27,7 @@ import { createStreamingZip } from '../../core/services/pdf-to-jpg/streaming-zip
 import { ToolRegistryService } from '../../core/services/tool-registry.service';
 import { SeoService } from '../../core/services/seo.service';
 import { LayoutService } from '../../core/services/layout.service';
+import { FileDownloadService } from '../../core/services/file-download.service';
 import { DropzoneComponent } from '../../shared/components/dropzone/dropzone.component';
 import { ExploreMoreToolsComponent } from '../../shared/components/explore-more-tools/explore-more-tools.component';
 import { ProcessingStateComponent } from '../../shared/components/processing-state/processing-state.component';
@@ -73,6 +74,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
   private toolRegistry = inject(ToolRegistryService);
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
+  private fileDownload = inject(FileDownloadService);
 
   private abortController: AbortController | null = null;
   private currentRunId = 0;
@@ -718,15 +720,8 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     }
   }
 
-  downloadSingleItem(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  async downloadSingleItem(blob: Blob, filename: string): Promise<void> {
+    await this.fileDownload.saveFile(blob, filename);
   }
 
   async downloadSelectedAsZip(): Promise<void> {
