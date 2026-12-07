@@ -255,4 +255,32 @@ describe('ImageProbeService', () => {
     expect(res.widthPx).toBe(50);
     expect(res.heightPx).toBe(60);
   });
+
+  it('should handle truncated or malformed WebP and JPEG headers safely without throwing', async () => {
+    // WebP RIFF header claiming VP8X size 100 but truncated mid-chunk
+    const truncatedWebp = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x64, 0x00, 0x00, 0x00,
+      0x57, 0x45, 0x42, 0x50,
+      0x56, 0x50, 0x38, 0x58, 0x64, 0x00, 0x00, 0x00,
+      0x00, 0x00
+    ]);
+    const webpRes = await service.probeImage(new File([truncatedWebp], 'trunc.webp', { type: 'image/webp' }));
+    expect(webpRes.isValid).toBe(false);
+    expect(webpRes.error).toBeTruthy();
+
+    // WebP with overflowing 0xFFFFFFFF chunk length
+    const badChunkWebp = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x20, 0x00, 0x00, 0x00,
+      0x57, 0x45, 0x42, 0x50,
+      0x41, 0x42, 0x43, 0x44, 0xff, 0xff, 0xff, 0xff
+    ]);
+    const badChunkRes = await service.probeImage(new File([badChunkWebp], 'overflow.webp', { type: 'image/webp' }));
+    expect(badChunkRes.isValid).toBe(false);
+
+    // JPEG declaring SOF0 length 17 but truncated right after marker
+    const truncatedJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00]);
+    const jpegRes = await service.probeImage(new File([truncatedJpeg], 'trunc.jpg', { type: 'image/jpeg' }));
+    expect(jpegRes.isValid).toBe(false);
+    expect(jpegRes.error).toBeTruthy();
+  });
 });

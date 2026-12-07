@@ -1,5 +1,7 @@
 import {
   Component,
+  ElementRef,
+  ChangeDetectorRef,
   HostListener,
   inject,
   OnInit,
@@ -74,7 +76,12 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   private abortController: AbortController | null = null;
   private thumbnailUrls = new Set<string>();
   private resultObjectUrl: string | null = null;
+  private lastFocusedBeforeModal: HTMLElement | null = null;
+  private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly dropzoneRef = viewChild(DropzoneComponent);
+  private readonly confirmCancelBtn = viewChild<ElementRef<HTMLButtonElement>>('confirmCancelBtn');
+  private readonly confirmDialogRef = viewChild<ElementRef<HTMLElement>>('confirmDialog');
 
   // Workspace lifecycle
   readonly currentState = signal<WorkspaceState>('upload');
@@ -247,19 +254,12 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   async onFilesAdded(files: File[]): Promise<void> {
     if (!files || files.length === 0) return;
     this.errorMessage.set(null);
+    this.infoNotice.set(null);
 
     const currentList = this.selectedFiles();
-    if (currentList.length + files.length > MAX_IMAGES_COUNT) {
-      this.errorMessage.set(`Maximum ${MAX_IMAGES_COUNT} images can be added at once.`);
-      return;
-    }
-
     const currentTotalSize = this.totalSizeBytes();
-    const newFilesTotal = files.reduce((acc, f) => acc + f.size, 0);
-    if (currentTotalSize + newFilesTotal > MAX_TOTAL_SIZE_BYTES) {
-      this.errorMessage.set(`Total file size cannot exceed 600 MB.`);
-      return;
-    }
+    const remainingSlots = MAX_IMAGES_COUNT - currentList.length;
+    let remainingBytes = MAX_TOTAL_SIZE_BYTES - currentTotalSize;
 
     const processedItems: JpgToPdfImageItem[] = [];
     const localWarnings: string[] = [];
@@ -285,10 +285,25 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
       uniqueCandidates.push({ file, dedupeKey });
     }
 
-    // Probe headers concurrently in bounded chunks so large batches stay well below transition timeouts
+    if (uniqueCandidates.length > 0 && remainingSlots <= 0) {
+      this.errorMessage.set(`Maximum ${MAX_IMAGES_COUNT} images can be added at once.`);
+      return;
+    }
+
+    if (uniqueCandidates.length > 0 && remainingBytes <= 0) {
+      this.errorMessage.set('Total file size cannot exceed 600 MB.');
+      return;
+    }
+
+    let hitCountLimit = false;
+    let hitSizeLimit = false;
+    let probedCount = 0;
+
+    // Probe unique candidates concurrently in bounded chunks and apply count/size limits only to valid images
     const PROBE_CONCURRENCY = 6;
-    for (let i = 0; i < uniqueCandidates.length; i += PROBE_CONCURRENCY) {
+    for (let i = 0; i < uniqueCandidates.length && processedItems.length < remainingSlots; i += PROBE_CONCURRENCY) {
       const chunk = uniqueCandidates.slice(i, i + PROBE_CONCURRENCY);
+      probedCount += chunk.length;
       const probes = await Promise.all(
         chunk.map(({ file }) => this.imageProbeService.probeImage(file))
       );
@@ -300,6 +315,20 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
           localWarnings.push(`"${file.name}": ${probe.error}`);
           continue;
         }
+
+        if (processedItems.length >= remainingSlots) {
+          hitCountLimit = true;
+          localWarnings.push(`"${file.name}": Skipped (maximum ${MAX_IMAGES_COUNT} images reached).`);
+          continue;
+        }
+
+        if (file.size > remainingBytes) {
+          hitSizeLimit = true;
+          localWarnings.push(`"${file.name}": Skipped (would exceed the 600 MB total size limit).`);
+          continue;
+        }
+
+        remainingBytes -= file.size;
 
         if (probe.isAnimated) {
           localWarnings.push(`"${file.name}": Animated image detected — only the first frame will appear in the PDF.`);
@@ -320,6 +349,11 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
       }
     }
 
+    if (processedItems.length >= remainingSlots && probedCount < uniqueCandidates.length) {
+      hitCountLimit = true;
+      localWarnings.push(`Reached maximum ${MAX_IMAGES_COUNT} images; extra files were skipped.`);
+    }
+
     if (localWarnings.length > 0) {
       this.warnings.set(localWarnings);
     } else if (processedItems.length > 0) {
@@ -330,6 +364,14 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
       this.selectedFiles.set([...currentList, ...processedItems]);
       this.currentState.set('organize');
       this.layoutService.hideFooter();
+    } else if (hitCountLimit) {
+      this.dropzoneRef()?.resetState();
+      this.errorMessage.set(`Maximum ${MAX_IMAGES_COUNT} images can be added at once.`);
+      if (this.currentState() === 'upload') this.warnings.set([]);
+    } else if (hitSizeLimit) {
+      this.dropzoneRef()?.resetState();
+      this.errorMessage.set('Total file size cannot exceed 600 MB.');
+      if (this.currentState() === 'upload') this.warnings.set([]);
     } else if (localWarnings.length > 0) {
       if (this.currentState() === 'upload') {
         this.dropzoneRef()?.resetState();
@@ -440,34 +482,36 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     this.draggedIdx = null;
   }
 
-  onMoveLeft(index: number): void {
+  onMoveLeft(index: number, focusOrigin: 'button' | 'card' = 'button'): void {
     if (index <= 0) return;
     const list = [...this.selectedFiles()];
-    const temp = list[index];
+    const moved = list[index];
     list[index] = list[index - 1];
-    list[index - 1] = temp;
+    list[index - 1] = moved;
     this.selectedFiles.set(list);
+    this.restoreMovedFocus(moved.id, index - 1, list.length, focusOrigin === 'card' ? 'card' : 'left');
   }
 
-  onMoveRight(index: number): void {
+  onMoveRight(index: number, focusOrigin: 'button' | 'card' = 'button'): void {
     const list = [...this.selectedFiles()];
     if (index >= list.length - 1) return;
-    const temp = list[index];
+    const moved = list[index];
     list[index] = list[index + 1];
-    list[index + 1] = temp;
+    list[index + 1] = moved;
     this.selectedFiles.set(list);
+    this.restoreMovedFocus(moved.id, index + 1, list.length, focusOrigin === 'card' ? 'card' : 'right');
   }
 
   onCardKeyDown(event: KeyboardEvent, index: number): void {
     if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowUp')) {
       event.preventDefault();
-      this.onMoveLeft(index);
+      this.onMoveLeft(index, 'card');
     } else if (event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowDown')) {
       event.preventDefault();
-      this.onMoveRight(index);
+      this.onMoveRight(index, 'card');
     } else if ((event.key === 'Delete' || event.key === 'Backspace') && event.target === event.currentTarget) {
       event.preventDefault();
-      this.onRemoveCard(index);
+      this.onRemoveCard(index, true);
     }
   }
 
@@ -479,7 +523,8 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     this.selectedFiles.set(list);
   }
 
-  onRemoveCard(index: number): void {
+  onRemoveCard(index: number, restoreCardFocus = false): void {
+    this.infoNotice.set(null);
     const list = [...this.selectedFiles()];
     const removed = list.splice(index, 1)[0];
     if (removed?.thumbnailUrl) {
@@ -490,7 +535,47 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
 
     if (list.length === 0) {
       this.resetWorkspace();
+      return;
     }
+
+    if (restoreCardFocus) {
+      const nextTarget = list[Math.min(index, list.length - 1)];
+      if (nextTarget) {
+        this.cdr.detectChanges();
+        const cardEl = this.hostRef.nativeElement.querySelector<HTMLElement>(
+          `.image-document-card[data-item-id="${nextTarget.id}"]`
+        );
+        cardEl?.focus();
+      }
+    }
+  }
+
+  private restoreMovedFocus(
+    itemId: string,
+    newIndex: number,
+    totalCount: number,
+    source: 'card' | 'left' | 'right'
+  ): void {
+    this.cdr.detectChanges();
+    const cardEl = this.hostRef.nativeElement.querySelector<HTMLElement>(
+      `.image-document-card[data-item-id="${itemId}"]`
+    );
+    if (!cardEl) return;
+
+    if (source === 'card' || totalCount < 2) {
+      cardEl.focus();
+      return;
+    }
+
+    // Avoid losing focus to <body> when a boundary arrow becomes [disabled] after the move
+    const targetDir =
+      source === 'left' && newIndex === 0
+        ? 'right'
+        : source === 'right' && newIndex === totalCount - 1
+          ? 'left'
+          : source;
+    const btn = cardEl.querySelector<HTMLButtonElement>(`.pill-arrow-btn[data-dir="${targetDir}"]`);
+    btn?.focus();
   }
 
   // Toolbar Actions
@@ -523,16 +608,50 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
 
   requestClearAll(): void {
     if (this.selectedFiles().length === 0) return;
+    this.infoNotice.set(null);
+    this.lastFocusedBeforeModal =
+      typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
     this.showClearConfirm.set(true);
+    this.cdr.detectChanges();
+    this.confirmCancelBtn()?.nativeElement.focus();
   }
 
   cancelClearAll(): void {
     this.showClearConfirm.set(false);
+    this.cdr.detectChanges();
+    this.lastFocusedBeforeModal?.focus?.();
+    this.lastFocusedBeforeModal = null;
   }
 
   confirmClearAll(): void {
     this.showClearConfirm.set(false);
+    this.lastFocusedBeforeModal = null;
     this.resetWorkspace();
+  }
+
+  onConfirmModalKeyDown(event: KeyboardEvent): void {
+    if (event.key !== 'Tab') return;
+    const dialog = this.confirmDialogRef()?.nativeElement;
+    if (!dialog) return;
+
+    const focusables = Array.from(
+      dialog.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    );
+    if (focusables.length === 0) return;
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+
+    if (event.shiftKey && (active === first || !dialog.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   clearAll(): void {
@@ -541,6 +660,7 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
 
   // Sidebar Option Updates
   setOrientation(orientation: PageOrientationOption): void {
+    this.infoNotice.set(null);
     // Switching directly to Portrait/Landscape from "Same as image" upgrades page size to A4
     if (this.options().pageSize === 'same-as-image' && orientation !== 'auto') {
       this.updateOptions({ pageSize: 'a4', orientation });
@@ -601,6 +721,17 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     return this.pageLayoutService.computeMiniPreviewStyle(layout, this.options());
   }
 
+  isDarkPreviewBackground(bgHex: string | null | undefined): boolean {
+    const normalized = this.pageLayoutService.normalizeHexColor(bgHex, '#ffffff');
+    const clean = normalized.replace('#', '');
+    if (clean.length !== 6) return false;
+    const r = parseInt(clean.slice(0, 2), 16) / 255;
+    const g = parseInt(clean.slice(2, 4), 16) / 255;
+    const b = parseInt(clean.slice(4, 6), 16) / 255;
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return luminance < 0.72;
+  }
+
   // Execution
   async executeConvert(): Promise<void> {
     const items = this.selectedFiles();
@@ -620,13 +751,15 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
     }
 
     this.errorMessage.set(null);
+    this.infoNotice.set(null);
     this.isSidePanelOpen.set(false);
     this.isProcessing.set(true);
     this.currentState.set('processing');
     this.processingProgress.set(0);
     this.processingMessage.set('Preparing images for conversion...');
 
-    this.abortController = new AbortController();
+    const controller = new AbortController();
+    this.abortController = controller;
 
     try {
       const result = await this.jpgToPdfService.buildPdf(
@@ -636,8 +769,12 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
           this.processingProgress.set(progress.percent);
           this.processingMessage.set(progress.message);
         },
-        this.abortController.signal
+        controller.signal
       );
+
+      if (controller.signal.aborted) {
+        throw new DOMException('Operation aborted by user.', 'AbortError');
+      }
 
       this.revokeResultUrl();
       const url = URL.createObjectURL(result.blob);
@@ -713,19 +850,13 @@ export class JpgToPdfComponent implements OnInit, OnDestroy {
   openGoogleDrive(event: Event): void {
     event.stopPropagation();
     event.preventDefault();
-    this.infoNotice.set('Direct Drive picker is not connected for offline mode — opened Google Drive in a new tab so you can download images and drop them here.');
-    if (typeof window !== 'undefined') {
-      window.open('https://drive.google.com/', '_blank', 'noopener,noreferrer');
-    }
+    this.infoNotice.set('Google Drive import is coming soon. Please add images from your device or paste from clipboard.');
   }
 
   openDropbox(event: Event): void {
     event.stopPropagation();
     event.preventDefault();
-    this.infoNotice.set('Direct Dropbox picker is not connected for offline mode — opened Dropbox in a new tab so you can download images and drop them here.');
-    if (typeof window !== 'undefined') {
-      window.open('https://www.dropbox.com/home', '_blank', 'noopener,noreferrer');
-    }
+    this.infoNotice.set('Dropbox import is coming soon. Please add images from your device or paste from clipboard.');
   }
 
   formatBytes(bytes: number): string {

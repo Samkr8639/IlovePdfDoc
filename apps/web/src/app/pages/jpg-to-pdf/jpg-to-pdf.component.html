@@ -322,6 +322,7 @@
               @let preview = getCardPreviewStyle(item);
               <div
                 class="image-document-card"
+                [attr.data-item-id]="item.id"
                 draggable="true"
                 tabindex="0"
                 (dragstart)="onDragStart(idx)"
@@ -379,6 +380,7 @@
                   <div
                     class="preview-page-container"
                     [class.has-margin]="preview.marginBox.top !== '0%' || preview.marginBox.right !== '0%' || preview.marginBox.bottom !== '0%' || preview.marginBox.left !== '0%'"
+                    [class.dark-bg]="isDarkPreviewBackground(preview.pageContainer.backgroundColor)"
                     [style.width]="preview.pageContainer.width"
                     [style.height]="preview.pageContainer.height"
                     [style.aspectRatio]="preview.pageContainer.aspectRatio"
@@ -441,6 +443,7 @@
                     <button
                       type="button"
                       class="pill-arrow-btn"
+                      data-dir="left"
                       [disabled]="first"
                       (click)="onMoveLeft(idx)"
                       title="Move left (Alt+Left)"
@@ -454,6 +457,7 @@
                     <button
                       type="button"
                       class="pill-arrow-btn"
+                      data-dir="right"
                       [disabled]="last"
                       (click)="onMoveRight(idx)"
                       title="Move right (Alt+Right)"
@@ -493,9 +497,10 @@
               <button
                 type="button"
                 class="dock-icon-btn drive-action"
-                (click)="openGoogleDrive($event)"
-                title="Open Google Drive in new tab"
-                aria-label="Open Google Drive in new tab"
+                disabled
+                aria-disabled="true"
+                title="Google Drive — Coming soon"
+                aria-label="Google Drive (Coming soon)"
               >
                 <svg width="24" height="21" viewBox="0 0 87.3 78" fill="none" aria-hidden="true">
                   <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H0c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
@@ -506,22 +511,23 @@
                   <path d="M73.4 26.5l-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28h27.5c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
                 </svg>
               </button>
-              <span class="dock-tooltip-label">Google Drive</span>
+              <span class="dock-tooltip-label">Google Drive · Coming soon</span>
             </div>
 
             <div class="dock-btn-wrap">
               <button
                 type="button"
                 class="dock-icon-btn dropbox-action"
-                (click)="openDropbox($event)"
-                title="Open Dropbox in new tab"
-                aria-label="Open Dropbox in new tab"
+                disabled
+                aria-disabled="true"
+                title="Dropbox — Coming soon"
+                aria-label="Dropbox (Coming soon)"
               >
                 <svg width="22" height="20" viewBox="0 0 24 22" fill="#0061FF" aria-hidden="true">
                   <path d="M6 1.8L0 5.7L6 9.6L12 5.7L6 1.8ZM18 1.8L12 5.7L18 9.6L24 5.7L18 1.8ZM0 13.5L6 17.4L12 13.5L6 9.6L0 13.5ZM24 13.5L18 9.6L12 13.5L18 17.4L24 13.5ZM6 18.7L12 22.6L18 18.7L12 14.8L6 18.7Z"/>
                 </svg>
               </button>
-              <span class="dock-tooltip-label">Dropbox</span>
+              <span class="dock-tooltip-label">Dropbox · Coming soon</span>
             </div>
 
             <input
@@ -1043,6 +1049,9 @@
 
       <!-- MOBILE FLOATING CONVERT BAR -->
       <div class="mobile-convert-bar" [class.hidden-when-panel-open]="isSidePanelOpen()">
+        @if (validationErrors().hasErrors) {
+          <span class="mobile-validation-note">Fix highlighted options in settings to convert.</span>
+        }
         <button
           type="button"
           class="giant-convert-submit-btn"
@@ -1062,11 +1071,13 @@
       @if (showClearConfirm()) {
         <div class="confirm-modal-backdrop" (click)="cancelClearAll()" role="presentation">
           <div
+            #confirmDialog
             class="confirm-modal-card"
             role="dialog"
             aria-modal="true"
             aria-labelledby="clear-confirm-title"
             aria-describedby="clear-confirm-desc"
+            (keydown)="onConfirmModalKeyDown($event)"
             (click)="$event.stopPropagation()"
           >
             <div class="confirm-modal-header">
@@ -1082,7 +1093,7 @@
               This will remove all {{ totalFilesCount() }} {{ totalFilesCount() === 1 ? 'image' : 'images' }} from the workspace and return to the upload screen.
             </p>
             <div class="confirm-modal-actions">
-              <button type="button" class="el-btn-secondary" (click)="cancelClearAll()">Keep images</button>
+              <button #confirmCancelBtn type="button" class="el-btn-secondary" (click)="cancelClearAll()">Keep images</button>
               <button type="button" class="el-btn-primary confirm-danger-btn" (click)="confirmClearAll()">Clear all</button>
             </div>
           </div>

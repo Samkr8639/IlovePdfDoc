@@ -21,6 +21,11 @@ import { JpegSanitizer, PngSanitizer } from './jpeg-sanitizer';
 import { PageLayoutService } from './page-layout.service';
 import { createStreamingZip, ZipEntryInput } from '../pdf-to-jpg/streaming-zip';
 
+const MAX_CANVAS_SIDE_PX = 12288;
+const MAX_CANVAS_AREA_PX = 48_000_000;
+const FALLBACK_CANVAS_SIDE_PX = 4096;
+const FALLBACK_CANVAS_AREA_PX = 16_000_000;
+
 @Injectable({
   providedIn: 'root'
 })
@@ -42,9 +47,7 @@ export class JpgToPdfService {
       throw new Error('No images provided for PDF conversion.');
     }
 
-    if (signal?.aborted) {
-      throw new DOMException('Operation aborted by user.', 'AbortError');
-    }
+    this.throwIfAborted(signal);
 
     const warnings: Array<{ fileName: string; reason: string }> = [];
     const validItems = items.filter((item) => item.probe.isValid);
@@ -73,16 +76,10 @@ export class JpgToPdfService {
   ): Promise<JpgToPdfBuildResult> {
     const pdfDoc = await PDFDocument.create();
 
-    // Set PDF Document Metadata
     const customTitle = options.pdfTitle?.trim();
     const cleanedCustomTitle = customTitle ? this.stripDocumentExtension(customTitle) : '';
     const title = cleanedCustomTitle || this.stripExtension(items[0].name);
-    pdfDoc.setTitle(title);
-    if (options.pdfAuthor && options.pdfAuthor.trim()) {
-      pdfDoc.setAuthor(options.pdfAuthor.trim());
-    }
-    pdfDoc.setCreator('PDFTailor');
-    pdfDoc.setProducer('PDFTailor');
+    this.applyDocumentMetadata(pdfDoc, title, options);
 
     const total = items.length;
     let helveticaFont: any = null;
@@ -97,9 +94,7 @@ export class JpgToPdfService {
     }> = [];
 
     for (let i = 0; i < total; i++) {
-      if (signal?.aborted) {
-        throw new DOMException('Operation aborted by user.', 'AbortError');
-      }
+      this.throwIfAborted(signal);
 
       const item = items[i];
       const percent = Math.round(((i + 0.1) / total) * 92);
@@ -112,14 +107,9 @@ export class JpgToPdfService {
 
       try {
         const layout = this.layoutService.computeLayout(item, options);
-        if (layout.clampedDueToPdfLimit) {
-          warnings.push({
-            fileName: item.name,
-            reason: 'Image dimensions exceeded PDF 200-inch limit (14,400 pt) and were proportionally scaled down.'
-          });
-        }
+        this.pushClampedWarningIfNeeded(warnings, item.name, layout);
 
-        const rendered = await this.renderImageToPage(pdfDoc, item, layout, options, signal);
+        const rendered = await this.renderImageToPage(pdfDoc, item, layout, options, warnings, signal);
         renderedPages.push(rendered);
       } catch (err: any) {
         if (err?.name === 'AbortError') {
@@ -138,9 +128,7 @@ export class JpgToPdfService {
       this.stampPageNumbers(renderedPages, helveticaFont);
     }
 
-    if (signal?.aborted) {
-      throw new DOMException('Operation aborted by user.', 'AbortError');
-    }
+    this.throwIfAborted(signal);
 
     if (pdfDoc.getPageCount() === 0) {
       throw new Error(warnings[0]?.reason || 'Could not convert any images into a PDF document.');
@@ -154,6 +142,7 @@ export class JpgToPdfService {
     });
 
     const pdfBytes = await pdfDoc.save();
+    this.throwIfAborted(signal);
     const blob = new Blob([pdfBytes as any], { type: 'application/pdf' });
 
     const customName = options.pdfTitle?.trim();
@@ -198,9 +187,7 @@ export class JpgToPdfService {
     const usedNames = new Set<string>();
 
     for (let i = 0; i < total; i++) {
-      if (signal?.aborted) {
-        throw new DOMException('Operation aborted by user.', 'AbortError');
-      }
+      this.throwIfAborted(signal);
 
       const item = items[i];
       const percent = Math.round(((i + 0.1) / total) * 90);
@@ -220,12 +207,7 @@ export class JpgToPdfService {
         const baseTitle = sanitizedCustomBase
           ? `${sanitizedCustomBase}-${i + 1}`
           : this.stripExtension(item.name);
-        singleDoc.setTitle(baseTitle);
-        if (options.pdfAuthor && options.pdfAuthor.trim()) {
-          singleDoc.setAuthor(options.pdfAuthor.trim());
-        }
-        singleDoc.setCreator('PDFTailor');
-        singleDoc.setProducer('PDFTailor');
+        this.applyDocumentMetadata(singleDoc, baseTitle, options);
 
         let font: any = null;
         if (options.addPageNumbers) {
@@ -233,18 +215,14 @@ export class JpgToPdfService {
         }
 
         const layout = this.layoutService.computeLayout(item, options);
-        if (layout.clampedDueToPdfLimit) {
-          warnings.push({
-            fileName: item.name,
-            reason: 'Image dimensions exceeded PDF 200-inch limit (14,400 pt) and were proportionally scaled down.'
-          });
-        }
-        const rendered = await this.renderImageToPage(singleDoc, item, layout, options, signal);
+        this.pushClampedWarningIfNeeded(warnings, item.name, layout);
+        const rendered = await this.renderImageToPage(singleDoc, item, layout, options, warnings, signal);
         if (options.addPageNumbers && font) {
           this.stampPageNumbers([rendered], font);
         }
 
         const pdfBytes = await singleDoc.save();
+        this.throwIfAborted(signal);
         const pdfBlob = new Blob([pdfBytes as any], { type: 'application/pdf' });
 
         // Disambiguate duplicate filenames
@@ -275,9 +253,7 @@ export class JpgToPdfService {
       await this.yieldToMainThread();
     }
 
-    if (signal?.aborted) {
-      throw new DOMException('Operation aborted by user.', 'AbortError');
-    }
+    this.throwIfAborted(signal);
 
     if (zipEntries.length === 0) {
       throw new Error(warnings[0]?.reason || 'Could not convert any images into PDF files.');
@@ -291,6 +267,7 @@ export class JpgToPdfService {
     });
 
     const zipBlob = await createStreamingZip(zipEntries);
+    this.throwIfAborted(signal);
 
     onProgress?.({
       current: total,
@@ -325,10 +302,11 @@ export class JpgToPdfService {
     item: JpgToPdfImageItem,
     layout: ComputedPageLayout,
     options: JpgToPdfOptions,
+    warnings: Array<{ fileName: string; reason: string }>,
     signal?: AbortSignal
   ): Promise<{ page: PDFPage; layout: ComputedPageLayout; bgColor: { r: number; g: number; b: number } }> {
     // Decode/embed image BEFORE calling addPage() so a corrupt image never leaves an orphan blank page
-    const embeddedImage = await this.getOrEncodeEmbeddedImage(pdfDoc, item, layout, options, signal);
+    const embeddedImage = await this.getOrEncodeEmbeddedImage(pdfDoc, item, layout, options, warnings, signal);
 
     const page = pdfDoc.addPage([layout.pageWidthPt, layout.pageHeightPt]);
 
@@ -435,6 +413,7 @@ export class JpgToPdfService {
     item: JpgToPdfImageItem,
     layout: ComputedPageLayout,
     options: JpgToPdfOptions,
+    warnings: Array<{ fileName: string; reason: string }>,
     signal?: AbortSignal
   ) {
     const isLosslessCandidate =
@@ -468,7 +447,7 @@ export class JpgToPdfService {
     }
 
     // Canvas fallback: handles rotation, flip, format conversion, and downsampling
-    const rasterBytes = await this.renderImageToRasterBytes(item, layout, options, signal);
+    const rasterBytes = await this.renderImageToRasterBytes(item, layout, options, warnings, signal);
     if (rasterBytes.format === 'png') {
       return await pdfDoc.embedPng(rasterBytes.bytes);
     } else {
@@ -483,15 +462,13 @@ export class JpgToPdfService {
     item: JpgToPdfImageItem,
     layout: ComputedPageLayout,
     options: JpgToPdfOptions,
+    warnings: Array<{ fileName: string; reason: string }>,
     signal?: AbortSignal
   ): Promise<{ bytes: Uint8Array; format: 'jpeg' | 'png' }> {
     const { bitmap: imgBitmap, alreadyOrientedByBrowser } = await this.loadImageBitmap(item.file);
-    let canvas: HTMLCanvasElement | null = null;
 
     try {
-      if (signal?.aborted) {
-        throw new DOMException('Operation aborted by user.', 'AbortError');
-      }
+      this.throwIfAborted(signal);
 
       const manualDeg = layout.manualRotationDeg ?? (((item.manualRotationDeg || 0) % 360 + 360) % 360);
       const undoBrowserExif =
@@ -506,8 +483,10 @@ export class JpgToPdfService {
       const isBitmapRotated90or270 = effectiveTransformDeg === 90 || effectiveTransformDeg === 270;
 
       // Calculate target raster pixel dimensions in output page orientation
-      let targetW = isBitmapRotated90or270 ? imgBitmap.height : imgBitmap.width;
-      let targetH = isBitmapRotated90or270 ? imgBitmap.width : imgBitmap.height;
+      const naturalOrientedW = isBitmapRotated90or270 ? imgBitmap.height : imgBitmap.width;
+      const naturalOrientedH = isBitmapRotated90or270 ? imgBitmap.width : imgBitmap.height;
+      let targetW = naturalOrientedW;
+      let targetH = naturalOrientedH;
 
       let maxDpi = 300;
       let encodeQuality = 0.94;
@@ -534,6 +513,107 @@ export class JpgToPdfService {
         }
       }
 
+      const clamped = this.clampCanvasDimensions(targetW, targetH, MAX_CANVAS_SIDE_PX, MAX_CANVAS_AREA_PX);
+      targetW = clamped.width;
+      targetH = clamped.height;
+
+      const usePng = options.quality === 'original' && Boolean(item.probe.hasAlpha) && item.probe.format !== 'gif';
+      const mimeType: 'image/png' | 'image/jpeg' = usePng ? 'image/png' : 'image/jpeg';
+      const bgHex = this.layoutService.normalizeHexColor(options.backgroundColor, '#ffffff');
+
+      let finalW = targetW;
+      let finalH = targetH;
+      let blob: Blob;
+
+      try {
+        blob = await this.drawBitmapToBlob(
+          imgBitmap,
+          finalW,
+          finalH,
+          manualDeg,
+          applyFlip,
+          exifDeg,
+          isBitmapRotated90or270,
+          bgHex,
+          mimeType,
+          encodeQuality
+        );
+      } catch (err) {
+        const fallback = this.clampCanvasDimensions(targetW, targetH, FALLBACK_CANVAS_SIDE_PX, FALLBACK_CANVAS_AREA_PX);
+        if (!fallback.wasClamped) {
+          throw err;
+        }
+        finalW = fallback.width;
+        finalH = fallback.height;
+        blob = await this.drawBitmapToBlob(
+          imgBitmap,
+          finalW,
+          finalH,
+          manualDeg,
+          applyFlip,
+          exifDeg,
+          isBitmapRotated90or270,
+          bgHex,
+          mimeType,
+          encodeQuality
+        );
+      }
+
+      if ((clamped.wasClamped || finalW < targetW || finalH < targetH) && options.quality === 'original') {
+        warnings.push({
+          fileName: item.name,
+          reason: `Image resolution (${naturalOrientedW} × ${naturalOrientedH} px) exceeded safe browser canvas limits and was scaled to ${finalW} × ${finalH} px.`
+        });
+      }
+
+      const arrayBuf = await blob.arrayBuffer();
+      return { bytes: new Uint8Array(arrayBuf), format: usePng ? 'png' : 'jpeg' };
+    } finally {
+      if (imgBitmap && 'close' in imgBitmap) {
+        imgBitmap.close();
+      }
+    }
+  }
+
+  /**
+   * Scales pixel dimensions proportionally so neither edge nor total pixel area exceeds browser canvas limits.
+   */
+  clampCanvasDimensions(
+    width: number,
+    height: number,
+    maxSidePx: number = MAX_CANVAS_SIDE_PX,
+    maxAreaPx: number = MAX_CANVAS_AREA_PX
+  ): { width: number; height: number; wasClamped: boolean } {
+    const safeW = Math.max(1, Math.round(width));
+    const safeH = Math.max(1, Math.round(height));
+    const sideScale = Math.min(maxSidePx / safeW, maxSidePx / safeH, 1);
+    const areaScale = safeW * safeH > maxAreaPx ? Math.sqrt(maxAreaPx / (safeW * safeH)) : 1;
+    const scale = Math.min(sideScale, areaScale);
+
+    if (scale >= 1) {
+      return { width: safeW, height: safeH, wasClamped: false };
+    }
+    return {
+      width: Math.max(1, Math.floor(safeW * scale)),
+      height: Math.max(1, Math.floor(safeH * scale)),
+      wasClamped: true
+    };
+  }
+
+  private async drawBitmapToBlob(
+    imgBitmap: ImageBitmap,
+    targetW: number,
+    targetH: number,
+    manualDeg: number,
+    applyFlip: boolean,
+    exifDeg: number,
+    isBitmapRotated90or270: boolean,
+    backgroundColor: string,
+    mimeType: 'image/png' | 'image/jpeg',
+    encodeQuality: number
+  ): Promise<Blob> {
+    let canvas: HTMLCanvasElement | null = null;
+    try {
       if (typeof document !== 'undefined') {
         canvas = document.createElement('canvas');
         canvas.width = targetW;
@@ -547,14 +627,12 @@ export class JpgToPdfService {
       const ctx = canvas!.getContext('2d');
       if (!ctx) throw new Error('Could not get 2D canvas context.');
 
-      // Composite transparent pixels over chosen background colour (defaults to white)
-      ctx.fillStyle = this.layoutService.normalizeHexColor(options.backgroundColor, '#ffffff');
+      ctx.fillStyle = backgroundColor;
       ctx.fillRect(0, 0, targetW, targetH);
 
       ctx.save();
       ctx.translate(targetW / 2, targetH / 2);
 
-      // Apply manual user rotation first (screen space), then EXIF flip & EXIF rotation
       if (manualDeg !== 0) {
         ctx.rotate((manualDeg * Math.PI) / 180);
       }
@@ -570,19 +648,44 @@ export class JpgToPdfService {
       ctx.drawImage(imgBitmap, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
 
-      const usePng = options.quality === 'original' && Boolean(item.probe.hasAlpha) && item.probe.format !== 'gif';
-      const mimeType: 'image/png' | 'image/jpeg' = usePng ? 'image/png' : 'image/jpeg';
       const blob = await this.canvasToBlob(canvas!, mimeType, encodeQuality);
-      const arrayBuf = await blob.arrayBuffer();
-      return { bytes: new Uint8Array(arrayBuf), format: usePng ? 'png' : 'jpeg' };
-    } finally {
-      if (imgBitmap && 'close' in imgBitmap) {
-        imgBitmap.close();
+      if (!blob || blob.size === 0) {
+        throw new Error('Failed to encode non-empty raster image.');
       }
+      return blob;
+    } finally {
       if (canvas) {
         canvas.width = 0;
         canvas.height = 0;
       }
+    }
+  }
+
+  private throwIfAborted(signal?: AbortSignal): void {
+    if (signal?.aborted) {
+      throw new DOMException('Operation aborted by user.', 'AbortError');
+    }
+  }
+
+  private applyDocumentMetadata(doc: PDFDocument, title: string, options: JpgToPdfOptions): void {
+    doc.setTitle(title);
+    if (options.pdfAuthor && options.pdfAuthor.trim()) {
+      doc.setAuthor(options.pdfAuthor.trim());
+    }
+    doc.setCreator('PDFTailor');
+    doc.setProducer('PDFTailor');
+  }
+
+  private pushClampedWarningIfNeeded(
+    warnings: Array<{ fileName: string; reason: string }>,
+    fileName: string,
+    layout: ComputedPageLayout
+  ): void {
+    if (layout.clampedDueToPdfLimit) {
+      warnings.push({
+        fileName,
+        reason: 'Image dimensions exceeded PDF 200-inch limit (14,400 pt) and were proportionally scaled down.'
+      });
     }
   }
 

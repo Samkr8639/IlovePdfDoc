@@ -219,110 +219,118 @@ export class ImageProbeService {
     let isAdobeYcck = false;
     let hasIccProfile = false;
 
-    while (offset < bytes.length - 1) {
-      if (bytes[offset] !== 0xff) {
+    try {
+      while (offset < bytes.length - 1) {
+        if (bytes[offset] !== 0xff) {
+          offset++;
+          continue;
+        }
+
+        while (offset < bytes.length && bytes[offset] === 0xff) {
+          offset++;
+        }
+        if (offset >= bytes.length) break;
+
+        const marker = bytes[offset];
         offset++;
-        continue;
-      }
 
-      while (offset < bytes.length && bytes[offset] === 0xff) {
-        offset++;
-      }
-      if (offset >= bytes.length) break;
+        // Standalone markers without length
+        if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+          continue;
+        }
 
-      const marker = bytes[offset];
-      offset++;
+        if (offset + 2 > bytes.length) break;
+        const length = view.getUint16(offset, false);
+        if (length < 2) break;
 
-      // Standalone markers without length
-      if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
-        continue;
-      }
+        const payloadOffset = offset + 2;
+        const availableBytes = Math.max(0, bytes.length - payloadOffset);
+        const readableLength = Math.min(length - 2, availableBytes);
 
-      if (offset + 2 > bytes.length) break;
-      const length = view.getUint16(offset, false);
-      if (length < 2) break;
+        // APP0 (JFIF density)
+        if (marker === 0xe0 && readableLength >= 5) {
+          const id = String.fromCharCode(...bytes.subarray(payloadOffset, payloadOffset + 5));
+          if (id === 'JFIF\0' && readableLength >= 14) {
+            const densityUnits = bytes[payloadOffset + 7];
+            const xDensity = view.getUint16(payloadOffset + 8, false);
+            const yDensity = view.getUint16(payloadOffset + 10, false);
+            if (xDensity > 0 && yDensity > 0) {
+              if (densityUnits === 1) {
+                // Pixels per inch
+                dpiX = xDensity;
+                dpiY = yDensity;
+                hasDpi = true;
+              } else if (densityUnits === 2) {
+                // Pixels per cm
+                dpiX = Math.round(xDensity * 2.54);
+                dpiY = Math.round(yDensity * 2.54);
+                hasDpi = true;
+              }
+            }
+          }
+        }
 
-      const payloadOffset = offset + 2;
-      const payloadLength = length - 2;
-
-      // APP0 (JFIF density)
-      if (marker === 0xe0 && payloadLength >= 5) {
-        const id = String.fromCharCode(...bytes.subarray(payloadOffset, payloadOffset + 5));
-        if (id === 'JFIF\0' && payloadLength >= 14) {
-          const densityUnits = bytes[payloadOffset + 7];
-          const xDensity = view.getUint16(payloadOffset + 8, false);
-          const yDensity = view.getUint16(payloadOffset + 10, false);
-          if (xDensity > 0 && yDensity > 0) {
-            if (densityUnits === 1) {
-              // Pixels per inch
-              dpiX = xDensity;
-              dpiY = yDensity;
-              hasDpi = true;
-            } else if (densityUnits === 2) {
-              // Pixels per cm
-              dpiX = Math.round(xDensity * 2.54);
-              dpiY = Math.round(yDensity * 2.54);
+        // APP1 (EXIF metadata)
+        if (marker === 0xe1 && readableLength >= 6) {
+          const id = String.fromCharCode(...bytes.subarray(payloadOffset, payloadOffset + 6));
+          if (id === 'Exif\0\0') {
+            const exifData = this.parseExif(bytes.subarray(payloadOffset + 6, payloadOffset + readableLength));
+            if (exifData.orientation >= 1 && exifData.orientation <= 8) {
+              orientation = exifData.orientation;
+            }
+            if (exifData.hasDpi) {
+              dpiX = exifData.dpiX;
+              dpiY = exifData.dpiY;
               hasDpi = true;
             }
           }
         }
-      }
 
-      // APP1 (EXIF metadata)
-      if (marker === 0xe1 && payloadLength >= 6) {
-        const id = String.fromCharCode(...bytes.subarray(payloadOffset, payloadOffset + 6));
-        if (id === 'Exif\0\0') {
-          const exifData = this.parseExif(bytes.subarray(payloadOffset + 6, payloadOffset + payloadLength));
-          if (exifData.orientation >= 1 && exifData.orientation <= 8) {
-            orientation = exifData.orientation;
-          }
-          if (exifData.hasDpi) {
-            dpiX = exifData.dpiX;
-            dpiY = exifData.dpiY;
-            hasDpi = true;
+        // APP2 (ICC profile)
+        if (marker === 0xe2 && readableLength >= 12) {
+          const id = String.fromCharCode(...bytes.subarray(payloadOffset, payloadOffset + 12));
+          if (id.startsWith('ICC_PROFILE\0')) {
+            hasIccProfile = true;
           }
         }
-      }
 
-      // APP2 (ICC profile)
-      if (marker === 0xe2 && payloadLength >= 12) {
-        const id = String.fromCharCode(...bytes.subarray(payloadOffset, payloadOffset + 12));
-        if (id.startsWith('ICC_PROFILE\0')) {
-          hasIccProfile = true;
-        }
-      }
-
-      // APP14 (Adobe transform flag)
-      if (marker === 0xee && payloadLength >= 12) {
-        const id = String.fromCharCode(...bytes.subarray(payloadOffset, payloadOffset + 5));
-        if (id === 'Adobe') {
-          const transform = bytes[payloadOffset + 11];
-          if (transform === 2) {
-            isAdobeYcck = true;
+        // APP14 (Adobe transform flag)
+        if (marker === 0xee && readableLength >= 12) {
+          const id = String.fromCharCode(...bytes.subarray(payloadOffset, payloadOffset + 5));
+          if (id === 'Adobe') {
+            const transform = bytes[payloadOffset + 11];
+            if (transform === 2) {
+              isAdobeYcck = true;
+            }
           }
         }
+
+        // SOF markers: SOF0 (0xC0), SOF1 (0xC1), SOF2 (0xC2), SOF3 (0xC3), SOF5-SOF15 (0xC5-0xCF except 0xC4/0xC8/0xCC)
+        const isSof =
+          (marker >= 0xc0 && marker <= 0xc3) ||
+          (marker >= 0xc5 && marker <= 0xc7) ||
+          (marker >= 0xc9 && marker <= 0xcb) ||
+          (marker >= 0xcd && marker <= 0xcf);
+
+        if (isSof && readableLength >= 6) {
+          height = view.getUint16(payloadOffset + 1, false);
+          width = view.getUint16(payloadOffset + 3, false);
+          components = bytes[payloadOffset + 5];
+          break; // Found primary dimensions
+        }
+
+        // SOS (0xDA): Start of Scan, raster data begins
+        if (marker === 0xda) {
+          break;
+        }
+
+        if (length > bytes.length - offset) {
+          break;
+        }
+        offset += length;
       }
-
-      // SOF markers: SOF0 (0xC0), SOF1 (0xC1), SOF2 (0xC2), SOF3 (0xC3), SOF5-SOF15 (0xC5-0xCF except 0xC4/0xC8/0xCC)
-      const isSof =
-        (marker >= 0xc0 && marker <= 0xc3) ||
-        (marker >= 0xc5 && marker <= 0xc7) ||
-        (marker >= 0xc9 && marker <= 0xcb) ||
-        (marker >= 0xcd && marker <= 0xcf);
-
-      if (isSof && payloadLength >= 6) {
-        height = view.getUint16(payloadOffset + 1, false);
-        width = view.getUint16(payloadOffset + 3, false);
-        components = bytes[payloadOffset + 5];
-        break; // Found primary dimensions
-      }
-
-      // SOS (0xDA): Start of Scan, raster data begins
-      if (marker === 0xda) {
-        break;
-      }
-
-      offset += length;
+    } catch {
+      return this.errorResult('Truncated or malformed JPEG header.');
     }
 
     if (width <= 0 || height <= 0) {
@@ -575,42 +583,52 @@ export class ImageProbeService {
     let hasAlpha = false;
     let isAnimated = false;
 
-    while (offset + 8 <= bytes.length) {
-      const chunkType = String.fromCharCode(...bytes.subarray(offset, offset + 4));
-      const chunkSize = view.getUint32(offset + 4, true); // Little endian in RIFF
-      const dataOffset = offset + 8;
+    try {
+      while (offset + 8 <= bytes.length) {
+        const chunkType = String.fromCharCode(...bytes.subarray(offset, offset + 4));
+        const chunkSize = view.getUint32(offset + 4, true); // Little endian in RIFF
+        const dataOffset = offset + 8;
+        const availableBytes = bytes.length - dataOffset;
+        const readableChunkSize = Math.min(chunkSize, availableBytes);
 
-      if (chunkType === 'VP8X' && chunkSize >= 10) {
-        const flags = bytes[dataOffset];
-        hasAlpha = (flags & 0x10) !== 0;
-        isAnimated = (flags & 0x02) !== 0;
-        // 24-bit width and height: 1 + value
-        width = 1 + (bytes[dataOffset + 4] | (bytes[dataOffset + 5] << 8) | (bytes[dataOffset + 6] << 16));
-        height = 1 + (bytes[dataOffset + 7] | (bytes[dataOffset + 8] << 8) | (bytes[dataOffset + 9] << 16));
-        break;
-      } else if (chunkType === 'VP8 ' && chunkSize >= 10) {
-        // Simple lossy WebP
-        const keyframe = bytes[dataOffset + 3] === 0x9d && bytes[dataOffset + 4] === 0x01 && bytes[dataOffset + 5] === 0x2a;
-        if (keyframe) {
-          width = view.getUint16(dataOffset + 6, true) & 0x3fff;
-          height = view.getUint16(dataOffset + 8, true) & 0x3fff;
+        if (chunkType === 'VP8X' && readableChunkSize >= 10) {
+          const flags = bytes[dataOffset];
+          hasAlpha = (flags & 0x10) !== 0;
+          isAnimated = (flags & 0x02) !== 0;
+          // 24-bit width and height: 1 + value
+          width = 1 + (bytes[dataOffset + 4] | (bytes[dataOffset + 5] << 8) | (bytes[dataOffset + 6] << 16));
+          height = 1 + (bytes[dataOffset + 7] | (bytes[dataOffset + 8] << 8) | (bytes[dataOffset + 9] << 16));
+          break;
+        } else if (chunkType === 'VP8 ' && readableChunkSize >= 10) {
+          // Simple lossy WebP
+          const keyframe = bytes[dataOffset + 3] === 0x9d && bytes[dataOffset + 4] === 0x01 && bytes[dataOffset + 5] === 0x2a;
+          if (keyframe) {
+            width = view.getUint16(dataOffset + 6, true) & 0x3fff;
+            height = view.getUint16(dataOffset + 8, true) & 0x3fff;
+          }
+          break;
+        } else if (chunkType === 'VP8L' && readableChunkSize >= 5) {
+          // Simple lossless WebP
+          if (bytes[dataOffset] === 0x2f) {
+            const b1 = bytes[dataOffset + 1];
+            const b2 = bytes[dataOffset + 2];
+            const b3 = bytes[dataOffset + 3];
+            const b4 = bytes[dataOffset + 4];
+            width = 1 + (((b2 & 0x3f) << 8) | b1);
+            height = 1 + (((b4 & 0x0f) << 10) | (b3 << 2) | ((b2 & 0xc0) >> 6));
+            hasAlpha = (b4 & 0x10) !== 0;
+          }
+          break;
         }
-        break;
-      } else if (chunkType === 'VP8L' && chunkSize >= 5) {
-        // Simple lossless WebP
-        if (bytes[dataOffset] === 0x2f) {
-          const b1 = bytes[dataOffset + 1];
-          const b2 = bytes[dataOffset + 2];
-          const b3 = bytes[dataOffset + 3];
-          const b4 = bytes[dataOffset + 4];
-          width = 1 + (((b2 & 0x3f) << 8) | b1);
-          height = 1 + (((b4 & 0x0f) << 10) | (b3 << 2) | ((b2 & 0xc0) >> 6));
-          hasAlpha = (b4 & 0x10) !== 0;
+
+        const paddedSize = chunkSize + (chunkSize % 2);
+        if (paddedSize > availableBytes) {
+          break;
         }
-        break;
+        offset = dataOffset + paddedSize;
       }
-
-      offset += 8 + chunkSize + (chunkSize % 2); // padded to even
+    } catch {
+      return this.errorResult('Truncated or malformed WebP header.');
     }
 
     if (width <= 0 || height <= 0) {

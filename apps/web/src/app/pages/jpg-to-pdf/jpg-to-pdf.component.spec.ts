@@ -415,17 +415,17 @@ describe('JpgToPdfComponent Unit Tests', () => {
     expect(jpgToPdfServiceMock.buildPdf).not.toHaveBeenCalled();
   });
 
-  it('should open Drive/Dropbox cleanly with inline notice instead of alert()', () => {
+  it('should mark Google Drive and Dropbox dock buttons as Coming soon without opening external popups', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     const evt = { stopPropagation: vi.fn(), preventDefault: vi.fn() } as unknown as Event;
 
     component.openGoogleDrive(evt);
-    expect(openSpy).toHaveBeenCalledWith('https://drive.google.com/', '_blank', 'noopener,noreferrer');
-    expect(component.infoNotice()).toContain('Google Drive');
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(component.infoNotice()?.toLowerCase()).toContain('coming soon');
 
     component.openDropbox(evt);
-    expect(openSpy).toHaveBeenCalledWith('https://www.dropbox.com/home', '_blank', 'noopener,noreferrer');
-    expect(component.infoNotice()).toContain('Dropbox');
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(component.infoNotice()?.toLowerCase()).toContain('coming soon');
   });
 
   it('should update sidebar options properly', () => {
@@ -607,5 +607,58 @@ describe('JpgToPdfComponent Unit Tests', () => {
       message: 'Maximum 300 images can be uploaded at once (selected 301).'
     });
     expect(component.errorMessage()).toContain('Maximum 300 images');
+  });
+
+  it('should deduplicate before checking max count limits on mixed batches', async () => {
+    const existing = Array.from({ length: 298 }, (_, idx) =>
+      createMockImageFile(`img-${idx}.jpg`, 1000, 'image/jpeg', 1000 + idx)
+    );
+    await component.onFilesAdded(existing);
+    expect(component.selectedFiles().length).toBe(298);
+
+    // 4 incoming files: 2 duplicates of existing + 2 valid new ones -> should add the 2 new ones cleanly (= 300)
+    const dup0 = createMockImageFile('img-0.jpg', 1000, 'image/jpeg', 1000);
+    const dup1 = createMockImageFile('img-1.jpg', 1000, 'image/jpeg', 1001);
+    const fresh1 = createMockImageFile('fresh-1.jpg', 1000, 'image/jpeg', 2001);
+    const fresh2 = createMockImageFile('fresh-2.jpg', 1000, 'image/jpeg', 2002);
+
+    await component.onFilesAdded([dup0, dup1, fresh1, fresh2]);
+    expect(component.selectedFiles().length).toBe(300);
+    expect(component.errorMessage()).toBeNull();
+    expect(component.warnings().length).toBe(2);
+  });
+
+  it('should disable Coming soon cloud buttons in the dock, preserve boundary arrow focus, and distinguish dark/light preview backgrounds', async () => {
+    const fileA = createMockImageFile('first.jpg', 2000, 'image/jpeg', 10);
+    const fileB = createMockImageFile('second.jpg', 2000, 'image/jpeg', 20);
+    await component.onFilesAdded([fileA, fileB]);
+    fixture.detectChanges();
+
+    const hostEl: HTMLElement = fixture.nativeElement;
+    const driveBtn = hostEl.querySelector<HTMLButtonElement>('.drive-action')!;
+    const dropboxBtn = hostEl.querySelector<HTMLButtonElement>('.dropbox-action')!;
+    expect(driveBtn.disabled).toBe(true);
+    expect(driveBtn.getAttribute('aria-disabled')).toBe('true');
+    expect(dropboxBtn.disabled).toBe(true);
+    expect(dropboxBtn.getAttribute('aria-disabled')).toBe('true');
+
+    // Focus the "Move left" button on the second card, click it -> it moves to index 0 where "left" disables; focus must shift to sibling "right" button
+    const secondCardLeftBtn = hostEl.querySelectorAll<HTMLButtonElement>('.pill-arrow-btn[data-dir="left"]')[1];
+    secondCardLeftBtn.focus();
+    secondCardLeftBtn.click();
+    fixture.detectChanges();
+
+    expect(component.selectedFiles().map((f) => f.name)).toEqual(['second.jpg', 'first.jpg']);
+    const firstCardRightBtn = hostEl.querySelectorAll<HTMLButtonElement>('.pill-arrow-btn[data-dir="right"]')[0];
+    expect(document.activeElement).toBe(firstCardRightBtn);
+
+    // Clear all modal moves focus to Keep images button
+    component.requestClearAll();
+    fixture.detectChanges();
+    const cancelBtn = hostEl.querySelector<HTMLButtonElement>('.confirm-modal-actions .el-btn-secondary');
+    expect(document.activeElement).toBe(cancelBtn);
+
+    expect(component.isDarkPreviewBackground('#111111')).toBe(true);
+    expect(component.isDarkPreviewBackground('#ffffff')).toBe(false);
   });
 });

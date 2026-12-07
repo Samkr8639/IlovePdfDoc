@@ -371,4 +371,51 @@ describe('JpgToPdfService', () => {
       pdfjs.GlobalWorkerOptions.workerSrc = prevWorkerSrc;
     }
   });
+
+  it('should abort cleanly if cancelled during final PDF save or ZIP packaging', async () => {
+    const controller = new AbortController();
+    const item = createTestItem('1', 'late-abort.jpg');
+
+    await expect(
+      service.buildPdf(
+        [item],
+        defaultOptions,
+        (progress) => {
+          if (progress.percent >= 95) {
+            controller.abort();
+          }
+        },
+        controller.signal
+      )
+    ).rejects.toThrow(/aborted/i);
+
+    const zipController = new AbortController();
+    await expect(
+      service.buildPdf(
+        [item],
+        { ...defaultOptions, mergeAll: false },
+        (progress) => {
+          if (progress.percent >= 92) {
+            zipController.abort();
+          }
+        },
+        zipController.signal
+      )
+    ).rejects.toThrow(/aborted/i);
+  });
+
+  it('should clamp oversized canvas pixel dimensions proportionally while leaving normal sizes intact', () => {
+    const normal = service.clampCanvasDimensions(4000, 3000);
+    expect(normal).toEqual({ width: 4000, height: 3000, wasClamped: false });
+
+    const wide = service.clampCanvasDimensions(24000, 6000);
+    expect(wide.wasClamped).toBe(true);
+    expect(wide.width).toBeLessThanOrEqual(12288);
+    expect(wide.width * wide.height).toBeLessThanOrEqual(48_000_000);
+    expect(wide.width / wide.height).toBeCloseTo(4, 1);
+
+    const highArea = service.clampCanvasDimensions(10000, 10000);
+    expect(highArea.wasClamped).toBe(true);
+    expect(highArea.width * highArea.height).toBeLessThanOrEqual(48_000_000);
+  });
 });
