@@ -828,9 +828,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/pdf-to-word.service.ts": {
-    "mtime": 1796634940.912089,
-    "seen": 1796634970.6232736,
-    "ast_hash": "a582a9cf8a54ddb38d4cd4be75dafcb9",
+    "mtime": 1796638733.9203858,
+    "seen": 1796645207.1956165,
+    "ast_hash": "6d468aa4bcde6600020b9b2a45470940",
     "semantic_hash": ""
   },
   "apps/web/src/app/core/services/powerpoint-to-pdf.service.ts": {
@@ -1068,9 +1068,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/edit-pdf.component.ts": {
-    "mtime": 1796634940.9136014,
-    "seen": 1796634970.6233723,
-    "ast_hash": "d3273b012b6bfae3e3eefa5007d91229",
+    "mtime": 1796638724.7667983,
+    "seen": 1796645207.1957057,
+    "ast_hash": "e961b67a839f6d1451db8945ce5567b4",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/models/document-model.ts": {
@@ -1308,9 +1308,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/pdf-to-jpg/pdf-to-jpg.component.ts": {
-    "mtime": 1796634940.927011,
-    "seen": 1796634970.6234272,
-    "ast_hash": "46bc58fa3ac5336df1c6fc2703446b00",
+    "mtime": 1796638726.6752462,
+    "seen": 1796645207.1957538,
+    "ast_hash": "91fe48d311c1b5c61c37b9fd01cc595f",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/pdf-to-powerpoint/pdf-to-powerpoint.component.spec.ts": {
@@ -1488,9 +1488,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/result-view/result-view.component.ts": {
-    "mtime": 1796634940.942039,
-    "seen": 1796634970.6234946,
-    "ast_hash": "aaf48307b9117fdd3da76fe8e48328cb",
+    "mtime": 1796638708.7250338,
+    "seen": 1796645207.195818,
+    "ast_hash": "2a25edd28d6aa5cc10fe51d5870b1303",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/upload-consent-dialog/upload-consent-dialog.component.spec.ts": {
@@ -1850,9 +1850,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/result-view/result-view.component.html": {
-    "mtime": 1796634940.942039,
-    "seen": 1796634970.6236122,
-    "ast_hash": "5916a12214699d6f48b9c207c6112184",
+    "mtime": 1796638716.9230094,
+    "seen": 1796645207.1959238,
+    "ast_hash": "16163452489c3010d1035c08787860fa",
     "semantic_hash": ""
   },
   "apps/web/src/app/shared/components/upload-consent-dialog/upload-consent-dialog.component.html": {
@@ -1940,9 +1940,9 @@
     "semantic_hash": ""
   },
   "docs/design.md": {
-    "mtime": 1796634940.9436517,
-    "seen": 1796634970.6236303,
-    "ast_hash": "823feb1d386f33ffc86aa7b5d7a38c2f",
+    "mtime": 1796638748.0222714,
+    "seen": 1796645207.1959405,
+    "ast_hash": "a11208cc2b03183751e0e04e47c19688",
     "semantic_hash": ""
   },
   "docs/edit-pdf-ocr.md": {
@@ -2372,9 +2372,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/sign-pdf/sign-pdf.component.ts": {
-    "mtime": 1796634940.9335172,
-    "seen": 1796634970.6234453,
-    "ast_hash": "d3ae8506b0684a12aca53469b3e29b61",
+    "mtime": 1796638731.7699406,
+    "seen": 1796645207.1957707,
+    "ast_hash": "d53b223c8a712881d4a28915e79d98a2",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/sign-request/sign-request.component.spec.ts": {
@@ -2624,9 +2624,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/watermark-pdf/watermark-pdf.component.ts": {
-    "mtime": 1796634940.9365237,
-    "seen": 1796634970.6234593,
-    "ast_hash": "08c4b5f7f247e780909e48e991d399d5",
+    "mtime": 1796638729.6698167,
+    "seen": 1796645207.195784,
+    "ast_hash": "1d75837c9784e5204780dcabcca04bd4",
     "semantic_hash": ""
   },
   "packages/contracts/src/watermark-pdf.ts": {
@@ -2855,6 +2855,18 @@
     "mtime": 1796634940.9136014,
     "seen": 1796634970.6233394,
     "ast_hash": "9d210b34f796e1d0cf721976d8733599",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/core/services/file-download.service.spec.ts": {
+    "mtime": 1796638745.2968564,
+    "seen": 1796645207.1955767,
+    "ast_hash": "d6b1eea9da616c0ce6e8c26914e67ccf",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/core/services/file-download.service.ts": {
+    "mtime": 1796638703.5665445,
+    "seen": 1796645207.1955786,
+    "ast_hash": "711e4c7b556a06c5c623da04b37dd9fa",
     "semantic_hash": ""
   },
   "package-lock.json": {
