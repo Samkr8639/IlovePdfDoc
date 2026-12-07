@@ -8,6 +8,7 @@ import {
   Output,
   SimpleChanges
 } from '@angular/core';
+import { escapeHtmlText, sanitizeRichTextHtml } from '../utils/rich-text-sanitizer';
 
 @Directive({
   selector: '[appContentEditableModel]',
@@ -27,7 +28,9 @@ export class ContentEditableModelDirective implements OnChanges {
     ) {
       return; // Do not overwrite DOM while user is actively typing inside
     }
-    const targetHtml = this.model?.html || (this.model?.text ? this.model.text.replace(/\n/g, '<br>') : '');
+    const targetHtml = this.model?.html
+      ? sanitizeRichTextHtml(this.model.html)
+      : (this.model?.text ? escapeHtmlText(this.model.text).replace(/\n/g, '<br>') : '');
     if (this.el.nativeElement.innerHTML !== targetHtml) {
       this.el.nativeElement.innerHTML = targetHtml;
     }
@@ -35,16 +38,24 @@ export class ContentEditableModelDirective implements OnChanges {
 
   @HostListener('input')
   onInput(): void {
+    const cleanHtml = sanitizeRichTextHtml(this.el.nativeElement.innerHTML);
+    if (cleanHtml !== this.el.nativeElement.innerHTML) {
+      this.el.nativeElement.innerHTML = cleanHtml;
+    }
     this.contentChange.emit({
-      html: this.el.nativeElement.innerHTML,
+      html: cleanHtml,
       text: this.el.nativeElement.innerText
     });
   }
 
   @HostListener('blur')
   onBlur(): void {
+    const cleanHtml = sanitizeRichTextHtml(this.el.nativeElement.innerHTML);
+    if (cleanHtml !== this.el.nativeElement.innerHTML) {
+      this.el.nativeElement.innerHTML = cleanHtml;
+    }
     this.contentChange.emit({
-      html: this.el.nativeElement.innerHTML,
+      html: cleanHtml,
       text: this.el.nativeElement.innerText
     });
   }

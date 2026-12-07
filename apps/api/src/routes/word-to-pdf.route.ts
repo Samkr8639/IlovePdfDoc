@@ -14,6 +14,7 @@ import {
   ConvertedPdfFileItem
 } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
+import { sanitizeArchiveEntryName } from '../utils/filename';
 import {
   convertWordToPdf,
   validateWordFile,
@@ -158,8 +159,7 @@ wordToPdfRouter.post(
           jobWarnings.push(...convResult.warnings.map(w => `${file.originalname}: ${w}`));
         }
 
-        const baseName = file.originalname.replace(/\.[^/.]+$/, '');
-        const pdfFilename = `${baseName}.pdf`;
+        const pdfFilename = sanitizeArchiveEntryName(file.originalname, 'pdf', 'document');
         const fileId = crypto.randomUUID();
 
         outputFiles.push({

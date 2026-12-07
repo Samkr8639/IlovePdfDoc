@@ -65,6 +65,8 @@ export async function runGhostscriptOptimization(
     else if (profile.level === 'less') pdfSettings = '/printer';
 
     const args = [
+      '-dSAFER',
+      '-P-',
       '-sDEVICE=pdfwrite',
       '-dCompatibilityLevel=1.4',
       `-dPDFSETTINGS=${pdfSettings}`,

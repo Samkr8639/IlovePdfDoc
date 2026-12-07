@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { TextEditElement } from '../models/document-model';
+import { escapeHtmlText, sanitizeRichTextHtml } from '../utils/rich-text-sanitizer';
 
 @Injectable({
   providedIn: 'root'
@@ -163,7 +164,7 @@ export class TextFormattingService {
         }
       });
 
-      el.html = activeEl.innerHTML;
+      el.html = sanitizeRichTextHtml(activeEl.innerHTML);
       el.text = activeEl.innerText;
       if (el.isPageTextLine) {
         el.isEdited = true;
@@ -174,8 +175,11 @@ export class TextFormattingService {
       }
     } else {
       el.linkUrl = targetUrl;
-      const textToWrap = el.text || 'Link';
-      el.html = `<a href="${targetUrl}" target="_blank" rel="noopener noreferrer" style="color: #2563EB; text-decoration: underline;">${el.html || textToWrap}</a>`;
+      const safeUrl = escapeHtmlText(targetUrl);
+      const safeInner = el.html
+        ? sanitizeRichTextHtml(el.html)
+        : escapeHtmlText(el.text || 'Link').replace(/\n/g, '<br>');
+      el.html = `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: #2563EB; text-decoration: underline;">${safeInner}</a>`;
       if (el.isPageTextLine) {
         el.isEdited = true;
       }

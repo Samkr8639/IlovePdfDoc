@@ -1,10 +1,36 @@
+import path from 'path';
 import { createRequire } from 'module';
+import { SUPPORTED_OCR_LANGUAGES } from '@paperflow/contracts';
+import { AppError } from '../../middleware/errorHandler';
+import { MAX_IMAGE_SIDE } from '../../utils/zlib-safe';
 
 const nativeRequire = createRequire(__filename);
+const ALLOWED_OCR_LANG_CODES = new Set(SUPPORTED_OCR_LANGUAGES.map((l) => l.code));
+const MAX_OCR_CANVAS_SIDE = Math.min(MAX_IMAGE_SIDE, 8192);
+const MAX_OCR_CANVAS_PIXELS = 33_554_432; // 32 MP
 
-// Lazy-loaded dependencies for OCR mode
+// Serialized worker pool + async mutex to prevent cross-request worker termination races
 let activeWorker: any = null;
 let activeWorkerLang = '';
+let workerChain: Promise<void> = Promise.resolve();
+
+function validateOcrLanguage(rawLang: string): string {
+  const clean = (rawLang || 'eng').trim();
+  const parts = clean.split('+').map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 0 || parts.length > 3 || !parts.every((p) => ALLOWED_OCR_LANG_CODES.has(p))) {
+    throw new AppError(400, 'INVALID_OPTIONS', `Unsupported OCR language "${clean}".`);
+  }
+  return parts.join('+');
+}
+
+function withOcrMutex<T>(fn: () => Promise<T>): Promise<T> {
+  const run = workerChain.then(fn, fn);
+  workerChain = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
 
 async function getPdfjs(): Promise<any> {
   const dynamicImport = new Function('specifier', 'return import(specifier)');
@@ -28,12 +54,13 @@ export interface OcrPageResult {
   lines: OcrTextLine[];
 }
 
-
 /**
- * Get or create a Tesseract OCR worker for the given language
+ * Get or create a Tesseract OCR worker for the given allowlisted language.
+ * Always attaches an errorHandler so worker init/fetch failures reject instead of crashing the Node process.
  */
 export async function getOcrWorker(lang = 'eng'): Promise<any> {
-  if (activeWorker && activeWorkerLang === lang) {
+  const safeLang = validateOcrLanguage(lang);
+  if (activeWorker && activeWorkerLang === safeLang) {
     return activeWorker;
   }
 
@@ -44,12 +71,27 @@ export async function getOcrWorker(lang = 'eng'): Promise<any> {
       // Ignore termination errors during replacement
     }
     activeWorker = null;
+    activeWorkerLang = '';
   }
 
   const Tesseract = require('tesseract.js');
-  const worker = await Tesseract.createWorker(lang);
+  let workerError: Error | null = null;
+  const worker = await Tesseract.createWorker(safeLang, 1, {
+    cachePath: path.resolve(process.cwd(), '.tesseract-cache'),
+    errorHandler: (err: unknown) => {
+      workerError = err instanceof Error ? err : new Error(String(err));
+    }
+  });
+  if (workerError) {
+    try {
+      await worker.terminate();
+    } catch {
+      // Ignore cleanup errors
+    }
+    throw workerError;
+  }
   activeWorker = worker;
-  activeWorkerLang = lang;
+  activeWorkerLang = safeLang;
   return worker;
 }
 
@@ -57,19 +99,22 @@ export async function getOcrWorker(lang = 'eng'): Promise<any> {
  * Clean up active OCR worker pool on shutdown or test completion
  */
 export async function terminateOcrPool(): Promise<void> {
-  if (activeWorker) {
-    try {
-      await activeWorker.terminate();
-    } catch {
-      // Ignore termination errors
+  await withOcrMutex(async () => {
+    if (activeWorker) {
+      try {
+        await activeWorker.terminate();
+      } catch {
+        // Ignore termination errors
+      }
+      activeWorker = null;
+      activeWorkerLang = '';
     }
-    activeWorker = null;
-    activeWorkerLang = '';
-  }
+  });
 }
 
 /**
- * Render a single PDF page to a PNG Buffer at specified DPI (default 200)
+ * Render a single PDF page to a PNG Buffer at specified DPI (default 200),
+ * clamping canvas pixel dimensions to prevent unbounded native allocations.
  */
 export async function renderPdfPageToPng(
   pdfDoc: any,
@@ -81,11 +126,26 @@ export async function renderPdfPageToPng(
   const widthPt = unscaledViewport.width;
   const heightPt = unscaledViewport.height;
 
-  const scale = dpi / 72;
-  const viewport = page.getViewport({ scale });
+  let scale = Math.max(0.25, Math.min(8, dpi / 72));
+  const rawWidth = Math.max(1, Math.round(widthPt * scale));
+  const rawHeight = Math.max(1, Math.round(heightPt * scale));
 
-  const canvasWidth = Math.max(1, Math.round(viewport.width));
-  const canvasHeight = Math.max(1, Math.round(viewport.height));
+  if (rawWidth > MAX_OCR_CANVAS_SIDE || rawHeight > MAX_OCR_CANVAS_SIDE) {
+    scale *= Math.min(MAX_OCR_CANVAS_SIDE / rawWidth, MAX_OCR_CANVAS_SIDE / rawHeight);
+  }
+  const scaledWidth = Math.max(1, Math.round(widthPt * scale));
+  const scaledHeight = Math.max(1, Math.round(heightPt * scale));
+  if (scaledWidth * scaledHeight > MAX_OCR_CANVAS_PIXELS) {
+    scale *= Math.sqrt(MAX_OCR_CANVAS_PIXELS / (scaledWidth * scaledHeight));
+  }
+
+  const viewport = page.getViewport({ scale });
+  const canvasWidth = Math.max(1, Math.min(MAX_OCR_CANVAS_SIDE, Math.round(viewport.width)));
+  const canvasHeight = Math.max(1, Math.min(MAX_OCR_CANVAS_SIDE, Math.round(viewport.height)));
+
+  if (canvasWidth * canvasHeight > MAX_OCR_CANVAS_PIXELS) {
+    throw new AppError(413, 'FILE_TOO_COMPLEX', 'Rendered OCR page exceeds maximum safe pixel ceiling.');
+  }
 
   const { createCanvas } = require('@napi-rs/canvas');
   const canvas = createCanvas(canvasWidth, canvasHeight);
@@ -106,7 +166,8 @@ export async function renderPdfPageToPng(
 }
 
 /**
- * Execute OCR on an image buffer and extract line bounding boxes converted to PDF points
+ * Execute OCR on an image buffer and extract line bounding boxes converted to PDF points.
+ * Serialized behind a worker mutex to prevent concurrent language switches terminating in-flight jobs.
  */
 export async function performOcrOnImage(
   pngBuffer: Buffer,
@@ -114,54 +175,73 @@ export async function performOcrOnImage(
   dpi = 200,
   timeoutMs = 30000
 ): Promise<OcrTextLine[]> {
-  const worker = await getOcrWorker(lang);
+  const safeLang = validateOcrLanguage(lang);
 
-  const ocrPromise = (async () => {
-    const res = await worker.recognize(pngBuffer, {}, { blocks: true });
-    const lines: OcrTextLine[] = [];
-    const scaleToPoints = 72 / dpi;
+  return withOcrMutex(async () => {
+    const worker = await getOcrWorker(safeLang);
+    let timedOut = false;
 
-    const blocks = res.data.blocks || [];
-    for (const block of blocks) {
-      const paragraphs = block.paragraphs || [];
-      for (const p of paragraphs) {
-        const pLines = p.lines || [];
-        for (const l of pLines) {
-          const text = (l.text || '').trim();
-          if (!text) continue;
+    const ocrPromise = (async () => {
+      const res = await worker.recognize(pngBuffer, {}, { blocks: true });
+      const lines: OcrTextLine[] = [];
+      const scaleToPoints = 72 / dpi;
 
-          const bbox = l.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 };
-          const wPx = Math.max(1, bbox.x1 - bbox.x0);
-          const hPx = Math.max(1, bbox.y1 - bbox.y0);
+      const blocks = res.data.blocks || [];
+      for (const block of blocks) {
+        const paragraphs = block.paragraphs || [];
+        for (const p of paragraphs) {
+          const pLines = p.lines || [];
+          for (const l of pLines) {
+            const text = (l.text || '').trim();
+            if (!text) continue;
 
-          const xPt = bbox.x0 * scaleToPoints;
-          const yPt = bbox.y0 * scaleToPoints;
-          const wPt = wPx * scaleToPoints;
-          const hPt = hPx * scaleToPoints;
-          const fontSizePt = Math.max(6, Math.min(72, Math.round(hPt * 0.85)));
+            const bbox = l.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 };
+            const wPx = Math.max(1, bbox.x1 - bbox.x0);
+            const hPx = Math.max(1, bbox.y1 - bbox.y0);
 
-          lines.push({
-            text,
-            xPt,
-            yPt,
-            wPt,
-            hPt,
-            fontSizePt
-          });
+            const xPt = bbox.x0 * scaleToPoints;
+            const yPt = bbox.y0 * scaleToPoints;
+            const wPt = wPx * scaleToPoints;
+            const hPt = hPx * scaleToPoints;
+            const fontSizePt = Math.max(6, Math.min(72, Math.round(hPt * 0.85)));
+
+            lines.push({
+              text,
+              xPt,
+              yPt,
+              wPt,
+              hPt,
+              fontSizePt
+            });
+          }
         }
       }
+      return lines;
+    })();
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      const timer = setTimeout(() => {
+        timedOut = true;
+        reject(new Error(`OCR processing timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      ocrPromise.finally(() => clearTimeout(timer));
+    });
+
+    try {
+      return await Promise.race([ocrPromise, timeoutPromise]);
+    } catch (err) {
+      if (timedOut && activeWorker) {
+        try {
+          await activeWorker.terminate();
+        } catch {
+          // ignore
+        }
+        activeWorker = null;
+        activeWorkerLang = '';
+      }
+      throw err;
     }
-    return lines;
-  })();
-
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`OCR processing timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-    ocrPromise.finally(() => clearTimeout(timer));
   });
-
-  return Promise.race([ocrPromise, timeoutPromise]);
 }
 
 /**

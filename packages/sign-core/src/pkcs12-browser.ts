@@ -59,7 +59,11 @@ function concatBytes(...arrays: Uint8Array[]): Uint8Array {
   return out;
 }
 
-function readDerNode(buf: Uint8Array, offset = 0): Asn1Node {
+const MAX_ASN1_DEPTH = 32;
+const MAX_PBKDF2_ITERATIONS = 5_000_000;
+
+function readDerNode(buf: Uint8Array, offset = 0, depth = 0): Asn1Node {
+  if (depth > MAX_ASN1_DEPTH) throw new Error('ASN.1 nesting depth limit exceeded');
   if (offset >= buf.length) throw new Error('Unexpected end of ASN.1 data');
   const tag = buf[offset];
   const constructed = (tag & 0x20) !== 0;
@@ -76,7 +80,8 @@ function readDerNode(buf: Uint8Array, offset = 0): Asn1Node {
     const children: Asn1Node[] = [];
     let cur = pos;
     while (cur + 1 < buf.length && !(buf[cur] === 0x00 && buf[cur + 1] === 0x00)) {
-      const child = readDerNode(buf, cur);
+      const child = readDerNode(buf, cur, depth + 1);
+      if (child.totalEnd <= cur) throw new Error('Non-advancing ASN.1 indefinite element');
       children.push(child);
       cur = child.totalEnd;
     }
@@ -106,12 +111,14 @@ function readDerNode(buf: Uint8Array, offset = 0): Asn1Node {
     }
     length = 0;
     for (let i = 0; i < octets; i++) {
-      length = (length << 8) | buf[pos++];
+      length = length * 256 + buf[pos++];
     }
+  }
+  if (!Number.isSafeInteger(length) || length < 0 || length > buf.length - pos) {
+    throw new Error('ASN.1 content exceeds buffer');
   }
   contentStart = pos;
   contentEnd = pos + length;
-  if (contentEnd > buf.length) throw new Error('ASN.1 content exceeds buffer');
   totalEnd = contentEnd;
 
   const node: Asn1Node = {
@@ -129,7 +136,8 @@ function readDerNode(buf: Uint8Array, offset = 0): Asn1Node {
     const children: Asn1Node[] = [];
     let cPos = contentStart;
     while (cPos < contentEnd) {
-      const ch = readDerNode(buf, cPos);
+      const ch = readDerNode(buf, cPos, depth + 1);
+      if (ch.totalEnd <= cPos) throw new Error('Non-advancing ASN.1 child element');
       children.push(ch);
       cPos = ch.totalEnd;
     }
@@ -146,7 +154,8 @@ function decodeOid(bytes: Uint8Array): string {
   let val = 0;
   for (let i = 1; i < bytes.length; i++) {
     const b = bytes[i];
-    val = (val << 7) | (b & 0x7f);
+    val = val * 128 + (b & 0x7f);
+    if (!Number.isSafeInteger(val)) throw new Error('ASN.1 OID overflow');
     if ((b & 0x80) === 0) {
       parts.push(val);
       val = 0;
@@ -278,8 +287,11 @@ const OID_MESSAGE_DIGEST = '1.2.840.113549.1.9.4';
 const OID_SIGNING_TIME = '1.2.840.113549.1.9.5';
 
 function readUintBigEndian(bytes: Uint8Array): number {
+  if (bytes.length > 6) {
+    throw new Error('ASN.1 integer exceeds safe JavaScript integer bounds.');
+  }
   let v = 0;
-  for (const b of bytes) v = (v << 8) + b;
+  for (const b of bytes) v = v * 256 + b;
   return v;
 }
 
@@ -299,6 +311,9 @@ async function decryptPbes2(algSeq: Asn1Node, encryptedBytes: Uint8Array, passwo
   const kdfParams = kdfNode.children![1].children || [];
   const salt = kdfParams[0].valueBytes;
   const iterations = readUintBigEndian(kdfParams[1].valueBytes);
+  if (!Number.isSafeInteger(iterations) || iterations <= 0 || iterations > MAX_PBKDF2_ITERATIONS) {
+    throw new UnsupportedPkcs12CipherError(`PBKDF2 iteration count ${iterations} exceeds safe limit.`);
+  }
   let idx = 2;
   let explicitKeyLenBytes: number | undefined;
   if (kdfParams[idx] && kdfParams[idx].tag === 0x02) {

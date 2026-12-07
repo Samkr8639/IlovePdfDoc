@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { SUPPORTED_OCR_LANGUAGES } from './edit-pdf-ocr';
+
+const SUPPORTED_PPTX_OCR_CODES = new Set(SUPPORTED_OCR_LANGUAGES.map((l) => l.code));
 
 export type PdfToPowerPointMode = 'no_ocr' | 'ocr';
 export type PdfToPowerPointSlideSize = 'match_pdf' | 'widescreen_16_9';
@@ -12,7 +15,14 @@ export interface PdfToPowerPointOptions {
 export const PdfToPowerPointOptionsSchema = z.object({
   mode: z.enum(['no_ocr', 'ocr']).default('no_ocr'),
   slideSize: z.enum(['match_pdf', 'widescreen_16_9']).default('match_pdf'),
-  ocrLanguage: z.string().optional().default('eng')
+  ocrLanguage: z
+    .string()
+    .trim()
+    .refine((val) => SUPPORTED_PPTX_OCR_CODES.has(val), {
+      message: 'Unsupported OCR language code.'
+    })
+    .optional()
+    .default('eng')
 });
 
 export interface ConvertedPowerPointFileItem {

@@ -3,6 +3,7 @@ import path from 'path';
 import os from 'os';
 import crypto from 'crypto';
 import zlib from 'zlib';
+import { safeInflateSync } from '../../utils/zlib-safe';
 import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 import {
@@ -207,7 +208,7 @@ export async function optimizePdfStructure(
       const filter = obj.dict?.get(PDFName.of('Filter'))?.toString();
       if (filter?.includes('FlateDecode') && obj.contents && obj.contents.length > 512) {
         try {
-          const uncompressed = zlib.inflateSync(Buffer.from(obj.contents));
+          const uncompressed = safeInflateSync(Buffer.from(obj.contents));
           const recompressed = zlib.deflateSync(uncompressed, { level: 9 });
           if (recompressed.length < obj.contents.length) {
             (obj as any).contents = new Uint8Array(recompressed);

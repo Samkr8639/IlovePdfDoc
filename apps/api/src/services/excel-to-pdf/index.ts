@@ -11,6 +11,7 @@ import {
 import { validateSpreadsheetFile, ValidatedExcelFile } from './validate';
 import { convertCsvToXlsxBuffer } from './csv-handler';
 import { normalizeXlsx } from './normalize-xlsx';
+import { sanitizeOdfArchive } from '../../utils/ooxml-security';
 
 export { checkLibreOffice, formatBytes, getSofficeBinary, validateSpreadsheetFile };
 
@@ -45,31 +46,13 @@ export async function convertExcelToPdf(
   const warnings: string[] = [];
   let xlsxBuffer = buffer;
 
-  // 2. Handle CSV / TSV
+  // 2. Handle CSV / TSV / ODF sanitization
   if (validated.extension === '.csv' || validated.extension === '.tsv') {
     const csvRes = await convertCsvToXlsxBuffer(buffer, originalname);
     xlsxBuffer = csvRes.xlsxBuffer;
     warnings.push(...csvRes.warnings);
-  } else if (validated.extension === '.xls' || validated.extension === '.ods') {
-    // Convert legacy .xls or .ods to .xlsx first so normalizer can apply all page setup and security rules
-    try {
-      const intermediate = await runSofficeConversion(
-        buffer,
-        validated.extension,
-        'etp-pre',
-        {
-          profile: 'calc',
-          filterString: 'xlsx:Calc MS Excel 2007 XML',
-          timeoutMs: 45000,
-          abortSignal
-        }
-      );
-      // Wait, LibreOffice outdir with --convert-to xlsx produces .xlsx
-      // But runSofficeConversion looks for .pdf. For converting to xlsx, we can do direct conversion
-      // Or we can convert directly to pdf with calc_pdf_Export!
-    } catch {
-      // If intermediate conversion is not needed or fails, proceed directly
-    }
+  } else if (validated.extension === '.ods') {
+    xlsxBuffer = await sanitizeOdfArchive(buffer, originalname, warnings);
   }
 
   // 3. Normalize XLSX (security stripping, used-range trimming, page setup, sheet selection)

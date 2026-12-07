@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { XMLParser, XMLBuilder } from 'fast-xml-parser';
 import { PowerPointToPdfOptions } from '@paperflow/contracts';
+import { sanitizeRelationshipsXml } from '../../utils/ooxml-security';
 
 export interface SlideInfo {
   index: number; // 1-based
@@ -191,45 +192,19 @@ export async function normalizePptx(
     warnings.push(`Embedded active/OLE resources (${removedOleCount}) were removed for security.`);
   }
 
-  // 1.3 Sanitize Relationships (TargetMode="External")
+  // 1.3 Sanitize Relationships (all quote styles & unsafe schemes)
   for (const name of Object.keys(zip.files)) {
     if (name.endsWith('.rels')) {
       const relsFile = zip.file(name);
       if (relsFile) {
-        const relsXml = await relsFile.async('text');
-        if (relsXml.includes('TargetMode="External"')) {
-          const parser = new XMLParser(XML_PARSER_OPTIONS);
-          const builder = new XMLBuilder(XML_BUILDER_OPTIONS);
-          try {
-            const parsed = parser.parse(relsXml);
-            if (parsed.Relationships && parsed.Relationships.Relationship) {
-              const relList = Array.isArray(parsed.Relationships.Relationship)
-                ? parsed.Relationships.Relationship
-                : [parsed.Relationships.Relationship];
-
-              const filteredRelList = relList.filter((rel: any) => {
-                if (rel['@_TargetMode'] === 'External') {
-                  const target = String(rel['@_Target'] || '').toLowerCase();
-                  // Allow only safe web hyperlinks (http, https, mailto)
-                  if (
-                    target.startsWith('http://') ||
-                    target.startsWith('https://') ||
-                    target.startsWith('mailto:')
-                  ) {
-                    return true;
-                  }
-                  warnings.push(`Neutralized unsafe external hyperlink target: ${target}`);
-                  return false;
-                }
-                return true;
-              });
-
-              parsed.Relationships.Relationship = filteredRelList;
-              zip.file(name, builder.build(parsed));
-            }
-          } catch {
-            // Ignore parse errors on secondary rels
+        try {
+          const relsXml = await relsFile.async('text');
+          const cleaned = sanitizeRelationshipsXml(relsXml, warnings);
+          if (cleaned.changed) {
+            zip.file(name, cleaned.xml);
           }
+        } catch {
+          // Ignore parse errors on secondary rels
         }
       }
     }
@@ -275,8 +250,8 @@ export async function normalizePptx(
         let xml = await slideFile.async('text');
         let modified = false;
 
-        // Strip ppaction://program, ppaction://macro, ppaction://hlinkfile, ppaction://ole, javascript:, file:
-        const dangerousActionRegex = /action="(ppaction:\/\/(?:program|macro|hlinkfile|ole)|javascript:|file:)[^"]*"/gi;
+        // Strip ppaction://program, ppaction://macro, ppaction://hlinkfile, ppaction://ole, javascript:, file:, smb:, UNC in single or double quotes
+        const dangerousActionRegex = /\baction\s*=\s*(?:"(?:ppaction:\/\/(?:program|macro|hlinkfile|ole)|javascript:|file:|smb:|\\\\)[^"]*"|'(?:ppaction:\/\/(?:program|macro|hlinkfile|ole)|javascript:|file:|smb:|\\\\)[^']*')/gi;
         if (dangerousActionRegex.test(xml)) {
           xml = xml.replace(dangerousActionRegex, 'action=""');
           modified = true;

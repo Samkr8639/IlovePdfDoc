@@ -30,6 +30,35 @@
     </div>
   }
 
+  @else if (routeState() === 'otp_required' && session(); as sess) {
+    <div class="sr-state-card">
+      <span class="sr-badge">Verification Required</span>
+      <h1>Verify Your Email to View &amp; Sign</h1>
+      <p>{{ sess.senderName }} requires an email verification code for <strong>{{ sess.title }}</strong> before opening the document ({{ sess.signer.email }}).</p>
+      @if (!otpSent()) {
+        <button type="button" class="sr-btn-primary" [disabled]="otpBusy()" (click)="sendSignerOtpCode()">
+          {{ otpBusy() ? 'Sending…' : 'Send 6-Digit Code' }}
+        </button>
+      } @else {
+        <input
+          type="text"
+          inputmode="numeric"
+          maxlength="6"
+          class="sr-text-input"
+          [ngModel]="otpCode()"
+          (ngModelChange)="otpCode.set($event)"
+          placeholder="Enter 6-digit verification code"
+          aria-label="Verification code" />
+        <button type="button" class="sr-btn-primary" [disabled]="otpBusy() || otpCode().trim().length < 6" (click)="submitSignerOtpCode()">
+          {{ otpBusy() ? 'Verifying…' : 'Verify & Open Document' }}
+        </button>
+        <button type="button" class="sr-btn-secondary" [disabled]="otpBusy()" (click)="sendSignerOtpCode()">
+          Resend Code
+        </button>
+      }
+    </div>
+  }
+
   @else if (routeState() === 'completed') {
     <div class="sr-state-card">
       <h1>Signature Recorded</h1>

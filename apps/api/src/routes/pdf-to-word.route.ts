@@ -21,6 +21,7 @@ import crypto from 'crypto';
 import Tesseract from 'tesseract.js';
 import { ApiResponse, PdfToWordMode, ConvertedWordFileItem, PdfToWordJobResponse } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
+import { sanitizeArchiveEntryName } from '../utils/filename';
 import { convertPdfToDocx } from '../services/pdf-to-word';
 
 export const pdfToWordRouter = Router();
@@ -414,8 +415,7 @@ pdfToWordRouter.post(
           originalFilename: file.originalname
         });
 
-        const baseName = file.originalname.replace(/\.[^/.]+$/, '');
-        const wordFilename = `${baseName}.docx`;
+        const wordFilename = sanitizeArchiveEntryName(file.originalname, 'docx', 'document');
         const fileId = crypto.randomUUID();
 
         totalOriginalSize += file.size;

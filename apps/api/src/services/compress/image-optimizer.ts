@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import zlib from 'zlib';
 import sharp, { Sharp } from 'sharp';
+import { safeInflateSync, assertSafeImageDimensions, MAX_INFLATE_BYTES } from '../../utils/zlib-safe';
 import {
   PDFDocument,
   PDFName,
@@ -48,7 +49,8 @@ export function unfilterPngStream(
 ): Buffer {
   const rowBytes = width * channels;
   const stride = 1 + rowBytes;
-  const output = Buffer.alloc(width * height * channels);
+  const expectedBytes = assertSafeImageDimensions(width, height, channels, MAX_INFLATE_BYTES);
+  const output = Buffer.alloc(expectedBytes);
 
   for (let y = 0; y < height; y++) {
     const inOffset = y * stride;
@@ -142,7 +144,7 @@ export function extractImageDisplayDimensions(
         try {
           const filter = cs.dict.get(PDFName.of('Filter'))?.toString();
           if (filter?.includes('FlateDecode')) {
-            combinedText += zlib.inflateSync(cs.contents).toString('latin1') + '\n';
+            combinedText += safeInflateSync(cs.contents, 16 * 1024 * 1024).toString('latin1') + '\n';
           } else {
             combinedText += Buffer.from(cs.contents).toString('latin1') + '\n';
           }
@@ -377,10 +379,17 @@ export async function optimizeImageStreams(
         // Direct JPEG
         sharpInstance = sharp(Buffer.from(contents), { limitInputPixels: 268402689 });
       } else if (rawFilter.includes('FlateDecode')) {
-        // Inflate Flate stream
+        // Inflate Flate stream with strict output size cap
         let inflated: Buffer;
         try {
-          inflated = zlib.inflateSync(Buffer.from(contents));
+          inflated = safeInflateSync(Buffer.from(contents));
+        } catch {
+          continue;
+        }
+
+        // Reject unreasonable XObject dimensions before allocating unfilter buffers
+        try {
+          assertSafeImageDimensions(w, h, 4, MAX_INFLATE_BYTES * 4);
         } catch {
           continue;
         }
@@ -469,8 +478,8 @@ export async function optimizeImageStreams(
         const smaskObj = context.lookup(smaskRef);
         if (smaskObj instanceof PDFRawStream && (targetWidth < w || targetHeight < h)) {
           try {
-            const maskBuf = zlib.inflateSync(Buffer.from(smaskObj.contents));
-            const maskResized = await sharp(maskBuf, { raw: { width: w, height: h, channels: 1 } })
+            const maskBuf = safeInflateSync(Buffer.from(smaskObj.contents));
+            const maskResized = await sharp(maskBuf, { raw: { width: w, height: h, channels: 1 }, limitInputPixels: 268402689 })
               .resize(targetWidth, targetHeight, { fit: 'fill', withoutEnlargement: true })
               .raw()
               .toBuffer();

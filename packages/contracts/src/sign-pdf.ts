@@ -578,6 +578,7 @@ export const SIGN_ERROR_CODES = {
   INVALID_EMAIL: { code: 'INVALID_EMAIL', status: 400 },
   OTP_INVALID: { code: 'OTP_INVALID', status: 401 },
   OTP_LOCKED: { code: 'OTP_LOCKED', status: 429 },
+  SIGNER_OTP_REQUIRED: { code: 'SIGNER_OTP_REQUIRED', status: 403 },
   LINK_INVALID: { code: 'LINK_INVALID', status: 404 },
   NOT_YOUR_TURN: { code: 'NOT_YOUR_TURN', status: 409 },
   ALREADY_COMPLETED: { code: 'ALREADY_COMPLETED', status: 409 },

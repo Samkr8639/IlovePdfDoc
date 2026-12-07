@@ -1,6 +1,8 @@
+import path from 'path';
 import JSZip from 'jszip';
 import { XMLParser, XMLBuilder } from 'fast-xml-parser';
 import { ExcelToPdfOptions } from '@paperflow/contracts';
+import { sanitizeRelationshipsXml } from '../../utils/ooxml-security';
 
 export interface NormalizeXlsxResult {
   buffer: Buffer;
@@ -65,45 +67,19 @@ export async function normalizeXlsx(
     }
   }
 
-  // 1.3 Sanitize Relationships (TargetMode="External")
+  // 1.3 Sanitize Relationships (all quote styles & unsafe schemes)
   for (const name of Object.keys(zip.files)) {
     if (name.endsWith('.rels')) {
       const relsFile = zip.file(name);
       if (relsFile) {
-        let relsXml = await relsFile.async('text');
-        if (relsXml.includes('TargetMode="External"')) {
-          const parser = new XMLParser(XML_PARSER_OPTIONS);
-          const builder = new XMLBuilder(XML_BUILDER_OPTIONS);
-          try {
-            const parsed = parser.parse(relsXml);
-            if (parsed.Relationships && parsed.Relationships.Relationship) {
-              const relList = Array.isArray(parsed.Relationships.Relationship)
-                ? parsed.Relationships.Relationship
-                : [parsed.Relationships.Relationship];
-
-              const filteredRelList = relList.filter((rel: any) => {
-                if (rel['@_TargetMode'] === 'External') {
-                  const target = String(rel['@_Target'] || '').toLowerCase();
-                  // Allow only http, https, mailto
-                  if (
-                    target.startsWith('http://') ||
-                    target.startsWith('https://') ||
-                    target.startsWith('mailto:')
-                  ) {
-                    return true;
-                  }
-                  warnings.push(`Neutralized unsafe external hyperlink target: ${target}`);
-                  return false;
-                }
-                return true;
-              });
-
-              parsed.Relationships.Relationship = filteredRelList;
-              zip.file(name, builder.build(parsed));
-            }
-          } catch {
-            // Keep going if relationship XML parse fails
+        try {
+          const relsXml = await relsFile.async('text');
+          const cleaned = sanitizeRelationshipsXml(relsXml, warnings);
+          if (cleaned.changed) {
+            zip.file(name, cleaned.xml);
           }
+        } catch {
+          // Keep going if secondary rels XML cannot be parsed
         }
       }
     }
@@ -224,10 +200,10 @@ export async function normalizeXlsx(
 
     for (const r of rList) {
       const rId = r['@_Id'];
-      const target = r['@_Target'];
+      const target = String(r['@_Target'] || '').replace(/\\/g, '/');
       if (rId && target) {
-        const fullPath = target.startsWith('/') ? target.substring(1) : `xl/${target}`;
-        targetMap.set(rId, fullPath);
+        const joined = target.startsWith('/') ? target.substring(1) : path.posix.join('xl', target);
+        targetMap.set(rId, path.posix.normalize(joined));
       }
     }
   }
@@ -298,16 +274,13 @@ export async function normalizeXlsx(
           // Check for formula evaluation / security
           if (hasF) {
             const fStr = typeof cell.f === 'string' ? cell.f : (cell.f['#text'] || '');
-            const fUpper = fStr.toUpperCase();
 
-            // Detect DDE, WEBSERVICE, FILTERXML with URL, cmd
+            // Detect external workbook/file/UNC/SMB links, DDE pipes, WEBSERVICE, FILTERXML, RTD, SQL.REQUEST, CALL
             if (
-              fStr.startsWith("'[") ||
+              /^\s*'?\[/.test(fStr) ||
+              /(?:file:|smb:|\\\\)/i.test(fStr) ||
               fStr.includes('|') ||
-              fUpper.includes('CMD|') ||
-              fUpper.includes('WEBSERVICE(') ||
-              (fUpper.includes('FILTERXML(') && fUpper.includes('HTTP')) ||
-              fUpper.includes('RTD(')
+              /\b(?:_xlfn\.)?(?:WEBSERVICE|FILTERXML|RTD|REGISTER\.ID|CALL|EXEC|SQL\.REQUEST)\s*\(/i.test(fStr)
             ) {
               // Neutralize formula: keep cached value only
               delete cell.f;

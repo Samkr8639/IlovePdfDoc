@@ -145,8 +145,8 @@ editPdfOcrRouter.post(
         throw new AppError(400, 'NO_FILES_UPLOADED', 'No PDF file was uploaded for OCR processing.');
       }
 
-      // Check server concurrency & queue load
-      if (activeRunningJobs >= OCR_CONCURRENCY && ocrJobStore.size >= OCR_CONCURRENCY * 4) {
+      // Check server concurrency limit (enforces exact OCR_CONCURRENCY cap)
+      if (activeRunningJobs >= OCR_CONCURRENCY) {
         res.setHeader('Retry-After', '30');
         throw new AppError(
           503,

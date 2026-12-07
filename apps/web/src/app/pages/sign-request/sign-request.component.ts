@@ -28,7 +28,7 @@ import {
   SignatureApplyResult
 } from '../sign-pdf/components/signature-dialog/signature-dialog.component';
 
-type SignerRouteState = 'loading' | 'disabled' | 'waiting_turn' | 'ready' | 'completed' | 'declined' | 'error';
+type SignerRouteState = 'loading' | 'disabled' | 'waiting_turn' | 'otp_required' | 'ready' | 'completed' | 'declined' | 'error';
 
 @Component({
   selector: 'app-sign-request',
@@ -60,6 +60,9 @@ export class SignRequestComponent implements OnInit, OnDestroy {
   readonly declineReason = signal<string>('');
   readonly completionMessage = signal<string>('');
   readonly completionSha256 = signal<string | null>(null);
+  readonly otpCode = signal<string>('');
+  readonly otpSent = signal<boolean>(false);
+  readonly otpBusy = signal<boolean>(false);
 
   readonly totalFieldCount = computed(() => this.fields().length);
   readonly completedFieldCount = computed(() =>
@@ -129,6 +132,11 @@ export class SignRequestComponent implements OnInit, OnDestroy {
         return;
       }
 
+      if (sess.requiresOtp && !sess.otpVerified) {
+        this.routeState.set('otp_required');
+        return;
+      }
+
       const dateFmt = getDefaultDateFormatForLocale();
       const prefilled = sess.assignedFields.map((f) => {
         if (f.type === 'date' && !f.text) {
@@ -152,6 +160,35 @@ export class SignRequestComponent implements OnInit, OnDestroy {
       if (ctrl.signal.aborted) return;
       this.errorMessage.set(err?.message || 'Unable to load signing session.');
       this.routeState.set('error');
+    }
+  }
+
+  async sendSignerOtpCode(): Promise<void> {
+    if (this.otpBusy()) return;
+    this.otpBusy.set(true);
+    this.errorMessage.set(null);
+    try {
+      await this.api.startSignerOtp(this.token, this.abortController?.signal);
+      this.otpSent.set(true);
+    } catch (err: any) {
+      this.errorMessage.set(err?.message || 'Failed to send verification code.');
+    } finally {
+      this.otpBusy.set(false);
+    }
+  }
+
+  async submitSignerOtpCode(): Promise<void> {
+    const code = this.otpCode().trim();
+    if (!code || this.otpBusy()) return;
+    this.otpBusy.set(true);
+    this.errorMessage.set(null);
+    try {
+      await this.api.verifySignerOtp(this.token, code, this.abortController?.signal);
+      await this.loadSession();
+    } catch (err: any) {
+      this.errorMessage.set(err?.message || 'Verification failed. Check your code and try again.');
+    } finally {
+      this.otpBusy.set(false);
     }
   }
 

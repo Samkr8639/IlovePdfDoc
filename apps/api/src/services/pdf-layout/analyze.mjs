@@ -281,7 +281,17 @@ export async function analyzePdf(buffer, opts = {}) {
             imgObj = id;
           }
 
-          if (imgObj && imgObj.width > 0 && imgObj.height > 0 && imgObj.data) {
+          const MAX_IMG_SIDE = 16384;
+          const MAX_IMG_PIXELS = 67_108_864;
+          if (
+            imgObj &&
+            imgObj.width > 0 &&
+            imgObj.height > 0 &&
+            imgObj.width <= MAX_IMG_SIDE &&
+            imgObj.height <= MAX_IMG_SIDE &&
+            imgObj.width * imgObj.height <= MAX_IMG_PIXELS &&
+            imgObj.data
+          ) {
             const png = new PNG({ width: imgObj.width, height: imgObj.height });
             if (imgObj.kind === 3) { // RGBA32
               png.data = Buffer.from(imgObj.data);

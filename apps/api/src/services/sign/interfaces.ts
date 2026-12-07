@@ -34,6 +34,10 @@ export interface SignerRecord {
   userAgent?: string;
   otpAttempts: number;
   otpLockedUntil?: number;
+  otpCodeHash?: string;
+  otpExpiresAt?: number;
+  otpVerifiedAt?: number;
+  otpSessionHash?: string;
 }
 
 export interface SigningRequestRecord {
@@ -77,6 +81,8 @@ export interface SenderOtpChallenge {
   attempts: number;
   lockedUntil?: number;
   verifiedAt?: number;
+  verifiedExpiresAt?: number;
+  verificationTokenHash?: string;
 }
 
 export interface SignerTokenLookupResult {

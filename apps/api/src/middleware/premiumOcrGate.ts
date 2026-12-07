@@ -1,5 +1,31 @@
+import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from './errorHandler';
+
+function hasValidPremiumOcrToken(req: Request): boolean {
+  const configuredToken = (process.env.PREMIUM_OCR_TOKEN || '').trim();
+  if (configuredToken.length < 16) {
+    return false;
+  }
+
+  const headerToken = typeof req.headers['x-premium-token'] === 'string'
+    ? req.headers['x-premium-token'].trim()
+    : '';
+  const authHeader = typeof req.headers['authorization'] === 'string'
+    ? req.headers['authorization'].trim()
+    : '';
+  const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  const presented = headerToken || bearerToken;
+  if (!presented) {
+    return false;
+  }
+
+  const expectedDigest = crypto.createHash('sha256').update(configuredToken, 'utf8').digest();
+  const actualDigest = crypto.createHash('sha256').update(presented, 'utf8').digest();
+  return crypto.timingSafeEqual(expectedDigest, actualDigest);
+}
 
 /**
  * Middleware that gates OCR conversion requests behind a premium requirement
@@ -9,9 +35,8 @@ export function requirePremiumForOcr(req: Request, _res: Response, next: NextFun
   const mode = req.body?.mode;
   if (mode === 'ocr') {
     const ocrEnabledEnv = process.env.OCR_ENABLED === 'true';
-    const hasPremiumAuth = Boolean(req.headers['authorization'] || req.headers['x-premium-token']);
+    const hasPremiumAuth = hasValidPremiumOcrToken(req);
 
-    // Allow in test/dev if OCR_ENABLED is explicitly true or default dev/test, but if OCR_ENABLED is false in prod or no premium
     if (process.env.NODE_ENV === 'production' && !ocrEnabledEnv && !hasPremiumAuth) {
       throw new AppError(
         403,

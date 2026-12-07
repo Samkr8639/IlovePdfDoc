@@ -11,6 +11,7 @@ import {
 import { validatePowerPointFile, ValidatedPowerPointFile } from './validate';
 import { normalizePptx, NormalizePptxResult } from './normalize-pptx';
 import { postProcessPptPdf } from './post';
+import { sanitizeOdfArchive } from '../../utils/ooxml-security';
 
 export { checkLibreOffice, formatBytes, getSofficeBinary, validatePowerPointFile };
 
@@ -69,6 +70,8 @@ export async function convertPowerPointToPdf(
         `No slides were selected for export in '${originalname}'.`
       );
     }
+  } else if (validated.extension === '.odp') {
+    pptBuffer = await sanitizeOdfArchive(buffer, originalname, warnings);
   }
 
   // 3. Build impress_pdf_Export filter options JSON

@@ -1,4 +1,5 @@
 import { normalizeDocx } from './normalize-docx';
+import { sanitizeOdfArchive, sanitizeRtfBuffer } from '../../utils/ooxml-security';
 import * as path from 'path';
 import { AppError } from '../../middleware/errorHandler';
 import {
@@ -118,17 +119,18 @@ export async function convertWordToPdf(
   let fileBuffer = buffer;
   const ext = path.extname(originalname).toLowerCase() || '.docx';
 
-  // Apply DOCX table fidelity normalizer (resolves exact row height clipping in LibreOffice)
+  // Apply DOCX security & table fidelity normalizer (never silently fall back on malformed/bomb archives)
   if (ext === '.docx') {
-    try {
-      const norm = await normalizeDocx(fileBuffer);
-      fileBuffer = norm.buffer;
-      if (norm.fixes.exactToAtLeast > 0 || (norm.fixes.framesNormalized && norm.fixes.framesNormalized > 0)) {
-        warnings.push('Fixed-height table rows were adjusted so borders and shading display correctly.');
-      }
-    } catch {
-      // Fallback to original buffer if normalization fails
+    const norm = await normalizeDocx(fileBuffer, originalname);
+    fileBuffer = norm.buffer;
+    warnings.push(...norm.fixes.securityWarnings);
+    if (norm.fixes.exactToAtLeast > 0 || (norm.fixes.framesNormalized && norm.fixes.framesNormalized > 0)) {
+      warnings.push('Fixed-height table rows were adjusted so borders and shading display correctly.');
     }
+  } else if (ext === '.odt') {
+    fileBuffer = await sanitizeOdfArchive(fileBuffer, originalname, warnings);
+  } else if (ext === '.rtf') {
+    fileBuffer = sanitizeRtfBuffer(fileBuffer, warnings);
   }
 
   const filterString = options.output === 'pdfa'

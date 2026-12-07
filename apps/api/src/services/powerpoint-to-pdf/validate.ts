@@ -1,6 +1,7 @@
 import * as path from 'path';
 import JSZip from 'jszip';
 import { AppError } from '../../middleware/errorHandler';
+import { loadAndValidateSafeZip } from '../../utils/ooxml-security';
 
 export interface ValidatedPowerPointFile {
   buffer: Buffer;
@@ -93,73 +94,17 @@ export async function validatePowerPointFile(
 
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(buffer);
-  } catch {
-    throw new AppError(
-      415,
-      'UNSUPPORTED_FILE',
-      `The presentation archive '${originalname}' is corrupted or damaged.`
-    );
-  }
-
-  // 3. Zip bomb & path traversal guards
-  const entries = Object.keys(zip.files);
-  if (entries.length > MAX_ZIP_ENTRIES) {
-    throw new AppError(
-      413,
-      'FILE_TOO_COMPLEX',
-      `The archive '${originalname}' contains too many entries (${entries.length} > ${MAX_ZIP_ENTRIES}).`
-    );
-  }
-
-  let totalUncompressedSize = 0;
-  for (const entryName of entries) {
-    // Path traversal check
-    if (
-      entryName.includes('../') ||
-      entryName.includes('..\\') ||
-      path.isAbsolute(entryName) ||
-      entryName.startsWith('/') ||
-      entryName.startsWith('\\')
-    ) {
-      throw new AppError(
-        413,
-        'FILE_TOO_COMPLEX',
-        `Malicious path traversal entry detected in '${originalname}': '${entryName}'`
-      );
+    zip = await loadAndValidateSafeZip(buffer, originalname, {
+      maxUncompressedBytes: MAX_UNCOMPRESSED_SIZE_BYTES,
+      maxCompressionRatio: MAX_COMPRESSION_RATIO,
+      maxEntries: MAX_ZIP_ENTRIES,
+      rejectEncrypted: true
+    });
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'CORRUPTED_FILE') {
+      throw new AppError(415, 'UNSUPPORTED_FILE', err.message);
     }
-
-    const zipObj = zip.files[entryName];
-    if (zipObj && !zipObj.dir) {
-      const uncomp = (zipObj as any)._data?.uncompressedSize || 0;
-      totalUncompressedSize += uncomp;
-
-      const comp = (zipObj as any)._data?.compressedSize || 1;
-      if (comp > 0 && uncomp / comp > MAX_COMPRESSION_RATIO && uncomp > 10 * 1024 * 1024) {
-        throw new AppError(
-          413,
-          'FILE_TOO_COMPLEX',
-          `Suspicious compression ratio detected in '${originalname}'.`
-        );
-      }
-    }
-  }
-
-  if (totalUncompressedSize > MAX_UNCOMPRESSED_SIZE_BYTES) {
-    throw new AppError(
-      413,
-      'FILE_TOO_COMPLEX',
-      `The uncompressed size of '${originalname}' exceeds the safety limit of 500 MB.`
-    );
-  }
-
-  // 4. Check for Encrypted Documents
-  if (zip.file('EncryptedPackage') || zip.file('EncryptionInfo')) {
-    throw new AppError(
-      422,
-      'ENCRYPTED_DOCUMENT',
-      `The presentation '${originalname}' is password-encrypted and cannot be converted.`
-    );
+    throw err;
   }
 
   // Check OpenDocument (.odp)

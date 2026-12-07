@@ -74,6 +74,8 @@ export interface SignerSessionPayload {
   };
   isYourTurn: boolean;
   waitingOn?: string;
+  requiresOtp?: boolean;
+  otpVerified?: boolean;
   assignedFields: SignFieldElement[];
 }
 
@@ -90,6 +92,8 @@ export interface CompletedFieldSubmission {
 export class SignRequestService {
   private readonly baseUrl = environment.apiBaseUrl || '/api/v1';
   private csrfToken: string | null = null;
+  private senderOtpToken: string | null = null;
+  private signerOtpToken: string | null = null;
 
   async getFeatures(signal?: AbortSignal): Promise<ApiFeaturesData> {
     if (!SIGN_PDF_FEATURES.requestSignatures) {
@@ -124,6 +128,7 @@ export class SignRequestService {
   async getSignerSession(token: string, signal?: AbortSignal): Promise<SignerSessionPayload> {
     const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}`, {
       credentials: 'include',
+      headers: this.signerOtpToken ? { 'x-signer-otp-token': this.signerOtpToken } : undefined,
       signal
     });
     if (!res.ok) {
@@ -133,9 +138,54 @@ export class SignRequestService {
     return json.data;
   }
 
+  async startSignerOtp(
+    token: string,
+    signal?: AbortSignal
+  ): Promise<{ sent: boolean; expiresInSeconds: number }> {
+    const csrf = await this.ensureCsrfToken(signal);
+    const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}/otp/start`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: csrf ? { 'x-csrf-token': csrf } : undefined,
+      signal
+    });
+    if (!res.ok) {
+      throw new Error(await this.extractErrorMessage(res, 'Failed to send verification code.'));
+    }
+    const json = (await res.json()) as ApiResponse<{ sent: boolean; expiresInSeconds: number }>;
+    return json.data;
+  }
+
+  async verifySignerOtp(
+    token: string,
+    code: string,
+    signal?: AbortSignal
+  ): Promise<{ verified: boolean; signerOtpToken?: string }> {
+    const csrf = await this.ensureCsrfToken(signal);
+    const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}/otp/verify`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'x-csrf-token': csrf } : {})
+      },
+      body: JSON.stringify({ code }),
+      signal
+    });
+    if (!res.ok) {
+      throw new Error(await this.extractErrorMessage(res, 'Invalid verification code.'));
+    }
+    const json = (await res.json()) as ApiResponse<{ verified: boolean; signerOtpToken?: string }>;
+    if (json.data?.signerOtpToken) {
+      this.signerOtpToken = json.data.signerOtpToken;
+    }
+    return json.data;
+  }
+
   async fetchSignerPdfBytes(token: string, signal?: AbortSignal): Promise<Uint8Array> {
     const res = await fetch(`${this.baseUrl}/sign/t/${encodeURIComponent(token)}/document`, {
       credentials: 'include',
+      headers: this.signerOtpToken ? { 'x-signer-otp-token': this.signerOtpToken } : undefined,
       signal
     });
     if (!res.ok) {
@@ -155,7 +205,8 @@ export class SignRequestService {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...(csrf ? { 'x-csrf-token': csrf } : {})
+        ...(csrf ? { 'x-csrf-token': csrf } : {}),
+        ...(this.signerOtpToken ? { 'x-signer-otp-token': this.signerOtpToken } : {})
       },
       body: JSON.stringify(payload),
       signal
@@ -212,7 +263,7 @@ export class SignRequestService {
     email: string,
     code: string,
     signal?: AbortSignal
-  ): Promise<{ verified: boolean }> {
+  ): Promise<{ verified: boolean; verificationToken?: string }> {
     const csrf = await this.ensureCsrfToken(signal);
     const res = await fetch(`${this.baseUrl}/sign/sender/verify-confirm`, {
       method: 'POST',
@@ -227,7 +278,10 @@ export class SignRequestService {
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Invalid verification code.'));
     }
-    const json = (await res.json()) as ApiResponse<{ verified: boolean }>;
+    const json = (await res.json()) as ApiResponse<{ verified: boolean; verificationToken?: string }>;
+    if (json.data?.verificationToken) {
+      this.senderOtpToken = json.data.verificationToken;
+    }
     return json.data;
   }
 
@@ -241,10 +295,13 @@ export class SignRequestService {
     const form = new FormData();
     form.append('file', new Blob([pdfBytes.slice(0).buffer], { type: 'application/pdf' }), filename);
     form.append('payload', JSON.stringify(payload));
+    const headers: Record<string, string> = {};
+    if (csrf) headers['x-csrf-token'] = csrf;
+    if (this.senderOtpToken) headers['x-sender-otp-token'] = this.senderOtpToken;
     const res = await fetch(`${this.baseUrl}/sign/requests`, {
       method: 'POST',
       credentials: 'include',
-      headers: csrf ? { 'x-csrf-token': csrf } : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
       body: form,
       signal
     });

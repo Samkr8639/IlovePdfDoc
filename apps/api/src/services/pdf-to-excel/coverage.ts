@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { sanitizeFormulaInjection } from './build';
 
 /**
  * Normalises text into an array of lowercase alphanumeric words/tokens.
@@ -163,7 +164,7 @@ export async function applyCoverageGuard(
 
       for (const line of pageBlock.lines) {
         const row = textSheet.getRow(nextRow++);
-        row.getCell(1).value = line;
+        row.getCell(1).value = sanitizeFormulaInjection(line);
         row.getCell(1).alignment = { wrapText: true };
       }
       nextRow++; // space after page

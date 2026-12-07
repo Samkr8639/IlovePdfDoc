@@ -1,6 +1,11 @@
-import JSZip from 'jszip';
+import {
+  loadAndValidateSafeZip,
+  sanitizeRelationshipsXml,
+  stripActiveOoxmlParts
+} from '../../utils/ooxml-security';
 
 const TR_HEIGHT = /<w:trHeight\b[^>]*\/?>/g;
+const DANGEROUS_WORD_FIELD_RE = /\b(?:INCLUDETEXT|INCLUDEPICTURE|IMPORT|LINK|DDE|DDEAUTO|RD|DATABASE)\b/i;
 
 export interface NormalizeResult {
   buffer: Buffer;
@@ -8,27 +13,53 @@ export interface NormalizeResult {
     exactToAtLeast: number;
     framesNormalized: number;
     partsChanged: string[];
+    securityWarnings: string[];
   };
 }
 
 /**
- * Normalizes DOCX XML for LibreOffice conversion fidelity:
- * 1. Standard tables: LibreOffice clips cell borders and shading to row height when
- *    a row has <w:trHeight w:hRule="exact">, even though text overflows -> switch to w:hRule="atLeast".
- * 2. Absolute-frame tables/lines: Documents using <w:framePr> with empty content and collapsed
- *    line spacing (w:line="20") cause LibreOffice to collapse the frame height to ~5.7 pt -> expand
- *    the line spacing to match w:h so borders and shading render at their full height (42 pt, 26 pt, etc.).
+ * Normalizes and sanitizes DOCX XML for LibreOffice conversion fidelity & security:
+ * 1. Validates safe uncompressed size & archive entries against ZIP bombs.
+ * 2. Strips VBA macros, OLE/ActiveX/external relationships (file://, UNC, etc.), and dangerous fields
+ *    (INCLUDETEXT, INCLUDEPICTURE, DDE, LINK, subDoc, attachedTemplate).
+ * 3. Resolves exact table row heights and collapsed frames for LibreOffice rendering fidelity.
  */
-export async function normalizeDocx(input: Buffer): Promise<NormalizeResult> {
-  const zip = await JSZip.loadAsync(input);
+export async function normalizeDocx(input: Buffer, originalname = 'document.docx'): Promise<NormalizeResult> {
+  const zip = await loadAndValidateSafeZip(input, originalname, {
+    maxUncompressedBytes: 300 * 1024 * 1024,
+    maxCompressionRatio: 100,
+    rejectEncrypted: true
+  });
+  const securityWarnings: string[] = [];
   const fixes = {
     exactToAtLeast: 0,
     framesNormalized: 0,
-    partsChanged: [] as string[]
+    partsChanged: [] as string[],
+    securityWarnings
   };
 
+  stripActiveOoxmlParts(zip, 'word', securityWarnings);
+
+  // Strip customXml bindings & sanitize all .rels files
+  for (const name of Object.keys(zip.files)) {
+    if (name.startsWith('customXml/')) {
+      zip.remove(name);
+      continue;
+    }
+    if (name.endsWith('.rels')) {
+      const relFile = zip.file(name);
+      if (!relFile || relFile.dir) continue;
+      const rawRels = await relFile.async('text');
+      const cleaned = sanitizeRelationshipsXml(rawRels, securityWarnings);
+      if (cleaned.changed) {
+        zip.file(name, cleaned.xml);
+        fixes.partsChanged.push(name);
+      }
+    }
+  }
+
   const parts = Object.keys(zip.files).filter((n) =>
-    /^word\/(document|header\d*|footer\d*|footnotes|endnotes|styles)\.xml$/.test(n)
+    /^word\/(document|header\d*|footer\d*|footnotes|endnotes|styles|settings)\.xml$/.test(n)
   );
 
   for (const name of parts) {
@@ -36,6 +67,29 @@ export async function normalizeDocx(input: Buffer): Promise<NormalizeResult> {
     if (!file) continue;
     let xml = await file.async('string');
     let changed = 0;
+
+    // Neutralize external template / subdocument / file links and dangerous field instructions
+    xml = xml.replace(/<(w:attachedTemplate|w:subDoc)\b[^>]*\/?>/gi, () => {
+      changed++;
+      securityWarnings.push('Removed external Word template or subdocument link for security.');
+      return '';
+    });
+    xml = xml.replace(/<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>/gi, (full, inner: string) => {
+      if (DANGEROUS_WORD_FIELD_RE.test(inner) || /(?:file:|smb:|\\\\)/i.test(inner)) {
+        changed++;
+        securityWarnings.push('Neutralized unsafe Word field instruction.');
+        return '<w:instrText></w:instrText>';
+      }
+      return full;
+    });
+    xml = xml.replace(/\bw:instr="([^"]*)"/gi, (full, inner: string) => {
+      if (DANGEROUS_WORD_FIELD_RE.test(inner) || /(?:file:|smb:|\\\\)/i.test(inner)) {
+        changed++;
+        securityWarnings.push('Neutralized unsafe simple Word field instruction.');
+        return 'w:instr=""';
+      }
+      return full;
+    });
 
     // 1. Table rows: switch exact heights to atLeast
     xml = xml.replace(TR_HEIGHT, (tag) => {

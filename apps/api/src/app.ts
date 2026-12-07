@@ -23,6 +23,9 @@ import { openApiSpec } from './docs/openapi';
 export function createApp(): Express {
   const app = express();
 
+  // Respect single reverse-proxy hop (e.g. serve-prod / nginx / LB) for accurate req.ip & rate limiting
+  app.set('trust proxy', 1);
+
   // Security Middleware
   app.use(
     helmet({
@@ -52,7 +55,16 @@ export function createApp(): Express {
             },
       credentials: true,
       methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'x-csrf-token', 'x-sender-token'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'x-request-id',
+        'x-csrf-token',
+        'x-sender-token',
+        'x-sender-otp-token',
+        'x-signer-otp-token',
+        'x-premium-token'
+      ],
       exposedHeaders: ['X-Signer-CN', 'X-Signer-Issuer', 'Content-Disposition']
     })
   );

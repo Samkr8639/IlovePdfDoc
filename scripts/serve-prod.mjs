@@ -36,6 +36,12 @@ const server = http.createServer((req, res) => {
   // Proxy /api requests to backend API server at port 4000
   if (req.url && req.url.startsWith('/api')) {
     const headers = { ...req.headers };
+    const remoteIp = req.socket?.remoteAddress || '';
+    const prevForwardedFor = typeof headers['x-forwarded-for'] === 'string' ? headers['x-forwarded-for'] : '';
+    if (remoteIp) {
+      headers['x-forwarded-for'] = prevForwardedFor ? `${prevForwardedFor}, ${remoteIp}` : remoteIp;
+    }
+    headers['x-forwarded-proto'] = req.socket?.encrypted ? 'https' : 'http';
     headers['x-forwarded-host'] = req.headers['host'] || 'localhost';
     headers['host'] = '127.0.0.1:4000';
 
@@ -68,11 +74,27 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const urlPath = req.url.split('?')[0];
-  let filePath = path.join(DIST_DIR, decodeURIComponent(urlPath));
+  const rawUrlPath = (req.url || '/').split('?')[0];
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(rawUrlPath);
+  } catch {
+    res.statusCode = 400;
+    res.end('Bad Request');
+    return;
+  }
 
-  // Security check: ensure filePath is inside DIST_DIR
-  if (!filePath.startsWith(DIST_DIR)) {
+  if (decodedPath.includes('\0')) {
+    res.statusCode = 400;
+    res.end('Bad Request');
+    return;
+  }
+
+  const resolvedDist = path.resolve(DIST_DIR);
+  let filePath = path.resolve(resolvedDist, decodedPath.replace(/^[/\\]+/, ''));
+
+  // Security check: ensure filePath stays strictly inside resolvedDist
+  if (filePath !== resolvedDist && !filePath.startsWith(resolvedDist + path.sep)) {
     res.statusCode = 403;
     res.end('Forbidden');
     return;

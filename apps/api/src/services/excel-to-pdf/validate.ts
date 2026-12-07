@@ -1,6 +1,7 @@
 import * as path from 'path';
 import JSZip from 'jszip';
 import { AppError } from '../../middleware/errorHandler';
+import { loadAndValidateSafeZip } from '../../utils/ooxml-security';
 
 export interface ValidatedExcelFile {
   buffer: Buffer;
@@ -121,72 +122,17 @@ export async function validateSpreadsheetFile(
 
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(buffer);
-  } catch {
-    throw new AppError(
-      415,
-      'UNSUPPORTED_FILE',
-      `The archive of '${originalname}' is corrupted or damaged.`
-    );
-  }
-
-  // ZIP BOMB & Path Traversal Guard
-  const entries = Object.keys(zip.files);
-  if (entries.length > MAX_ZIP_ENTRIES) {
-    throw new AppError(
-      413,
-      'FILE_TOO_COMPLEX',
-      `The document '${originalname}' contains too many internal components (${entries.length}).`
-    );
-  }
-
-  let totalUncompressed = 0;
-  for (const entryName of entries) {
-    // Path traversal check
-    if (
-      entryName.includes('../') ||
-      entryName.includes('..\\') ||
-      path.isAbsolute(entryName)
-    ) {
-      throw new AppError(
-        413,
-        'FILE_TOO_COMPLEX',
-        `The document '${originalname}' contains forbidden path traversal entries.`
-      );
+    zip = await loadAndValidateSafeZip(buffer, originalname, {
+      maxUncompressedBytes: MAX_UNCOMPRESSED_SIZE_BYTES,
+      maxCompressionRatio: MAX_COMPRESSION_RATIO,
+      maxEntries: MAX_ZIP_ENTRIES,
+      rejectEncrypted: true
+    });
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'CORRUPTED_FILE') {
+      throw new AppError(415, 'UNSUPPORTED_FILE', err.message);
     }
-
-    const zipObj = zip.files[entryName];
-    if (zipObj && (zipObj as any)._data) {
-      const uncomp = (zipObj as any)._data.uncompressedSize || 0;
-      const comp = (zipObj as any)._data.compressedSize || 1;
-      totalUncompressed += uncomp;
-
-      if (comp > 0 && uncomp / comp > MAX_COMPRESSION_RATIO && uncomp > 1024 * 1024) {
-        throw new AppError(
-          413,
-          'FILE_TOO_COMPLEX',
-          `The document '${originalname}' contains an excessively compressed component (potential decompression bomb).`
-        );
-      }
-    }
-  }
-
-  if (totalUncompressed > MAX_UNCOMPRESSED_SIZE_BYTES) {
-    throw new AppError(
-      413,
-      'FILE_TOO_COMPLEX',
-      `The uncompressed size of '${originalname}' exceeds the safety limit (300MB).`
-    );
-  }
-
-  // Encryption Check:
-  // OOXML EncryptionInfo / EncryptedPackage
-  if (zip.file('EncryptionInfo') || zip.file('EncryptedPackage')) {
-    throw new AppError(
-      422,
-      'ENCRYPTED_DOCUMENT',
-      `The file '${originalname}' is encrypted and cannot be converted without a password.`
-    );
+    throw err;
   }
 
   // ODS Encryption check (META-INF/manifest.xml containing manifest:encryption-data)
@@ -246,6 +192,7 @@ export async function validateSpreadsheetFile(
   }
 
   // Estimate total cell count from worksheet dimension tags
+  const entries = Object.keys(zip.files);
   let totalEstimatedCells = 0;
   for (const entryName of entries) {
     if (entryName.startsWith('xl/worksheets/sheet') && entryName.endsWith('.xml')) {

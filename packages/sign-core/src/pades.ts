@@ -193,12 +193,24 @@ export function extractPdfSignaturePayload(pdfBytes: Uint8Array): {
     Number(brMatch[4])
   ];
 
+  if (
+    byteRange.some((n) => !Number.isSafeInteger(n) || n < 0) ||
+    byteRange[0] + byteRange[1] > byteRange[2] ||
+    byteRange[2] + byteRange[3] > pdfBytes.length ||
+    byteRange[1] + byteRange[3] > pdfBytes.length
+  ) {
+    throw new Error('Invalid or out-of-bounds /ByteRange values in PDF.');
+  }
+
   // Locate `<...>` immediately between end of range 1 and start of range 2
-  const hexSlice = text.slice(byteRange[1], byteRange[2]).trim();
+  const hexSlice = text.slice(byteRange[0] + byteRange[1], byteRange[2]).trim();
   if (!hexSlice.startsWith('<') || !hexSlice.endsWith('>')) {
     throw new Error('Malformed /Contents hex slice between /ByteRange bounds.');
   }
   const hexBody = hexSlice.slice(1, -1).replace(/\s+/g, '');
+  if (hexBody.length < 4 || hexBody.length % 2 !== 0) {
+    throw new Error('Malformed /Contents hex payload length.');
+  }
   const rawDer = new Uint8Array(hexBody.length / 2);
   for (let i = 0; i < rawDer.length; i++) {
     rawDer[i] = parseInt(hexBody.slice(i * 2, i * 2 + 2), 16);
@@ -206,13 +218,18 @@ export function extractPdfSignaturePayload(pdfBytes: Uint8Array): {
 
   // Trim trailing zero-padding from ASN.1 SEQUENCE outer DER length
   let derLen = rawDer.length;
-  if (rawDer[0] === 0x30) {
+  if (rawDer.length >= 2 && rawDer[0] === 0x30) {
     if ((rawDer[1] & 0x80) === 0) {
       derLen = 2 + rawDer[1];
     } else {
       const octs = rawDer[1] & 0x7f;
+      if (octs === 0 || octs > 4 || 2 + octs > rawDer.length) {
+        throw new Error('Malformed ASN.1 DER length in PDF signature.');
+      }
       let contentLen = 0;
-      for (let i = 0; i < octs; i++) contentLen = (contentLen << 8) | rawDer[2 + i];
+      for (let i = 0; i < octs; i++) {
+        contentLen = contentLen * 256 + rawDer[2 + i];
+      }
       derLen = 2 + octs + contentLen;
     }
   }

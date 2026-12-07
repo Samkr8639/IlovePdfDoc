@@ -97,7 +97,12 @@ function parseCookies(header?: string): Map<string, string> {
     if (idx <= 0) continue;
     const k = part.slice(0, idx).trim();
     const v = part.slice(idx + 1).trim();
-    if (k) out.set(k, decodeURIComponent(v));
+    if (!k) continue;
+    try {
+      out.set(k, decodeURIComponent(v));
+    } catch {
+      out.set(k, v);
+    }
   }
   return out;
 }
@@ -145,6 +150,30 @@ function getSenderToken(req: Request): string {
   if (typeof header === 'string' && header.trim()) return header.trim();
   if (typeof req.query?.senderToken === 'string') return req.query.senderToken.trim();
   return '';
+}
+
+function getSenderOtpToken(req: Request): string {
+  const headerToken = req.headers['x-sender-otp-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) {
+    return headerToken.trim();
+  }
+  const cookieToken = parseCookies(req.headers.cookie).get('pt_sender_otp');
+  if (cookieToken && cookieToken.trim()) {
+    return cookieToken.trim();
+  }
+  if (typeof req.body?.verificationToken === 'string' && req.body.verificationToken.trim()) {
+    return req.body.verificationToken.trim();
+  }
+  return '';
+}
+
+function getSignerOtpToken(req: Request): string {
+  const headerToken = req.headers['x-signer-otp-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) {
+    return headerToken.trim();
+  }
+  const cookieToken = parseCookies(req.headers.cookie).get('pt_signer_otp');
+  return cookieToken ? cookieToken.trim() : '';
 }
 
 export const signRouter = Router();
@@ -222,6 +251,13 @@ signRouter.post('/sender/verify-start', signOtpRateLimiter, csrfProtection, asyn
 signRouter.post('/sender/verify-confirm', signOtpRateLimiter, csrfProtection, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await signWorkflow.verifySenderOtp(req.body?.email, req.body?.code);
+    res.cookie('pt_sender_otp', result.verificationToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 15 * 60 * 1000,
+      path: '/'
+    });
     res.json({ success: true, data: result, meta: { timestamp: new Date().toISOString() } });
   } catch (err) {
     next(err);
@@ -250,12 +286,13 @@ signRouter.post(
       }
 
       const requireOtp = req.headers['x-require-sender-otp'] === 'true' || process.env.SIGN_REQUIRE_SENDER_OTP === 'true';
+      const senderOtpToken = getSenderOtpToken(req);
       const result = await signWorkflow.createAndSendRequest(
         req.file.buffer,
         req.file.originalname,
         rawPayload,
         getClientMeta(req),
-        { requireVerifiedSenderOtp: requireOtp }
+        { requireVerifiedSenderOtp: requireOtp, senderOtpToken }
       );
 
       res.status(201).json({
@@ -328,10 +365,29 @@ signRouter.get('/requests/:id/certificate', async (req: Request, res: Response, 
 
 signRouter.post('/gdpr/export', csrfProtection, async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const senderToken = getSenderToken(req);
+    const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+    if (requestId && senderToken) {
+      const item = await signWorkflow.exportSingleRequestData(requestId, senderToken);
+      res.json({ success: true, data: { items: [item] }, meta: { timestamp: new Date().toISOString() } });
+      return;
+    }
+
     const email = String(req.body?.email || '').trim().toLowerCase();
     if (!email) {
       throw new AppError(SIGN_ERROR_CODES.INVALID_EMAIL.status, SIGN_ERROR_CODES.INVALID_EMAIL.code, 'Email is required.');
     }
+
+    const otpToken = getSenderOtpToken(req);
+    const verified = await signWorkflow.verifyAndConsumeSenderOtpProof(email, otpToken, true);
+    if (!verified) {
+      throw new AppError(
+        SIGN_ERROR_CODES.OTP_INVALID.status,
+        SIGN_ERROR_CODES.OTP_INVALID.code,
+        'Verify your email via OTP or provide a valid sender access token before exporting personal data.'
+      );
+    }
+
     const items = await signWorkflow.exportSenderData(email);
     res.json({ success: true, data: { items }, meta: { timestamp: new Date().toISOString() } });
   } catch (err) {
@@ -348,12 +404,41 @@ signRouter.delete('/gdpr/requests/:id', csrfProtection, async (req: Request, res
   }
 });
 
-/** Signer session & actions (token in URL path, brute-force rate limited). */
+/** Signer session, OTP challenge & actions (token in URL path, brute-force rate limited). */
+signRouter.post('/t/:token/otp/start', signOtpRateLimiter, csrfProtection, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    const data = await signWorkflow.startSignerOtp(String(req.params.token));
+    res.json({ success: true, data, meta: { timestamp: new Date().toISOString() } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+signRouter.post('/t/:token/otp/verify', signOtpRateLimiter, csrfProtection, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    const data = await signWorkflow.verifySignerOtp(String(req.params.token), req.body?.code);
+    res.cookie('pt_signer_otp', data.signerOtpToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 4 * 60 * 60 * 1000,
+      path: '/'
+    });
+    res.json({ success: true, data, meta: { timestamp: new Date().toISOString() } });
+  } catch (err) {
+    next(err);
+  }
+});
+
 signRouter.get('/t/:token', signTokenRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'no-store');
-    const data = await signWorkflow.getSignerSession(String(req.params.token), getClientMeta(req));
+    const data = await signWorkflow.getSignerSession(String(req.params.token), getClientMeta(req), getSignerOtpToken(req));
     res.json({ success: true, data, meta: { timestamp: new Date().toISOString() } });
   } catch (err) {
     next(err);
@@ -364,7 +449,7 @@ signRouter.get('/t/:token/document', signTokenRateLimiter, async (req: Request, 
   try {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'no-store');
-    const doc = await signWorkflow.getSignerPdfBytes(String(req.params.token), getClientMeta(req));
+    const doc = await signWorkflow.getSignerPdfBytes(String(req.params.token), getClientMeta(req), getSignerOtpToken(req));
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${doc.filename.replace(/"/g, '')}"`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -376,7 +461,7 @@ signRouter.get('/t/:token/document', signTokenRateLimiter, async (req: Request, 
 
 signRouter.post('/t/:token/complete', signTokenRateLimiter, csrfProtection, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await signWorkflow.completeSigner(String(req.params.token), req.body, getClientMeta(req));
+    const data = await signWorkflow.completeSigner(String(req.params.token), req.body, getClientMeta(req), getSignerOtpToken(req));
     res.json({ success: true, data, meta: { timestamp: new Date().toISOString() } });
   } catch (err) {
     next(err);

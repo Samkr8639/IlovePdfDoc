@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { z } from 'zod';
 import {
   AuditLogEntry,
   CreateSignRequestInput,
@@ -23,7 +24,7 @@ import {
   hashSecretToken,
   sha256Hex
 } from './crypto';
-import { buildCompletionEmail, buildSignerInviteEmail } from './email-templates';
+import { buildCompletionEmail, buildSignerInviteEmail, escapeHtml, sanitiseHeaderValue } from './email-templates';
 import {
   DocumentStorage,
   EmailService,
@@ -38,10 +39,58 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const COMPLETED_RETENTION_MS = 30 * DAY_MS;
 const INACTIVE_RETENTION_MS = 14 * DAY_MS;
 const SENDER_OTP_TTL_MS = 10 * 60 * 1000;
+const SENDER_OTP_VERIFIED_TTL_MS = 15 * 60 * 1000;
+const SIGNER_OTP_TTL_MS = 10 * 60 * 1000;
+const SIGNER_OTP_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
+const MAX_PNG_SIGNATURE_BYTES = 1_500_000;
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const SENDER_HOURLY_QUOTA = 10;
 const SENDER_DAILY_QUOTA = 50;
 const DEFAULT_SIGNER_COLORS = ['#0F766E', '#14213D', '#0284C7', '#D97706', '#7C3AED', '#DC2626', '#059669', '#4F46E5', '#C54E37', '#0369A1'];
+
+const CompleteSignerBodySchema = z.object({
+  consentGiven: z.literal(true),
+  completedFields: z
+    .array(
+      z.object({
+        fieldId: z.string().min(1).max(64),
+        imageDataUrl: z.string().max(2_200_000).optional(),
+        text: z.string().max(10_000).optional(),
+        checked: z.boolean().optional()
+      })
+    )
+    .max(500)
+    .default([])
+});
+
+type TrackedFieldElement = SignFieldElement & { completedBySignerId?: string };
+
+function assertValidPngDataUrl(dataUrl: string): void {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec((dataUrl || '').trim());
+  if (!match) {
+    throw new AppError(
+      SIGN_ERROR_CODES.INVALID_OPTIONS.status,
+      SIGN_ERROR_CODES.INVALID_OPTIONS.code,
+      'Signature image must be a valid base64 PNG data URL.'
+    );
+  }
+  const decoded = Buffer.from(match[1], 'base64');
+  if (decoded.length < PNG_MAGIC.length || decoded.length > MAX_PNG_SIGNATURE_BYTES) {
+    throw new AppError(
+      SIGN_ERROR_CODES.INVALID_OPTIONS.status,
+      SIGN_ERROR_CODES.INVALID_OPTIONS.code,
+      'Signature image size is out of allowed bounds.'
+    );
+  }
+  if (!decoded.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) {
+    throw new AppError(
+      SIGN_ERROR_CODES.INVALID_OPTIONS.status,
+      SIGN_ERROR_CODES.INVALID_OPTIONS.code,
+      'Signature image payload is not a valid PNG binary.'
+    );
+  }
+}
 
 export interface RequestClientMeta {
   ip?: string;
@@ -129,7 +178,7 @@ export class SignWorkflowService {
     };
   }
 
-  async verifySenderOtp(rawEmail: string, code: string): Promise<{ verified: boolean }> {
+  async verifySenderOtp(rawEmail: string, code: string): Promise<{ verified: boolean; verificationToken: string }> {
     const email = (rawEmail || '').trim().toLowerCase();
     const challenge = await this.repo.getOtpChallenge(email);
     if (!challenge) {
@@ -156,11 +205,47 @@ export class SignWorkflowService {
       throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Invalid verification code.');
     }
 
+    const nowMs = Date.now();
+    const verificationToken = generateToken256();
     await this.repo.saveOtpChallenge({
       ...challenge,
-      verifiedAt: Date.now()
+      verifiedAt: nowMs,
+      verifiedExpiresAt: nowMs + SENDER_OTP_VERIFIED_TTL_MS,
+      verificationTokenHash: hashSecretToken(verificationToken, 'sender-otp-session')
     });
-    return { verified: true };
+    return { verified: true, verificationToken };
+  }
+
+  async verifyAndConsumeSenderOtpProof(
+    rawEmail: string,
+    rawToken?: string,
+    consume = true
+  ): Promise<boolean> {
+    const email = (rawEmail || '').trim().toLowerCase();
+    const token = (rawToken || '').trim();
+    if (!email || !token) return false;
+
+    const challenge = await this.repo.getOtpChallenge(email);
+    if (!challenge || !challenge.verifiedAt || !challenge.verificationTokenHash) {
+      return false;
+    }
+    if (!challenge.verifiedExpiresAt || Date.now() > challenge.verifiedExpiresAt) {
+      return false;
+    }
+    const presentedHash = hashSecretToken(token, 'sender-otp-session');
+    if (!constantTimeEqualHex(presentedHash, challenge.verificationTokenHash)) {
+      return false;
+    }
+
+    if (consume) {
+      await this.repo.saveOtpChallenge({
+        ...challenge,
+        verifiedAt: undefined,
+        verifiedExpiresAt: undefined,
+        verificationTokenHash: undefined
+      });
+    }
+    return true;
   }
 
   /* =========================================================================
@@ -172,7 +257,7 @@ export class SignWorkflowService {
     originalFilename: string,
     rawPayload: unknown,
     meta: RequestClientMeta = {},
-    options: { requireVerifiedSenderOtp?: boolean; includeTestLinks?: boolean } = {}
+    options: { requireVerifiedSenderOtp?: boolean; senderOtpToken?: string; includeTestLinks?: boolean } = {}
   ): Promise<CreateRequestResult> {
     const parsed = CreateSignRequestSchema.safeParse(rawPayload);
     if (!parsed.success) {
@@ -185,11 +270,13 @@ export class SignWorkflowService {
       throw new AppError(SIGN_ERROR_CODES.TOO_MANY_SIGNERS.status, SIGN_ERROR_CODES.TOO_MANY_SIGNERS.code, `Maximum ${SIGN_PDF_LIMITS.maxSigners} signers allowed.`);
     }
 
-    // Enforce sender email verification when configured
-    const otpChallenge = await this.repo.getOtpChallenge(input.senderEmail);
-    const senderVerified = Boolean(otpChallenge?.verifiedAt);
-    if (options.requireVerifiedSenderOtp && !senderVerified) {
-      throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Verify sender email via OTP before sending signature requests.');
+    // Enforce sender email verification via bound, expiring OTP proof token when configured
+    let senderVerified = false;
+    if (options.requireVerifiedSenderOtp) {
+      senderVerified = await this.verifyAndConsumeSenderOtpProof(input.senderEmail, options.senderOtpToken, true);
+      if (!senderVerified) {
+        throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Verify sender email via OTP before sending signature requests.');
+      }
     }
 
     // Per-sender quota checks (10/hr, 50/day)
@@ -396,9 +483,95 @@ export class SignWorkflowService {
     return { isYourTurn: true };
   }
 
-  async getSignerSession(token: string, meta: RequestClientMeta = {}) {
+  private isSignerOtpVerified(signer: SignerRecord, signerOtpToken?: string): boolean {
+    const clean = (signerOtpToken || '').trim();
+    if (!clean || !signer.otpSessionHash || !signer.otpVerifiedAt) return false;
+    if (Date.now() - signer.otpVerifiedAt > SIGNER_OTP_SESSION_TTL_MS) return false;
+    return constantTimeEqualHex(hashSecretToken(clean, 'signer-otp-session'), signer.otpSessionHash);
+  }
+
+  async startSignerOtp(token: string): Promise<{ sent: boolean; expiresInSeconds: number; _devOtpCode?: string }> {
+    const { req, signer } = await this.resolveActiveSignerByToken(token);
+    if (signer.otpLockedUntil && Date.now() < signer.otpLockedUntil) {
+      throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Too many invalid attempts. Request a new code later.');
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = hashSecretToken(`${signer.id}:${code}`, 'signer-otp');
+    const safeTitle = sanitiseHeaderValue(req.title, 120) || 'Document';
+
+    await this.repo.withRequestLock(req.id, async (latest) => {
+      if (!latest) return;
+      const target = latest.signers.find((s) => s.id === signer.id);
+      if (!target) return;
+      target.otpCodeHash = codeHash;
+      target.otpExpiresAt = Date.now() + SIGNER_OTP_TTL_MS;
+      target.otpAttempts = 0;
+      target.otpLockedUntil = undefined;
+      await this.repo.updateRequest(latest);
+    });
+
+    await this.email.send({
+      to: signer.email,
+      subject: `Verification code to sign: ${safeTitle}`,
+      text: `Your signing verification code is ${code}. It expires in 10 minutes.`,
+      html: `<p>Your verification code for <strong>${escapeHtml(safeTitle)}</strong> is <strong>${code}</strong>. It expires in 10 minutes.</p>`
+    });
+
+    return {
+      sent: true,
+      expiresInSeconds: SIGNER_OTP_TTL_MS / 1000,
+      ...(process.env.NODE_ENV === 'test' ? { _devOtpCode: code } : {})
+    };
+  }
+
+  async verifySignerOtp(token: string, code: string): Promise<{ verified: boolean; signerOtpToken: string }> {
+    const initial = await this.resolveActiveSignerByToken(token);
+
+    return this.repo.withRequestLock(initial.req.id, async (latest) => {
+      if (!latest) {
+        throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signing request not found.');
+      }
+      const signer = latest.signers.find((s) => s.id === initial.signer.id);
+      if (!signer) {
+        throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signer not found.');
+      }
+      if (signer.otpLockedUntil && Date.now() < signer.otpLockedUntil) {
+        throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Too many invalid attempts. Request a new code later.');
+      }
+      if (!signer.otpCodeHash || !signer.otpExpiresAt || Date.now() > signer.otpExpiresAt) {
+        throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'No active verification code found or code expired.');
+      }
+
+      const expected = hashSecretToken(`${signer.id}:${(code || '').trim()}`, 'signer-otp');
+      if (!constantTimeEqualHex(expected, signer.otpCodeHash)) {
+        signer.otpAttempts = (signer.otpAttempts || 0) + 1;
+        if (signer.otpAttempts >= MAX_OTP_ATTEMPTS) {
+          signer.otpLockedUntil = Date.now() + 15 * 60 * 1000;
+        }
+        await this.repo.updateRequest(latest);
+        if (signer.otpAttempts >= MAX_OTP_ATTEMPTS) {
+          throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Verification locked after 5 failed attempts.');
+        }
+        throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Invalid verification code.');
+      }
+
+      const signerOtpToken = generateToken256();
+      signer.otpVerifiedAt = Date.now();
+      signer.otpSessionHash = hashSecretToken(signerOtpToken, 'signer-otp-session');
+      signer.otpCodeHash = undefined;
+      signer.otpExpiresAt = undefined;
+      signer.otpAttempts = 0;
+      await this.repo.updateRequest(latest);
+
+      return { verified: true, signerOtpToken };
+    });
+  }
+
+  async getSignerSession(token: string, meta: RequestClientMeta = {}, signerOtpToken?: string) {
     const { req, signer } = await this.resolveActiveSignerByToken(token);
     const turn = this.computeWaitingOn(req, signer);
+    const otpVerified = !req.requireSignerOtp || this.isSignerOtpVerified(signer, signerOtpToken);
 
     // Record 'opened' event atomically
     await this.repo.withRequestLock(req.id, async (latest) => {
@@ -424,12 +597,14 @@ export class SignWorkflowService {
     return {
       requestId: req.id,
       title: req.title,
-      message: req.message,
+      message: otpVerified ? req.message : '',
       senderName: req.senderName,
       expiresAt: req.expiresAt,
       order: req.order,
       pageCount: req.pageCount,
       pagesMeta: req.pagesMeta,
+      requiresOtp: req.requireSignerOtp,
+      otpVerified,
       signer: {
         id: signer.id,
         name: signer.name,
@@ -439,11 +614,11 @@ export class SignWorkflowService {
       },
       isYourTurn: turn.isYourTurn,
       waitingOn: turn.waitingOn,
-      assignedFields: turn.isYourTurn ? assignedFields : []
+      assignedFields: turn.isYourTurn && otpVerified ? assignedFields : []
     };
   }
 
-  async getSignerPdfBytes(token: string, meta: RequestClientMeta = {}): Promise<{ bytes: Buffer; filename: string }> {
+  async getSignerPdfBytes(token: string, meta: RequestClientMeta = {}, signerOtpToken?: string): Promise<{ bytes: Buffer; filename: string }> {
     const { req, signer } = await this.resolveActiveSignerByToken(token);
     const turn = this.computeWaitingOn(req, signer);
     if (!turn.isYourTurn) {
@@ -451,6 +626,13 @@ export class SignWorkflowService {
         SIGN_ERROR_CODES.NOT_YOUR_TURN.status,
         SIGN_ERROR_CODES.NOT_YOUR_TURN.code,
         `Waiting for ${turn.waitingOn || 'previous signer'} to sign first.`
+      );
+    }
+    if (req.requireSignerOtp && !this.isSignerOtpVerified(signer, signerOtpToken)) {
+      throw new AppError(
+        SIGN_ERROR_CODES.SIGNER_OTP_REQUIRED.status,
+        SIGN_ERROR_CODES.SIGNER_OTP_REQUIRED.code,
+        'Signer email verification code is required before viewing this document.'
       );
     }
 
@@ -482,23 +664,27 @@ export class SignWorkflowService {
 
   async completeSigner(
     token: string,
-    body: {
-      consentGiven?: boolean;
-      completedFields?: Array<{
-        fieldId: string;
-        imageDataUrl?: string;
-        text?: string;
-        checked?: boolean;
-      }>;
-    },
-    meta: RequestClientMeta = {}
+    rawBody: unknown,
+    meta: RequestClientMeta = {},
+    signerOtpToken?: string
   ): Promise<{ status: 'partial' | 'completed'; completedAt?: string; finalSha256?: string }> {
-    if (!body?.consentGiven) {
+    const parsedBody = CompleteSignerBodySchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      const msg = parsedBody.error.issues.some((i) => i.path.includes('consentGiven'))
+        ? 'Consent to conduct business electronically is required.'
+        : 'Invalid field completion payload.';
       throw new AppError(
         SIGN_ERROR_CODES.INVALID_OPTIONS.status,
         SIGN_ERROR_CODES.INVALID_OPTIONS.code,
-        'Consent to conduct business electronically is required.'
+        msg
       );
+    }
+    const body = parsedBody.data;
+
+    for (const item of body.completedFields) {
+      if (item.imageDataUrl !== undefined) {
+        assertValidPngDataUrl(item.imageDataUrl);
+      }
     }
 
     const initial = await this.resolveActiveSignerByToken(token);
@@ -520,6 +706,13 @@ export class SignWorkflowService {
       if (latest.status === 'completed' || signer.status === 'signed') {
         throw new AppError(SIGN_ERROR_CODES.ALREADY_COMPLETED.status, SIGN_ERROR_CODES.ALREADY_COMPLETED.code, 'Signer has already completed this request.');
       }
+      if (latest.requireSignerOtp && !this.isSignerOtpVerified(signer, signerOtpToken)) {
+        throw new AppError(
+          SIGN_ERROR_CODES.SIGNER_OTP_REQUIRED.status,
+          SIGN_ERROR_CODES.SIGNER_OTP_REQUIRED.code,
+          'Signer email verification code is required before submitting signature.'
+        );
+      }
 
       const turn = this.computeWaitingOn(latest, signer);
       if (!turn.isYourTurn) {
@@ -531,15 +724,27 @@ export class SignWorkflowService {
       }
 
       // Apply submitted field values ONLY for fields belonging to this signer
-      const submittedMap = new Map((body.completedFields || []).map((c) => [c.fieldId, c]));
+      // and prevent overwriting shared unassigned fields already completed by another signer.
+      const submittedMap = new Map(body.completedFields.map((c) => [c.fieldId, c]));
       const signerFields = latest.fields.filter((f) => !f.signerId || f.signerId === signer.id);
 
       for (const f of signerFields) {
+        const tracked = f as TrackedFieldElement;
         const sub = submittedMap.get(f.id);
         if (sub) {
+          if (!f.signerId && tracked.completedBySignerId && tracked.completedBySignerId !== signer.id) {
+            throw new AppError(
+              SIGN_ERROR_CODES.INVALID_OPTIONS.status,
+              SIGN_ERROR_CODES.INVALID_OPTIONS.code,
+              `Field "${f.id}" has already been completed by another signer.`
+            );
+          }
           if (sub.imageDataUrl !== undefined) f.imageDataUrl = sub.imageDataUrl;
           if (sub.text !== undefined) f.text = sub.text;
           if (sub.checked !== undefined) f.checked = sub.checked;
+          if (sub.imageDataUrl !== undefined || sub.text !== undefined || sub.checked !== undefined) {
+            tracked.completedBySignerId = signer.id;
+          }
         }
         const isRequired = f.required ?? f.type === 'signature';
         if (isRequired) {
@@ -745,11 +950,16 @@ export class SignWorkflowService {
       this.scheduler.cancel(`sign:${latest.id}:expiry`);
       this.scheduleRetentionJob(latest);
 
+      const safeTitle = sanitiseHeaderValue(latest.title, 120) || 'Document';
+      const safeSignerName = escapeHtml(signer.name);
+      const safeTitleHtml = escapeHtml(safeTitle);
+      const safeReasonHtml = escapeHtml(cleanReason);
+
       await this.email.send({
         to: latest.senderEmail,
-        subject: `Declined: ${latest.title}`,
-        text: `${signer.name} declined to sign "${latest.title}". Reason: ${cleanReason}`,
-        html: `<p>${signer.name} declined to sign <strong>${latest.title}</strong>.</p><p>Reason: ${cleanReason}</p>`
+        subject: `Declined: ${safeTitle}`,
+        text: `${signer.name} declined to sign "${safeTitle}". Reason: ${cleanReason}`,
+        html: `<p>${safeSignerName} declined to sign <strong>${safeTitleHtml}</strong>.</p><p>Reason: ${safeReasonHtml}</p>`
       });
 
       return { status: 'declined' };
@@ -958,9 +1168,30 @@ export class SignWorkflowService {
      GDPR RIGHT TO ERASURE / EXPORT + RETENTION & REMINDER JOBS
      ========================================================================= */
 
-  async exportSenderData(senderEmail: string): Promise<Array<Omit<SigningRequestRecord, 'senderAccessTokenHash'>>> {
+  private sanitizeRecordForExport(record: SigningRequestRecord) {
+    const {
+      senderAccessTokenHash: _omitSenderHash,
+      originalStorageKey: _omitOrigKey,
+      finalStorageKey: _omitFinalKey,
+      signers,
+      ...rest
+    } = record;
+    return {
+      ...rest,
+      signers: signers.map(
+        ({ tokenHash: _t, otpCodeHash: _oc, otpSessionHash: _os, ...signerRest }) => signerRest
+      )
+    };
+  }
+
+  async exportSenderData(senderEmail: string) {
     const records = await this.repo.findBySenderEmail(senderEmail);
-    return records.map(({ senderAccessTokenHash: _omit, ...rest }) => rest);
+    return records.map((rec) => this.sanitizeRecordForExport(rec));
+  }
+
+  async exportSingleRequestData(requestId: string, senderToken: string) {
+    const req = await this.verifySenderAccess(requestId, senderToken);
+    return this.sanitizeRecordForExport(req);
   }
 
   async hardDeleteRequest(requestId: string, senderToken: string): Promise<{ deleted: boolean }> {

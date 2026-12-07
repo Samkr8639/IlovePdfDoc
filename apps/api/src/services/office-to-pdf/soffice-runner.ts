@@ -54,29 +54,40 @@ export async function checkLibreOffice(): Promise<{ available: boolean; version:
   return { available: libreOfficeAvailable, version: libreOfficeVersion };
 }
 
-export function killProcessTree(pid: number): void {
-  if (!pid) return;
+export function killProcessTree(pid: number): Promise<void> {
+  if (!pid) return Promise.resolve();
   if (process.platform === 'win32') {
-    try {
-      execFile('taskkill', ['/pid', String(pid), '/T', '/F'], () => {});
-    } catch {
+    return new Promise((resolve) => {
       try {
-        process.kill(pid, 'SIGKILL');
+        const killer = execFile('taskkill', ['/pid', String(pid), '/T', '/F'], () => resolve());
+        setTimeout(() => {
+          try {
+            killer.kill();
+          } catch {
+            // ignore
+          }
+          resolve();
+        }, 4000).unref?.();
       } catch {
-        // ignore
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // ignore
+        }
+        resolve();
       }
-    }
-  } else {
+    });
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
     try {
-      process.kill(-pid, 'SIGKILL');
+      process.kill(pid, 'SIGKILL');
     } catch {
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch {
-        // ignore
-      }
+      // ignore
     }
   }
+  return Promise.resolve();
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -182,20 +193,26 @@ export async function createIsolatedProfile(
   const userDir = path.join(profileDir, 'user');
   await fs.promises.mkdir(userDir, { recursive: true });
 
+  // LibreOffice LinkUpdateMode / RecalcMode:
+  // Link: 0=Always, 1=OnRequest, 2=Never
+  // RecalcMode: 0=Never recalculate on load (use cached value), 1=Always recalculate
   const recalcVal = allowRecalculation ? '1' : '0';
 
   const xcu = `<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <!-- Macros disabled with highest security level -->
+  <!-- Macros & external link dereferencing disabled with highest security level -->
   <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>
   <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="WarnExec" oor:op="fuse"><value>true</value></prop></item>
   <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
+  <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
 
-  <!-- External link updating disabled -->
-  <item oor:path="/org.openoffice.Office.Common/Security/ExternalLinks"><prop oor:name="LinkUpdateMode" oor:op="fuse"><value>0</value></prop></item>
+  <!-- Never auto-update external links in Writer or Calc -->
+  <item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2</value></prop></item>
+  <item oor:path="/org.openoffice.Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2</value></prop></item>
 
-  <!-- Calc load option: never recalculate formula results on load (use Excel's cached values) unless requested -->
-  <item oor:path="/org.openoffice.Office.Calc/Calculate/Other"><prop oor:name="RecalculateOnLoad" oor:op="fuse"><value>${recalcVal}</value></prop></item>
+  <!-- Calc load option: never recalculate ODF/OOXML formula results on load unless explicitly needed -->
+  <item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="ODFRecalcMode" oor:op="fuse"><value>${recalcVal}</value></prop></item>
+  <item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>${recalcVal}</value></prop></item>
 
   <!-- Disable UI tips, first-run wizards, and online update checks -->
   <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="ShowTipOfTheDay" oor:op="fuse"><value>false</value></prop></item>
@@ -258,6 +275,7 @@ export async function runSofficeConversion(
       inputPath
     ];
 
+    let killPromise: Promise<void> = Promise.resolve();
     const binary = getSofficeBinary();
 
     await new Promise<void>((resolve, reject) => {
@@ -276,7 +294,7 @@ export async function runSofficeConversion(
         isSettled = true;
         cleanup();
         if (childProcess && childProcess.pid) {
-          killProcessTree(childProcess.pid);
+          killPromise = killProcessTree(childProcess.pid);
         }
         reject(new AppError(499, 'CLIENT_DISCONNECTED', 'Conversion aborted by client'));
       };
@@ -294,7 +312,7 @@ export async function runSofficeConversion(
         isSettled = true;
         cleanup();
         if (childProcess && childProcess.pid) {
-          killProcessTree(childProcess.pid);
+          killPromise = killProcessTree(childProcess.pid);
         }
         reject(
           new AppError(
@@ -311,8 +329,12 @@ export async function runSofficeConversion(
         {
           env: {
             ...process.env,
-            http_proxy: 'http://127.0.0.1:0',
-            https_proxy: 'http://127.0.0.1:0',
+            http_proxy: 'http://127.0.0.1:9',
+            https_proxy: 'http://127.0.0.1:9',
+            HTTP_PROXY: 'http://127.0.0.1:9',
+            HTTPS_PROXY: 'http://127.0.0.1:9',
+            ALL_PROXY: 'http://127.0.0.1:9',
+            no_proxy: '*',
             HOME: profileDir
           }
         },
@@ -334,6 +356,9 @@ export async function runSofficeConversion(
           resolve();
         }
       );
+    }).catch(async (err) => {
+      await killPromise;
+      throw err;
     });
 
     const basename = path.basename(inputPath, ext);
