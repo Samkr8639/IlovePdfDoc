@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeHtmlText, sanitizeRichTextHtml } from './rich-text-sanitizer';
+import { escapeHtmlText, sanitizeRichTextHtml, unwrapAnchorTags } from './rich-text-sanitizer';
 
 describe('rich-text-sanitizer (edit-pdf XSS prevention)', () => {
   it('escapes HTML special characters in plain text', () => {
@@ -30,5 +30,13 @@ describe('rich-text-sanitizer (edit-pdf XSS prevention)', () => {
     expect(clean).toContain('href="https://example.com"');
     expect(clean).toContain('color: #0F766E');
     expect(clean).not.toContain('background-image');
+  });
+
+  it('unwraps anchor tags cleanly without fragile regex artifacts or XSS survival', () => {
+    const html = '<a href="https://example.com" data-x="1>2"><b>Click</b></a><script>alert(1)</script>';
+    const unwrapped = unwrapAnchorTags(html);
+    expect(unwrapped).toContain('<b>Click</b>');
+    expect(unwrapped).not.toContain('<a');
+    expect(unwrapped).not.toContain('<script');
   });
 });

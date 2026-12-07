@@ -337,8 +337,12 @@ async function decryptPbes2(algSeq: Asn1Node, encryptedBytes: Uint8Array, passwo
   else {
     throw new UnsupportedPkcs12CipherError(`Unsupported cipher OID ${cipherOid} in PBES2.`);
   }
-  if (explicitKeyLenBytes && explicitKeyLenBytes * 8 !== aesBits) {
-    aesBits = explicitKeyLenBytes * 8;
+  if (explicitKeyLenBytes) {
+    const candidateBits = explicitKeyLenBytes * 8;
+    if (candidateBits !== 128 && candidateBits !== 192 && candidateBits !== 256) {
+      throw new UnsupportedPkcs12CipherError(`Unsupported AES key length (${candidateBits} bits) in PBES2.`);
+    }
+    aesBits = candidateBits;
   }
 
   const iv = encNode.children![1].valueBytes;
@@ -416,59 +420,69 @@ export async function parsePkcs12WithWebCrypto(p12Bytes: Uint8Array, password: s
     throw new InvalidPkcs12PasswordError('Malformed PKCS#12 ASN.1 structure.');
   }
 
-  const authSafeCi = unwrapContentInfo(pfx.children![1]);
-  if (authSafeCi.oid !== OID_DATA || !authSafeCi.content) {
-    throw new InvalidPkcs12PasswordError('Unsupported PKCS#12 authSafe type.');
-  }
-
-  const authSafeSeq = readDerNode(extractOctetStringBytes(authSafeCi.content));
-  const certs: Uint8Array[] = [];
+  let certs: Uint8Array[] = [];
   let pkcs8KeyDer: Uint8Array | null = null;
+  let parsedCert: ReturnType<typeof parseCertificateFields>;
 
-  for (const safeCiNode of authSafeSeq.children || []) {
-    const ci = unwrapContentInfo(safeCiNode);
-    let safeContentsBytes: Uint8Array;
-    if (ci.oid === OID_DATA && ci.content) {
-      safeContentsBytes = extractOctetStringBytes(ci.content);
-    } else if (ci.oid === OID_ENCRYPTED_DATA && ci.content) {
-      const encInfo = ci.content.children![1]; // EncryptedContentInfo
-      const encAlg = encInfo.children![1];
-      const cipherOctets = extractOctetStringBytes({ ...encInfo.children![2], tag: 0x04 });
-      safeContentsBytes = await decryptPbes2(encAlg, cipherOctets, password);
-    } else {
-      continue;
+  try {
+    const authSafeCi = unwrapContentInfo(pfx.children![1]);
+    if (authSafeCi.oid !== OID_DATA || !authSafeCi.content) {
+      throw new InvalidPkcs12PasswordError('Unsupported PKCS#12 authSafe type.');
     }
 
-    const safeContentsSeq = readDerNode(safeContentsBytes);
-    for (const bag of safeContentsSeq.children || []) {
-      const bagKids = bag.children || [];
-      const bagOid = decodeOid(bagKids[0].valueBytes);
-      const bagVal = bagKids[1]?.children?.[0] || readDerNode(bagKids[1].valueBytes);
+    const authSafeSeq = readDerNode(extractOctetStringBytes(authSafeCi.content));
 
-      if (bagOid === OID_SHROUDED_KEY_BAG) {
-        const encAlg = bagVal.children![0];
-        const encOctets = extractOctetStringBytes(bagVal.children![1]);
-        pkcs8KeyDer = await decryptPbes2(encAlg, encOctets, password);
-      } else if (bagOid === OID_KEY_BAG) {
-        pkcs8KeyDer = bagVal.rawBytes;
-      } else if (bagOid === OID_CERT_BAG) {
-        const certTypeOid = decodeOid(bagVal.children![0].valueBytes);
-        if (certTypeOid === OID_X509_CERT) {
-          const certWrap = bagVal.children![1].children?.[0] || readDerNode(bagVal.children![1].valueBytes);
-          certs.push(extractOctetStringBytes(certWrap));
+    for (const safeCiNode of authSafeSeq.children || []) {
+      const ci = unwrapContentInfo(safeCiNode);
+      let safeContentsBytes: Uint8Array;
+      if (ci.oid === OID_DATA && ci.content) {
+        safeContentsBytes = extractOctetStringBytes(ci.content);
+      } else if (ci.oid === OID_ENCRYPTED_DATA && ci.content) {
+        const encInfo = ci.content.children![1]; // EncryptedContentInfo
+        const encAlg = encInfo.children![1];
+        const cipherOctets = extractOctetStringBytes({ ...encInfo.children![2], tag: 0x04 });
+        safeContentsBytes = await decryptPbes2(encAlg, cipherOctets, password);
+      } else {
+        continue;
+      }
+
+      const safeContentsSeq = readDerNode(safeContentsBytes);
+      for (const bag of safeContentsSeq.children || []) {
+        const bagKids = bag.children || [];
+        const bagOid = decodeOid(bagKids[0].valueBytes);
+        const bagVal = bagKids[1]?.children?.[0] || readDerNode(bagKids[1].valueBytes);
+
+        if (bagOid === OID_SHROUDED_KEY_BAG) {
+          const encAlg = bagVal.children![0];
+          const encOctets = extractOctetStringBytes(bagVal.children![1]);
+          pkcs8KeyDer = await decryptPbes2(encAlg, encOctets, password);
+        } else if (bagOid === OID_KEY_BAG) {
+          pkcs8KeyDer = bagVal.rawBytes;
+        } else if (bagOid === OID_CERT_BAG) {
+          const certTypeOid = decodeOid(bagVal.children![0].valueBytes);
+          if (certTypeOid === OID_X509_CERT) {
+            const certWrap = bagVal.children![1].children?.[0] || readDerNode(bagVal.children![1].valueBytes);
+            certs.push(extractOctetStringBytes(certWrap));
+          }
         }
       }
     }
-  }
 
-  if (!pkcs8KeyDer || certs.length === 0) {
-    throw new InvalidPkcs12PasswordError('No private key or X.509 certificate found in .p12 file.');
+    if (!pkcs8KeyDer || certs.length === 0) {
+      throw new InvalidPkcs12PasswordError('No private key or X.509 certificate found in .p12 file.');
+    }
+
+    parsedCert = parseCertificateFields(certs[0]);
+  } catch (err) {
+    if (err instanceof InvalidPkcs12PasswordError || err instanceof UnsupportedPkcs12CipherError) {
+      throw err;
+    }
+    throw new InvalidPkcs12PasswordError('Malformed PKCS#12 structure or unsupported bag encoding.');
   }
 
   // Pick leaf/end-entity cert (non-CA or first cert)
   const signerCertDer = certs[0];
   const caCertsDer = certs.slice(1);
-  const parsedCert = parseCertificateFields(signerCertDer);
 
   const subtle = getSubtle();
   let keyAlgorithm: 'rsa' | 'ecdsa' = 'rsa';

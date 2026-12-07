@@ -672,7 +672,7 @@ export const CreateSignRequestSchema = z.object({
   remindersEnabled: z.boolean().default(true),
   requireSignerOtp: z.boolean().default(false),
   signers: z.array(SignerInputSchema).min(1).max(SIGN_PDF_LIMITS.maxSigners),
-  fields: z.array(SignFieldPlacementSchema).min(1)
+  fields: z.array(SignFieldPlacementSchema).min(1).max(500)
 });
 
 export type CreateSignRequestInput = z.infer<typeof CreateSignRequestSchema>;

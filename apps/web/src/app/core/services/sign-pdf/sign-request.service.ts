@@ -225,7 +225,8 @@ export class SignRequestService {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...(csrf ? { 'x-csrf-token': csrf } : {})
+        ...(csrf ? { 'x-csrf-token': csrf } : {}),
+        ...(this.signerOtpToken ? { 'x-signer-otp-token': this.signerOtpToken } : {})
       },
       body: JSON.stringify({ reason }),
       signal
@@ -435,11 +436,19 @@ export class SignRequestService {
     if (!res.ok) {
       throw new Error(await this.extractErrorMessage(res, 'Certificate signing failed. Check your certificate and password.'));
     }
+    const safeDecode = (val: string | null, fallback: string): string => {
+      if (!val) return fallback;
+      try {
+        return decodeURIComponent(val);
+      } catch {
+        return val;
+      }
+    };
     const blob = await res.blob();
     return {
       blob,
-      signerCn: decodeURIComponent(res.headers.get('X-Signer-CN') || 'Certificate Signer'),
-      issuerCn: decodeURIComponent(res.headers.get('X-Signer-Issuer') || 'Unknown Issuer')
+      signerCn: safeDecode(res.headers.get('X-Signer-CN'), 'Certificate Signer'),
+      issuerCn: safeDecode(res.headers.get('X-Signer-Issuer'), 'Unknown Issuer')
     };
   }
 

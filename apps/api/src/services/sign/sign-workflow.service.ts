@@ -137,6 +137,8 @@ function nowIso(): string {
 }
 
 export class SignWorkflowService {
+  private readonly otpLocks = new Map<string, Promise<unknown>>();
+
   constructor(
     private readonly repo: SigningRequestRepository,
     private readonly storage: DocumentStorage,
@@ -144,6 +146,21 @@ export class SignWorkflowService {
     private readonly scheduler: Scheduler,
     private readonly publicBaseUrl = process.env.APP_PUBLIC_URL || 'http://localhost:4200'
   ) {}
+
+  private withOtpLock<T>(email: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.otpLocks.get(email) || Promise.resolve();
+    const run = prev.then(fn, fn);
+    const tail = run.then(
+      () => {
+        if (this.otpLocks.get(email) === tail) this.otpLocks.delete(email);
+      },
+      () => {
+        if (this.otpLocks.get(email) === tail) this.otpLocks.delete(email);
+      }
+    );
+    this.otpLocks.set(email, tail);
+    return run;
+  }
 
   /* =========================================================================
      SENDER EMAIL VERIFICATION (6-DIGIT OTP, 10m TTL, MAX 5 ATTEMPTS)
@@ -155,13 +172,25 @@ export class SignWorkflowService {
       throw new AppError(SIGN_ERROR_CODES.INVALID_EMAIL.status, SIGN_ERROR_CODES.INVALID_EMAIL.code, 'Enter a valid email address.');
     }
 
-    const code = String(crypto.randomInt(100000, 1000000));
-    const codeHash = hashSecretToken(`${email}:${code}`, 'sender-otp');
-    await this.repo.saveOtpChallenge({
-      email,
-      codeHash,
-      expiresAt: Date.now() + SENDER_OTP_TTL_MS,
-      attempts: 0
+    const code = await this.withOtpLock(email, async () => {
+      const existing = await this.repo.getOtpChallenge(email);
+      if (existing?.lockedUntil && Date.now() < existing.lockedUntil) {
+        throw new AppError(
+          SIGN_ERROR_CODES.OTP_LOCKED.status,
+          SIGN_ERROR_CODES.OTP_LOCKED.code,
+          'Too many invalid attempts. Request a new code later.'
+        );
+      }
+
+      const generated = String(crypto.randomInt(100000, 1000000));
+      const codeHash = hashSecretToken(`${email}:${generated}`, 'sender-otp');
+      await this.repo.saveOtpChallenge({
+        email,
+        codeHash,
+        expiresAt: Date.now() + SENDER_OTP_TTL_MS,
+        attempts: 0
+      });
+      return generated;
     });
 
     await this.email.send({
@@ -180,40 +209,44 @@ export class SignWorkflowService {
 
   async verifySenderOtp(rawEmail: string, code: string): Promise<{ verified: boolean; verificationToken: string }> {
     const email = (rawEmail || '').trim().toLowerCase();
-    const challenge = await this.repo.getOtpChallenge(email);
-    if (!challenge) {
-      throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'No active verification code found.');
-    }
-    if (challenge.lockedUntil && Date.now() < challenge.lockedUntil) {
-      throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Too many invalid attempts. Request a new code later.');
-    }
-    if (Date.now() > challenge.expiresAt) {
-      throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Verification code expired.');
-    }
+    return this.withOtpLock(email, async () => {
+      const challenge = await this.repo.getOtpChallenge(email);
+      if (!challenge || !challenge.codeHash) {
+        throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'No active verification code found.');
+      }
+      if (challenge.lockedUntil && Date.now() < challenge.lockedUntil) {
+        throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Too many invalid attempts. Request a new code later.');
+      }
+      if (Date.now() > challenge.expiresAt) {
+        throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Verification code expired.');
+      }
 
-    const expected = hashSecretToken(`${email}:${(code || '').trim()}`, 'sender-otp');
-    if (!constantTimeEqualHex(expected, challenge.codeHash)) {
-      const nextAttempts = challenge.attempts + 1;
+      const expected = hashSecretToken(`${email}:${(code || '').trim()}`, 'sender-otp');
+      if (!constantTimeEqualHex(expected, challenge.codeHash)) {
+        const nextAttempts = challenge.attempts + 1;
+        await this.repo.saveOtpChallenge({
+          ...challenge,
+          attempts: nextAttempts,
+          ...(nextAttempts >= MAX_OTP_ATTEMPTS ? { lockedUntil: Date.now() + 15 * 60 * 1000 } : {})
+        });
+        if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+          throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Verification locked after 5 failed attempts.');
+        }
+        throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Invalid verification code.');
+      }
+
+      const nowMs = Date.now();
+      const verificationToken = generateToken256();
       await this.repo.saveOtpChallenge({
         ...challenge,
-        attempts: nextAttempts,
-        ...(nextAttempts >= MAX_OTP_ATTEMPTS ? { lockedUntil: Date.now() + 15 * 60 * 1000 } : {})
+        codeHash: '',
+        expiresAt: 0,
+        verifiedAt: nowMs,
+        verifiedExpiresAt: nowMs + SENDER_OTP_VERIFIED_TTL_MS,
+        verificationTokenHash: hashSecretToken(verificationToken, 'sender-otp-session')
       });
-      if (nextAttempts >= MAX_OTP_ATTEMPTS) {
-        throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Verification locked after 5 failed attempts.');
-      }
-      throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Invalid verification code.');
-    }
-
-    const nowMs = Date.now();
-    const verificationToken = generateToken256();
-    await this.repo.saveOtpChallenge({
-      ...challenge,
-      verifiedAt: nowMs,
-      verifiedExpiresAt: nowMs + SENDER_OTP_VERIFIED_TTL_MS,
-      verificationTokenHash: hashSecretToken(verificationToken, 'sender-otp-session')
+      return { verified: true, verificationToken };
     });
-    return { verified: true, verificationToken };
   }
 
   async verifyAndConsumeSenderOtpProof(
@@ -225,27 +258,29 @@ export class SignWorkflowService {
     const token = (rawToken || '').trim();
     if (!email || !token) return false;
 
-    const challenge = await this.repo.getOtpChallenge(email);
-    if (!challenge || !challenge.verifiedAt || !challenge.verificationTokenHash) {
-      return false;
-    }
-    if (!challenge.verifiedExpiresAt || Date.now() > challenge.verifiedExpiresAt) {
-      return false;
-    }
-    const presentedHash = hashSecretToken(token, 'sender-otp-session');
-    if (!constantTimeEqualHex(presentedHash, challenge.verificationTokenHash)) {
-      return false;
-    }
+    return this.withOtpLock(email, async () => {
+      const challenge = await this.repo.getOtpChallenge(email);
+      if (!challenge || !challenge.verifiedAt || !challenge.verificationTokenHash) {
+        return false;
+      }
+      if (!challenge.verifiedExpiresAt || Date.now() > challenge.verifiedExpiresAt) {
+        return false;
+      }
+      const presentedHash = hashSecretToken(token, 'sender-otp-session');
+      if (!constantTimeEqualHex(presentedHash, challenge.verificationTokenHash)) {
+        return false;
+      }
 
-    if (consume) {
-      await this.repo.saveOtpChallenge({
-        ...challenge,
-        verifiedAt: undefined,
-        verifiedExpiresAt: undefined,
-        verificationTokenHash: undefined
-      });
-    }
-    return true;
+      if (consume) {
+        await this.repo.saveOtpChallenge({
+          ...challenge,
+          verifiedAt: undefined,
+          verifiedExpiresAt: undefined,
+          verificationTokenHash: undefined
+        });
+      }
+      return true;
+    });
   }
 
   /* =========================================================================
@@ -909,7 +944,12 @@ export class SignWorkflowService {
     });
   }
 
-  async declineSigner(token: string, reason: string, meta: RequestClientMeta = {}): Promise<{ status: 'declined' }> {
+  async declineSigner(
+    token: string,
+    reason: string,
+    meta: RequestClientMeta = {},
+    signerOtpToken?: string
+  ): Promise<{ status: 'declined' }> {
     const cleanReason = (reason || 'Declined by recipient').trim().slice(0, 500);
     const initial = await this.resolveActiveSignerByToken(token);
 
@@ -917,6 +957,23 @@ export class SignWorkflowService {
       if (!latest) throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Not found');
       const signer = latest.signers.find((s) => s.id === initial.signer.id);
       if (!signer) throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signer not found');
+
+      if (latest.status === 'cancelled' || latest.status === 'declined') {
+        throw new AppError(SIGN_ERROR_CODES.REQUEST_CANCELLED.status, SIGN_ERROR_CODES.REQUEST_CANCELLED.code, 'This request is no longer active.');
+      }
+      if (latest.status === 'expired' || Date.now() >= Date.parse(latest.expiresAt)) {
+        throw new AppError(SIGN_ERROR_CODES.REQUEST_EXPIRED.status, SIGN_ERROR_CODES.REQUEST_EXPIRED.code, 'This signing request has expired.');
+      }
+      if (latest.status === 'completed' || signer.status === 'signed') {
+        throw new AppError(SIGN_ERROR_CODES.ALREADY_COMPLETED.status, SIGN_ERROR_CODES.ALREADY_COMPLETED.code, 'This signing request is already completed.');
+      }
+      if (latest.requireSignerOtp && !this.isSignerOtpVerified(signer, signerOtpToken)) {
+        throw new AppError(
+          SIGN_ERROR_CODES.SIGNER_OTP_REQUIRED.status,
+          SIGN_ERROR_CODES.SIGNER_OTP_REQUIRED.code,
+          'Signer email verification code is required before declining.'
+        );
+      }
 
       const ts = nowIso();
       signer.status = 'declined';
@@ -1037,6 +1094,14 @@ export class SignWorkflowService {
         const clean = newEmail.trim().toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
           throw new AppError(SIGN_ERROR_CODES.INVALID_EMAIL.status, SIGN_ERROR_CODES.INVALID_EMAIL.code, 'Invalid replacement email.');
+        }
+        if (clean !== signer.email) {
+          signer.otpCodeHash = undefined;
+          signer.otpExpiresAt = undefined;
+          signer.otpVerifiedAt = undefined;
+          signer.otpSessionHash = undefined;
+          signer.otpAttempts = 0;
+          signer.otpLockedUntil = undefined;
         }
         signer.email = clean;
       }

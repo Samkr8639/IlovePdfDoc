@@ -9,6 +9,7 @@ import {
   ApiResponse
 } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
+import { hasValidPremiumOcrToken } from '../middleware/premiumOcrGate';
 import {
   executePdfOcrJob,
   OCR_CONCURRENCY
@@ -131,12 +132,20 @@ editPdfOcrRouter.post(
     try {
       pruneExpiredOcrJobs();
 
-      // Check kill-switch
-      if (process.env.OCR_ENABLED === 'false') {
+      // Check kill-switch & production default-off parity
+      const hasPremium = hasValidPremiumOcrToken(req);
+      if (process.env.OCR_ENABLED === 'false' && !hasPremium) {
         throw new AppError(
           503,
           'FEATURE_DISABLED',
           'OCR text recognition is currently disabled by administrator configuration.'
+        );
+      }
+      if (process.env.NODE_ENV === 'production' && process.env.OCR_ENABLED !== 'true' && !hasPremium) {
+        throw new AppError(
+          403,
+          'PREMIUM_REQUIRED',
+          'OCR text recognition requires a valid entitlement token when OCR_ENABLED is not enabled.'
         );
       }
 

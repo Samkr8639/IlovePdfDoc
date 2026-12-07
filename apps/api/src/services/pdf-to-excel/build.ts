@@ -91,7 +91,20 @@ export function getUniqueSheetName(base: string, existingNames: Set<string>): st
 export function sanitizeFormulaInjection(val: string): string {
   if (!val) return val;
   const firstChar = val.charAt(0);
-  if (firstChar === '=' || firstChar === '+' || firstChar === '-' || firstChar === '@' || firstChar === '\t' || firstChar === '\r') {
+  const trimmedStartChar = val.trimStart().charAt(0);
+  if (
+    firstChar === '=' ||
+    firstChar === '+' ||
+    firstChar === '-' ||
+    firstChar === '@' ||
+    firstChar === '\t' ||
+    firstChar === '\r' ||
+    firstChar === '\n' ||
+    trimmedStartChar === '=' ||
+    trimmedStartChar === '+' ||
+    trimmedStartChar === '-' ||
+    trimmedStartChar === '@'
+  ) {
     return "'" + val;
   }
   return val;

@@ -133,13 +133,19 @@ export class ResultViewComponent {
     return this.result()?.filename?.toLowerCase().endsWith('.docx') || false;
   });
 
+  private isSafeClientUrl(raw?: string | null): boolean {
+    if (!raw) return false;
+    return /^(?:blob:|data:image\/(?:png|jpeg|jpg|webp|gif);base64,|data:application\/pdf;base64,)/i.test(raw);
+  }
+
   safeUrl = computed<SafeUrl>(() => {
-    return this.sanitizer.bypassSecurityTrustUrl(this.result().url);
+    const raw = this.result()?.url;
+    return this.sanitizer.bypassSecurityTrustUrl(this.isSafeClientUrl(raw) ? raw! : 'about:blank');
   });
 
   previewUrl = computed<SafeResourceUrl>(() => {
     const rawUrl = this.previewPdfUrl() || this.result()?.previewUrl || this.result()?.url;
-    return this.sanitizer.bypassSecurityTrustResourceUrl(rawUrl);
+    return this.sanitizer.bypassSecurityTrustResourceUrl(this.isSafeClientUrl(rawUrl) ? rawUrl! : 'about:blank');
   });
 
   isZipArchive = computed<boolean>(() => {
@@ -150,7 +156,7 @@ export class ResultViewComponent {
     const raw = (this.result() as any)?.items || [];
     return raw.map((item: any) => ({
       ...item,
-      safeUrl: this.sanitizer.bypassSecurityTrustUrl(item.url)
+      safeUrl: this.sanitizer.bypassSecurityTrustUrl(this.isSafeClientUrl(item.url) ? item.url : 'about:blank')
     }));
   });
 

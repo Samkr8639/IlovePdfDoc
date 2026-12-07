@@ -116,6 +116,9 @@ export async function analyzePdf(buffer, opts = {}) {
 
     const rawRects = [];
     const images = [];
+    const imagePngCache = new Map();
+    let totalImagePixelBytes = 0;
+    const MAX_PAGE_IMAGE_BYTES = 128 * 1024 * 1024;
     let skippedComplexShapesCount = 0;
 
     for (let i = 0; i < fnArray.length; i++) {
@@ -272,52 +275,75 @@ export async function analyzePdf(buffer, opts = {}) {
         try {
           const id = args[0];
           let imgObj = null;
+          let pngBuffer = null;
 
-          if (typeof id === 'string' && id.startsWith('g_')) {
-            imgObj = await new Promise((res) => page.commonObjs.get(id, res));
-          } else if (typeof id === 'string') {
-            imgObj = await new Promise((res) => page.objs.get(id, res));
-          } else if (id && typeof id === 'object') {
-            imgObj = id;
-          }
+          if (typeof id === 'string' && imagePngCache.has(id)) {
+            pngBuffer = imagePngCache.get(id);
+          } else {
+            const lookupWithTimeout = (store, key) =>
+              new Promise((res) => {
+                const timer = setTimeout(() => res(null), 3000);
+                store.get(key, (data) => {
+                  clearTimeout(timer);
+                  res(data);
+                });
+              });
 
-          const MAX_IMG_SIDE = 16384;
-          const MAX_IMG_PIXELS = 67_108_864;
-          if (
-            imgObj &&
-            imgObj.width > 0 &&
-            imgObj.height > 0 &&
-            imgObj.width <= MAX_IMG_SIDE &&
-            imgObj.height <= MAX_IMG_SIDE &&
-            imgObj.width * imgObj.height <= MAX_IMG_PIXELS &&
-            imgObj.data
-          ) {
-            const png = new PNG({ width: imgObj.width, height: imgObj.height });
-            if (imgObj.kind === 3) { // RGBA32
-              png.data = Buffer.from(imgObj.data);
-            } else if (imgObj.kind === 2) { // RGB24
-              let sIdx = 0, dIdx = 0;
-              while (sIdx < imgObj.data.length && dIdx < png.data.length) {
-                png.data[dIdx++] = imgObj.data[sIdx++];
-                png.data[dIdx++] = imgObj.data[sIdx++];
-                png.data[dIdx++] = imgObj.data[sIdx++];
-                png.data[dIdx++] = 255;
-              }
-            } else if (imgObj.kind === 1) { // Grayscale / 1bpp
-              let sIdx = 0, dIdx = 0;
-              while (sIdx < imgObj.data.length && dIdx < png.data.length) {
-                const v = imgObj.data[sIdx++];
-                png.data[dIdx++] = v;
-                png.data[dIdx++] = v;
-                png.data[dIdx++] = v;
-                png.data[dIdx++] = 255;
-              }
-            } else {
-              // Generic fallback
-              png.data.fill(0);
+            if (typeof id === 'string' && id.startsWith('g_')) {
+              imgObj = await lookupWithTimeout(page.commonObjs, id);
+            } else if (typeof id === 'string') {
+              imgObj = await lookupWithTimeout(page.objs, id);
+            } else if (id && typeof id === 'object') {
+              imgObj = id;
             }
 
-            const pngBuffer = PNG.sync.write(png);
+            const MAX_IMG_SIDE = 16384;
+            const MAX_IMG_PIXELS = 67_108_864;
+            if (
+              imgObj &&
+              imgObj.width > 0 &&
+              imgObj.height > 0 &&
+              imgObj.width <= MAX_IMG_SIDE &&
+              imgObj.height <= MAX_IMG_SIDE &&
+              imgObj.width * imgObj.height <= MAX_IMG_PIXELS &&
+              imgObj.data
+            ) {
+              const estBytes = imgObj.width * imgObj.height * 4;
+              if (totalImagePixelBytes + estBytes <= MAX_PAGE_IMAGE_BYTES) {
+                totalImagePixelBytes += estBytes;
+                const png = new PNG({ width: imgObj.width, height: imgObj.height });
+                if (imgObj.kind === 3) { // RGBA32
+                  png.data = Buffer.from(imgObj.data);
+                } else if (imgObj.kind === 2) { // RGB24
+                  let sIdx = 0, dIdx = 0;
+                  while (sIdx < imgObj.data.length && dIdx < png.data.length) {
+                    png.data[dIdx++] = imgObj.data[sIdx++];
+                    png.data[dIdx++] = imgObj.data[sIdx++];
+                    png.data[dIdx++] = imgObj.data[sIdx++];
+                    png.data[dIdx++] = 255;
+                  }
+                } else if (imgObj.kind === 1) { // Grayscale / 1bpp
+                  let sIdx = 0, dIdx = 0;
+                  while (sIdx < imgObj.data.length && dIdx < png.data.length) {
+                    const v = imgObj.data[sIdx++];
+                    png.data[dIdx++] = v;
+                    png.data[dIdx++] = v;
+                    png.data[dIdx++] = v;
+                    png.data[dIdx++] = 255;
+                  }
+                } else {
+                  png.data.fill(0);
+                }
+
+                pngBuffer = PNG.sync.write(png);
+                if (typeof id === 'string') {
+                  imagePngCache.set(id, pngBuffer);
+                }
+              }
+            }
+          }
+
+          if (pngBuffer) {
             const c0 = apply(ctm, 0, 0);
             const c1 = apply(ctm, 1, 1);
             const imgX = Math.min(c0.x, c1.x) - view[0];

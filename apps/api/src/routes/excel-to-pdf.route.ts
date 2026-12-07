@@ -16,6 +16,8 @@ import {
   excelToPdfOptionsSchema
 } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
+import { dedupeArchiveEntryName } from '../utils/filename';
+import { BoundedJobStore } from '../utils/job-store';
 import {
   convertExcelToPdf,
   validateSpreadsheetFile,
@@ -75,16 +77,11 @@ interface ExcelToPdfJob {
   warnings: string[];
 }
 
-const jobStore = new Map<string, ExcelToPdfJob>();
+const jobStore = new BoundedJobStore<ExcelToPdfJob>(80, 256 * 1024 * 1024);
 const JOB_RETENTION_MS = 10 * 60 * 1000; // 10 minutes
 
 function pruneExpiredJobs(): void {
-  const now = Date.now();
-  for (const [id, job] of jobStore.entries()) {
-    if (job.expiresAt <= now) {
-      jobStore.delete(id);
-    }
-  }
+  jobStore.pruneExpired();
 }
 
 export function sanitizeDownloadFilename(filename: string): string {
@@ -219,8 +216,9 @@ excelToPdfRouter.post(
         } else {
           isZip = true;
           const zip = new JSZip();
+          const usedZipNames = new Set<string>();
           for (const item of outputFiles) {
-            zip.file(item.pdfFilename, item.buffer);
+            zip.file(dedupeArchiveEntryName(item.pdfFilename, usedZipNames, 'pdf', 'spreadsheet'), item.buffer);
           }
           zipBuffer = await zip.generateAsync({
             type: 'nodebuffer',
@@ -241,7 +239,11 @@ excelToPdfRouter.post(
         isMerged: options.merge && outputFiles.length > 1,
         warnings: jobWarnings
       };
-      jobStore.set(jobId, job);
+      const jobBytes =
+        (zipBuffer?.length || 0) +
+        (mergedPdfBuffer?.length || 0) +
+        outputFiles.reduce((acc, f) => acc + f.buffer.length, 0);
+      jobStore.set(jobId, job, jobBytes);
 
       const responseFiles: ConvertedExcelFileItem[] = outputFiles.map(f => ({
         id: f.id,

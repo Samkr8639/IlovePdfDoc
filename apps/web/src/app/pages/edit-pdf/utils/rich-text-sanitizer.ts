@@ -158,3 +158,28 @@ export function sanitizeRichTextHtml(rawHtml: string): string {
   }
   return out.join('');
 }
+
+/**
+ * Unwraps all `<a>` tags cleanly using DOM parsing and returns sanitized rich HTML.
+ */
+export function unwrapAnchorTags(rawHtml: string): string {
+  if (!rawHtml) return '';
+  if (typeof document === 'undefined') {
+    return escapeHtmlText(rawHtml);
+  }
+
+  const tpl = document.createElement('template');
+  tpl.innerHTML = sanitizeRichTextHtml(rawHtml);
+  const anchors = Array.from(tpl.content.querySelectorAll('a'));
+  for (const a of anchors) {
+    const parent = a.parentNode;
+    if (!parent) continue;
+    while (a.firstChild) {
+      parent.insertBefore(a.firstChild, a);
+    }
+    parent.removeChild(a);
+  }
+  const wrapper = document.createElement('div');
+  wrapper.appendChild(tpl.content);
+  return sanitizeRichTextHtml(wrapper.innerHTML);
+}

@@ -36,6 +36,22 @@ export class ContentEditableModelDirective implements OnChanges {
     }
   }
 
+  @HostListener('paste', ['$event'])
+  onPaste(event: ClipboardEvent): void {
+    const clipboardData = event.clipboardData;
+    if (!clipboardData) return;
+    event.preventDefault();
+    const rawHtml = clipboardData.getData('text/html');
+    const cleanText = clipboardData.getData('text/plain');
+    if (rawHtml && typeof document.execCommand === 'function') {
+      const sanitized = sanitizeRichTextHtml(rawHtml);
+      document.execCommand('insertHTML', false, sanitized);
+    } else if (cleanText && typeof document.execCommand === 'function') {
+      document.execCommand('insertText', false, cleanText);
+    }
+    this.onInput();
+  }
+
   @HostListener('input')
   onInput(): void {
     const cleanHtml = sanitizeRichTextHtml(this.el.nativeElement.innerHTML);

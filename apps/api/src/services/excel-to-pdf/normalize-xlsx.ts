@@ -2,7 +2,21 @@ import path from 'path';
 import JSZip from 'jszip';
 import { XMLParser, XMLBuilder } from 'fast-xml-parser';
 import { ExcelToPdfOptions } from '@paperflow/contracts';
-import { sanitizeRelationshipsXml } from '../../utils/ooxml-security';
+import {
+  decodeBasicXmlEntities,
+  sanitizeEmbeddedSvgParts,
+  sanitizeRelationshipsXml,
+  stripActiveOoxmlParts,
+  stripExternalChartData
+} from '../../utils/ooxml-security';
+
+const DANGEROUS_CALC_FORMULA_RE =
+  /(?:file:|smb:|ftp:|\\\\|\||\[\s*(?:https?:|file:|smb:|ftp:|\\\\|[^\]\s]+\.(?:xls|xlsx|xlsm|xlsb|ods|csv))|\b(?:_xlfn\.)?(?:WEBSERVICE|FILTERXML|RTD|DDE|REGISTER\.ID|CALL|EXEC|SQL\.REQUEST)\s*\()/i;
+
+function isUnsafeExcelFormula(rawFormula: string): boolean {
+  const normalized = decodeBasicXmlEntities(String(rawFormula || '')).replace(/[\x00-\x1f]+/g, ' ');
+  return /^\s*'?\[/.test(normalized) || DANGEROUS_CALC_FORMULA_RE.test(normalized);
+}
 
 export interface NormalizeXlsxResult {
   buffer: Buffer;
@@ -38,38 +52,26 @@ export async function normalizeXlsx(
   // 1. Security Stripping (defense in depth)
   // ────────────────────────────────────────────────────────────
 
-  // 1.1 Remove VBA project files
-  const vbaFiles = ['xl/vbaProject.bin', 'xl/vbaProjectSignature.bin'];
-  for (const vba of vbaFiles) {
-    if (zip.file(vba)) {
-      zip.remove(vba);
-      warnings.push(`Embedded VBA macros ('${vba}') were removed for security.`);
-    }
-  }
+  // 1.1 Remove VBA, ActiveX, OLE, connections, external links, customXml & charts/SVGs via shared helpers
+  stripActiveOoxmlParts(zip, 'xl', warnings);
+  await stripExternalChartData(zip, 'xl', warnings);
+  await sanitizeEmbeddedSvgParts(zip, warnings);
 
-  // 1.2 Remove Excel 4.0 Macrosheets and Dialogsheets
+  // 1.2 Remove Excel 4.0 Macrosheets, Dialogsheets & PivotCaches (case-insensitive)
   for (const name of Object.keys(zip.files)) {
-    if (name.startsWith('xl/macrosheets/') || name.startsWith('xl/dialogsheets/')) {
+    const lower = name.toLowerCase();
+    if (lower.startsWith('xl/macrosheets/') || lower.startsWith('xl/dialogsheets/')) {
       zip.remove(name);
       warnings.push(`Legacy macro/dialog sheet ('${name}') was removed for security.`);
-    }
-    // Remove external data connections and query tables
-    if (
-      name.startsWith('xl/externalLinks/') ||
-      name === 'xl/connections.xml' ||
-      name.startsWith('xl/queryTables/') ||
-      name.startsWith('xl/pivotCache/') ||
-      name.startsWith('xl/embeddings/') ||
-      name.startsWith('xl/webextensions/')
-    ) {
+    } else if (lower.startsWith('xl/pivotcache/')) {
       zip.remove(name);
-      warnings.push(`External connection/embedded resource ('${name}') was removed for security.`);
+      warnings.push(`External pivot cache ('${name}') was removed for security.`);
     }
   }
 
   // 1.3 Sanitize Relationships (all quote styles & unsafe schemes)
   for (const name of Object.keys(zip.files)) {
-    if (name.endsWith('.rels')) {
+    if (name.toLowerCase().endsWith('.rels')) {
       const relsFile = zip.file(name);
       if (relsFile) {
         try {
@@ -208,13 +210,21 @@ export async function normalizeXlsx(
     }
   }
 
-  // Prepare definedNames list in workbook.xml for Print_Area and Print_Titles
+  // Prepare definedNames list in workbook.xml for Print_Area/Print_Titles and sanitize existing definedName formulas
   if (!wbObj.workbook.definedNames) {
     wbObj.workbook.definedNames = { definedName: [] };
   } else if (!Array.isArray(wbObj.workbook.definedNames.definedName)) {
     wbObj.workbook.definedNames.definedName = [wbObj.workbook.definedNames.definedName];
   }
   const definedNamesList: any[] = wbObj.workbook.definedNames.definedName;
+  for (let i = definedNamesList.length - 1; i >= 0; i--) {
+    const dn = definedNamesList[i];
+    const dnFormula = typeof dn === 'string' ? dn : (dn?.['#text'] || '');
+    if (isUnsafeExcelFormula(String(dnFormula))) {
+      definedNamesList.splice(i, 1);
+      warnings.push(`Removed unsafe definedName formula ('${dn?.['@_name'] || 'unknown'}') for security.`);
+    }
+  }
 
   for (let sIdx = 0; sIdx < sheetList.length; sIdx++) {
     const s = sheetList[sIdx];
@@ -230,6 +240,41 @@ export async function normalizeXlsx(
     if (!sheetObj.worksheet) continue;
 
     const ws = sheetObj.worksheet;
+
+    // Sanitize conditionalFormatting & dataValidations formulas
+    if (ws.conditionalFormatting) {
+      const cfBlocks = Array.isArray(ws.conditionalFormatting) ? ws.conditionalFormatting : [ws.conditionalFormatting];
+      for (const cf of cfBlocks) {
+        if (!cf?.cfRule) continue;
+        const rules = Array.isArray(cf.cfRule) ? cf.cfRule : [cf.cfRule];
+        for (const rule of rules) {
+          if (rule.formula !== undefined) {
+            const formulas = Array.isArray(rule.formula) ? rule.formula : [rule.formula];
+            rule.formula = formulas.map((f: unknown) => {
+              const s = typeof f === 'string' ? f : String((f as Record<string, unknown>)?.['#text'] || '');
+              if (isUnsafeExcelFormula(s)) {
+                warnings.push(`Neutralized unsafe conditional formatting formula in ${sheetName}.`);
+                return 'FALSE';
+              }
+              return f;
+            });
+          }
+        }
+      }
+    }
+    if (ws.dataValidations?.dataValidation) {
+      const dvs = Array.isArray(ws.dataValidations.dataValidation)
+        ? ws.dataValidations.dataValidation
+        : [ws.dataValidations.dataValidation];
+      for (const dv of dvs) {
+        for (const key of ['formula1', 'formula2']) {
+          if (dv[key] !== undefined && isUnsafeExcelFormula(String(dv[key]))) {
+            delete dv[key];
+            warnings.push(`Neutralized unsafe data validation formula in ${sheetName}.`);
+          }
+        }
+      }
+    }
 
     // 3.1 DDE & Dangerous Formula Sanitization
     let minRow = 0;
@@ -275,20 +320,12 @@ export async function normalizeXlsx(
           if (hasF) {
             const fStr = typeof cell.f === 'string' ? cell.f : (cell.f['#text'] || '');
 
-            // Detect external workbook/file/UNC/SMB links, DDE pipes, WEBSERVICE, FILTERXML, RTD, SQL.REQUEST, CALL
-            if (
-              /^\s*'?\[/.test(fStr) ||
-              /(?:file:|smb:|\\\\)/i.test(fStr) ||
-              fStr.includes('|') ||
-              /\b(?:_xlfn\.)?(?:WEBSERVICE|FILTERXML|RTD|REGISTER\.ID|CALL|EXEC|SQL\.REQUEST)\s*\(/i.test(fStr)
-            ) {
+            if (isUnsafeExcelFormula(fStr)) {
               // Neutralize formula: keep cached value only
               delete cell.f;
               warnings.push(`Neutralized potentially unsafe external formula in ${sheetName}!${cellRef}`);
-            }
-
-            // Check if formula has no cached result <v>
-            if (!hasVal) {
+            } else if (!hasVal) {
+              // Check if safe formula lacks a cached result <v>
               hasFormulasWithoutCachedValues = true;
             }
           }

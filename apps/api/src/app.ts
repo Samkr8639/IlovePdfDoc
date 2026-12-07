@@ -23,8 +23,8 @@ import { openApiSpec } from './docs/openapi';
 export function createApp(): Express {
   const app = express();
 
-  // Respect single reverse-proxy hop (e.g. serve-prod / nginx / LB) for accurate req.ip & rate limiting
-  app.set('trust proxy', 1);
+  // Trust loopback reverse proxy by default (override via TRUST_PROXY) so remote callers cannot spoof X-Forwarded-For
+  app.set('trust proxy', process.env.TRUST_PROXY || 'loopback');
 
   // Security Middleware
   app.use(

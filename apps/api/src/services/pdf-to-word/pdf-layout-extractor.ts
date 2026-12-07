@@ -1,8 +1,8 @@
 import { PDFDocument } from 'pdf-lib';
 import { PDFParse } from 'pdf-parse';
-import Tesseract from 'tesseract.js';
 import { PdfToWordMode } from '@paperflow/contracts';
 import { AppError } from '../../middleware/errorHandler';
+import { recognizeWithOcrPool } from '../ocr';
 
 export interface PdfTextItem {
   str: string;
@@ -120,10 +120,8 @@ export async function extractPdfDocument(
     // OCR fallback for scanned pages
     if (isScanned && mode === 'ocr') {
       try {
-        const ocrResult = await Tesseract.recognize(pdfBuffer, ocrLanguage, {
-          logger: () => {}
-        });
-        const words = (ocrResult.data as any)?.words || [];
+        const ocrResult = await recognizeWithOcrPool(pdfBuffer, ocrLanguage);
+        const words = (ocrResult?.data as any)?.words || [];
         for (const w of words) {
           if (!w.text || !w.text.trim()) continue;
           bodyItems.push({

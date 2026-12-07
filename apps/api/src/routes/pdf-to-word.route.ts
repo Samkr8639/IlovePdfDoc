@@ -18,11 +18,16 @@ import {
 } from 'docx';
 import JSZip from 'jszip';
 import crypto from 'crypto';
-import Tesseract from 'tesseract.js';
-import { ApiResponse, PdfToWordMode, ConvertedWordFileItem, PdfToWordJobResponse } from '@paperflow/contracts';
+import { ApiResponse, PdfToWordMode, ConvertedWordFileItem, PdfToWordJobResponse, SUPPORTED_OCR_LANGUAGES } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
-import { sanitizeArchiveEntryName } from '../utils/filename';
+import { requirePremiumForOcr } from '../middleware/premiumOcrGate';
+import { dedupeArchiveEntryName, sanitizeArchiveEntryName } from '../utils/filename';
+import { BoundedJobStore } from '../utils/job-store';
+import { recognizeWithOcrPool } from '../services/ocr';
 import { convertPdfToDocx } from '../services/pdf-to-word';
+
+const MAX_PDF_PAGES = parseInt(process.env['MAX_PDF_PAGES'] || '100', 10);
+const ALLOWED_OCR_CODES = new Set(SUPPORTED_OCR_LANGUAGES.map((l) => l.code));
 
 export const pdfToWordRouter = Router();
 
@@ -59,17 +64,12 @@ export interface PdfToWordJob {
   zipBuffer?: Buffer;
 }
 
-// In-memory job repository with auto-pruning (ephemeral 10-minute volatile retention)
-const jobStore = new Map<string, PdfToWordJob>();
+// In-memory job repository bounded by size and auto-pruning (ephemeral 10-minute volatile retention)
+const jobStore = new BoundedJobStore<PdfToWordJob>(80, 256 * 1024 * 1024);
 const JOB_RETENTION_MS = 10 * 60 * 1000; // 10 minutes
 
 function pruneExpiredJobs(): void {
-  const now = Date.now();
-  for (const [id, job] of jobStore.entries()) {
-    if (job.expiresAt <= now) {
-      jobStore.delete(id);
-    }
-  }
+  jobStore.pruneExpired();
 }
 
 /**
@@ -94,6 +94,13 @@ export async function validatePdfInput(buffer: Buffer, originalname: string): Pr
     const count = doc.getPageCount();
     if (count === 0) {
       throw new AppError(422, 'EMPTY_PDF', `The PDF '${originalname}' contains no pages.`);
+    }
+    if (count > MAX_PDF_PAGES) {
+      throw new AppError(
+        413,
+        'TOO_MANY_PAGES',
+        `The PDF '${originalname}' has ${count} pages, exceeding the ${MAX_PDF_PAGES}-page limit.`
+      );
     }
     return { pageCount: count };
   } catch (err: unknown) {
@@ -139,19 +146,16 @@ export async function extractPdfPageContents(
         .map(l => l.trim())
         .filter(l => l.length > 0);
 
-      // If scanned and OCR mode is enabled, attempt OCR processing
+      // If scanned and OCR mode is enabled, attempt OCR processing through serialized OCR pool
       if (isScanned && mode === 'ocr') {
         try {
-          // Attempt OCR with Tesseract
-          const ocrResult = await Tesseract.recognize(buffer, ocrLanguage, {
-            logger: () => {}
-          });
-          const ocrText = (ocrResult.data?.text || '').trim();
+          const ocrResult = await recognizeWithOcrPool(buffer, ocrLanguage);
+          const ocrText = String(ocrResult?.data?.text || '').trim();
           if (ocrText.length > 0) {
             pageLines = ocrText
               .split(/\r?\n/)
-              .map(l => l.trim())
-              .filter(l => l.length > 0);
+              .map((l: string) => l.trim())
+              .filter((l: string) => l.length > 0);
           }
         } catch {
           // If OCR fallback fails, proceed with best-effort text
@@ -389,6 +393,7 @@ function formatBytes(bytes: number): string {
 pdfToWordRouter.post(
   '/convert',
   upload.array('files', 10),
+  requirePremiumForOcr,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       pruneExpiredJobs();
@@ -400,7 +405,10 @@ pdfToWordRouter.post(
 
       const rawMode = req.body.mode as string;
       const mode: PdfToWordMode = rawMode === 'ocr' ? 'ocr' : 'no_ocr';
-      const ocrLanguage = (req.body.ocrLanguage as string) || 'eng';
+      const ocrLanguage = ((req.body.ocrLanguage as string) || 'eng').trim();
+      if (!ALLOWED_OCR_CODES.has(ocrLanguage)) {
+        throw new AppError(400, 'INVALID_OPTIONS', `Unsupported OCR language code '${ocrLanguage}'.`);
+      }
 
       const jobId = crypto.randomUUID();
       const outputFiles: WordOutputFileResult[] = [];
@@ -434,12 +442,14 @@ pdfToWordRouter.post(
         });
       }
 
-      // If multiple files, create a single ZIP file containing all DOCX outputs
+      // If multiple files, create a single ZIP file containing all DOCX outputs with deduplicated safe entry names
       let zipBuffer: Buffer | undefined;
       if (outputFiles.length > 1) {
         const zip = new JSZip();
+        const usedZipNames = new Set<string>();
         for (const item of outputFiles) {
-          zip.file(item.wordFilename, item.buffer);
+          const entryName = dedupeArchiveEntryName(item.wordFilename, usedZipNames, 'docx', 'document');
+          zip.file(entryName, item.buffer);
         }
         zipBuffer = await zip.generateAsync({
           type: 'nodebuffer',
@@ -460,7 +470,9 @@ pdfToWordRouter.post(
         zipBuffer
       };
 
-      jobStore.set(jobId, job);
+      const jobBytes =
+        (zipBuffer?.length || 0) + outputFiles.reduce((acc, f) => acc + f.buffer.length, 0);
+      jobStore.set(jobId, job, jobBytes);
 
       const responseFiles: ConvertedWordFileItem[] = outputFiles.map(f => ({
         id: f.id,

@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { sanitizeSheetName } from '../pdf-to-excel/build';
 
 export interface CsvConversionResult {
   xlsxBuffer: Buffer;
@@ -166,7 +167,7 @@ export async function convertCsvToXlsxBuffer(
   ];
 
   const wb = new ExcelJS.Workbook();
-  const baseName = filename.replace(/\.[^/.]+$/, '').substring(0, 31) || 'Sheet1';
+  const baseName = sanitizeSheetName(filename.replace(/\.[^/.]+$/, ''), 'Sheet1');
   const ws = wb.addWorksheet(baseName);
 
   for (let rIdx = 0; rIdx < rows.length; rIdx++) {
@@ -178,8 +179,8 @@ export async function convertCsvToXlsxBuffer(
       const cell = row.getCell(cIdx + 1);
 
       // CRITICAL SECURITY RULE: FORMULA EVALUATION DISABLED
-      // If cell begins with '=', '+', '-', '@', treat STRICTLY as plain text!
-      if (/^[=+\-@]/.test(rawVal)) {
+      // If cell begins with '=', '+', '-', '@' (even after leading spaces/tabs/newlines), treat STRICTLY as plain text!
+      if (/^\s*[=+\-@]|^[\t\r\n]/.test(rawVal)) {
         cell.value = rawVal;
         cell.numFmt = '@'; // Text format
       } else if (/^0\d+$/.test(rawVal)) {

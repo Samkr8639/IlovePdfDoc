@@ -18,6 +18,7 @@ import {
   OutboxEmailService
 } from '../services/sign/disk-store';
 import { SignWorkflowService } from '../services/sign/sign-workflow.service';
+import { sanitiseHeaderValue } from '../services/sign/email-templates';
 import { signPdfWithPkcs12OpenSsl } from '../services/sign/certificate-sign';
 
 const storeDir = env.SIGN_STORE_DIR || path.resolve(env.TEMP_UPLOAD_DIR, 'sign-store');
@@ -148,7 +149,6 @@ function getClientMeta(req: Request) {
 function getSenderToken(req: Request): string {
   const header = req.headers['x-sender-token'] || req.headers.authorization?.replace(/^Bearer\s+/i, '');
   if (typeof header === 'string' && header.trim()) return header.trim();
-  if (typeof req.query?.senderToken === 'string') return req.query.senderToken.trim();
   return '';
 }
 
@@ -209,8 +209,8 @@ signRouter.post(
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${cleanName}-digitally-signed.pdf"`);
-      res.setHeader('X-Signer-CN', result.signerCommonName.replace(/[\r\n]/g, ' '));
-      res.setHeader('X-Signer-Issuer', result.issuerCommonName.replace(/[\r\n]/g, ' '));
+      res.setHeader('X-Signer-CN', sanitiseHeaderValue(result.signerCommonName, 200) || 'Certificate Holder');
+      res.setHeader('X-Signer-Issuer', sanitiseHeaderValue(result.issuerCommonName, 200) || 'Certificate Issuer');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'no-store');
       res.send(result.signedPdfBytes);
@@ -345,6 +345,8 @@ signRouter.get('/requests/:id/final', async (req: Request, res: Response, next: 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${file.filename.replace(/"/g, '')}"`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.send(file.bytes);
   } catch (err) {
     next(err);
@@ -357,6 +359,8 @@ signRouter.get('/requests/:id/certificate', async (req: Request, res: Response, 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${cert.filename.replace(/"/g, '')}"`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.send(Buffer.from(cert.bytes));
   } catch (err) {
     next(err);
@@ -470,7 +474,12 @@ signRouter.post('/t/:token/complete', signTokenRateLimiter, csrfProtection, asyn
 
 signRouter.post('/t/:token/decline', signTokenRateLimiter, csrfProtection, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await signWorkflow.declineSigner(String(req.params.token), req.body?.reason, getClientMeta(req));
+    const data = await signWorkflow.declineSigner(
+      String(req.params.token),
+      req.body?.reason,
+      getClientMeta(req),
+      getSignerOtpToken(req)
+    );
     res.json({ success: true, data, meta: { timestamp: new Date().toISOString() } });
   } catch (err) {
     next(err);

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from './errorHandler';
 
-function hasValidPremiumOcrToken(req: Request): boolean {
+export function hasValidPremiumOcrToken(req: Request): boolean {
   const configuredToken = (process.env.PREMIUM_OCR_TOKEN || '').trim();
   if (configuredToken.length < 16) {
     return false;

@@ -178,70 +178,106 @@ export async function performOcrOnImage(
   const safeLang = validateOcrLanguage(lang);
 
   return withOcrMutex(async () => {
-    const worker = await getOcrWorker(safeLang);
-    let timedOut = false;
+    const res = await recognizeInternal(pngBuffer, safeLang, {}, timeoutMs);
+    const lines: OcrTextLine[] = [];
+    const scaleToPoints = 72 / dpi;
 
-    const ocrPromise = (async () => {
-      const res = await worker.recognize(pngBuffer, {}, { blocks: true });
-      const lines: OcrTextLine[] = [];
-      const scaleToPoints = 72 / dpi;
+    const blocks = res?.data?.blocks || [];
+    for (const block of blocks) {
+      const paragraphs = block.paragraphs || [];
+      for (const p of paragraphs) {
+        const pLines = p.lines || [];
+        for (const l of pLines) {
+          const text = (l.text || '').trim();
+          if (!text) continue;
 
-      const blocks = res.data.blocks || [];
-      for (const block of blocks) {
-        const paragraphs = block.paragraphs || [];
-        for (const p of paragraphs) {
-          const pLines = p.lines || [];
-          for (const l of pLines) {
-            const text = (l.text || '').trim();
-            if (!text) continue;
+          const bbox = l.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 };
+          const wPx = Math.max(1, bbox.x1 - bbox.x0);
+          const hPx = Math.max(1, bbox.y1 - bbox.y0);
 
-            const bbox = l.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 };
-            const wPx = Math.max(1, bbox.x1 - bbox.x0);
-            const hPx = Math.max(1, bbox.y1 - bbox.y0);
+          const xPt = bbox.x0 * scaleToPoints;
+          const yPt = bbox.y0 * scaleToPoints;
+          const wPt = wPx * scaleToPoints;
+          const hPt = hPx * scaleToPoints;
+          const fontSizePt = Math.max(6, Math.min(72, Math.round(hPt * 0.85)));
 
-            const xPt = bbox.x0 * scaleToPoints;
-            const yPt = bbox.y0 * scaleToPoints;
-            const wPt = wPx * scaleToPoints;
-            const hPt = hPx * scaleToPoints;
-            const fontSizePt = Math.max(6, Math.min(72, Math.round(hPt * 0.85)));
-
-            lines.push({
-              text,
-              xPt,
-              yPt,
-              wPt,
-              hPt,
-              fontSizePt
-            });
-          }
+          lines.push({
+            text,
+            xPt,
+            yPt,
+            wPt,
+            hPt,
+            fontSizePt
+          });
         }
       }
-      return lines;
-    })();
-
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      const timer = setTimeout(() => {
-        timedOut = true;
-        reject(new Error(`OCR processing timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
-      ocrPromise.finally(() => clearTimeout(timer));
-    });
-
-    try {
-      return await Promise.race([ocrPromise, timeoutPromise]);
-    } catch (err) {
-      if (timedOut && activeWorker) {
-        try {
-          await activeWorker.terminate();
-        } catch {
-          // ignore
-        }
-        activeWorker = null;
-        activeWorkerLang = '';
-      }
-      throw err;
     }
+    return lines;
   });
+}
+
+async function recognizeInternal(
+  imageBuffer: Buffer,
+  safeLang: string,
+  recognizeOptions: Record<string, unknown>,
+  timeoutMs: number,
+  abortSignal?: AbortSignal
+): Promise<any> {
+  if (abortSignal?.aborted) {
+    throw new Error('OCR job was cancelled by user');
+  }
+  const worker = await getOcrWorker(safeLang);
+  let timedOutOrAborted = false;
+
+  const ocrPromise = worker.recognize(imageBuffer, recognizeOptions, { blocks: true });
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    const timer = setTimeout(() => {
+      timedOutOrAborted = true;
+      reject(new Error(`OCR processing timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    const onAbort = () => {
+      timedOutOrAborted = true;
+      clearTimeout(timer);
+      reject(new Error('OCR job was cancelled by user'));
+    };
+    if (abortSignal) {
+      abortSignal.addEventListener('abort', onAbort, { once: true });
+    }
+    ocrPromise.finally(() => {
+      clearTimeout(timer);
+      if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+    });
+  });
+
+  try {
+    return await Promise.race([ocrPromise, timeoutPromise]);
+  } catch (err) {
+    if (timedOutOrAborted && activeWorker) {
+      try {
+        await activeWorker.terminate();
+      } catch {
+        // ignore cleanup errors
+      }
+      activeWorker = null;
+      activeWorkerLang = '';
+    }
+    throw err;
+  }
+}
+
+/**
+ * Serialized raw Tesseract recognition helper behind the global OCR mutex.
+ */
+export async function recognizeWithOcrPool(
+  imageBuffer: Buffer,
+  lang = 'eng',
+  recognizeOptions: Record<string, unknown> = {},
+  timeoutMs = 45000,
+  abortSignal?: AbortSignal
+): Promise<any> {
+  const safeLang = validateOcrLanguage(lang);
+  return withOcrMutex(() => recognizeInternal(imageBuffer, safeLang, recognizeOptions, timeoutMs, abortSignal));
 }
 
 /**

@@ -8,13 +8,23 @@ import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import JSZip from 'jszip';
 import crypto from 'crypto';
+import { z } from 'zod';
 import {
   WordToPdfOptions,
   WordToPdfJobResponse,
   ConvertedPdfFileItem
 } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
-import { sanitizeArchiveEntryName } from '../utils/filename';
+import { dedupeArchiveEntryName, sanitizeArchiveEntryName } from '../utils/filename';
+import { BoundedJobStore } from '../utils/job-store';
+
+const WordToPdfOptionsZod = z.object({
+  output: z.enum(['pdf', 'pdfa']).optional().default('pdf'),
+  imageQuality: z.enum(['standard', 'smaller']).optional().default('standard'),
+  embedBookmarks: z.boolean().optional().default(true),
+  useTaggedPdf: z.boolean().optional().default(false),
+  exportHyperlinks: z.boolean().optional().default(true)
+});
 import {
   convertWordToPdf,
   validateWordFile,
@@ -67,16 +77,11 @@ interface WordToPdfJob {
   warnings: string[];
 }
 
-const jobStore = new Map<string, WordToPdfJob>();
+const jobStore = new BoundedJobStore<WordToPdfJob>(80, 256 * 1024 * 1024);
 const JOB_RETENTION_MS = 10 * 60 * 1000;
 
 function pruneExpiredJobs(): void {
-  const now = Date.now();
-  for (const [id, job] of jobStore.entries()) {
-    if (job.expiresAt <= now) {
-      jobStore.delete(id);
-    }
-  }
+  jobStore.pruneExpired();
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -99,24 +104,27 @@ wordToPdfRouter.post(
         throw new AppError(400, 'TOO_MANY_FILES', 'Maximum 10 files per conversion.');
       }
 
-      // Parse options from JSON body field or form fields
-      let options: WordToPdfOptions = {};
+      // Parse & validate options with Zod schema
+      let rawOptions: unknown;
       try {
         const raw = req.body.options;
-        if (raw) {
-          options = JSON.parse(raw) as WordToPdfOptions;
-        } else {
-          options = {
-            output: (req.body.output as 'pdf' | 'pdfa') || 'pdf',
-            imageQuality: (req.body.imageQuality as 'standard' | 'smaller') || 'standard',
-            embedBookmarks: req.body.embedBookmarks !== 'false',
-            useTaggedPdf: req.body.useTaggedPdf === 'true',
-            exportHyperlinks: req.body.exportHyperlinks !== 'false'
-          };
-        }
+        rawOptions = raw
+          ? JSON.parse(raw)
+          : {
+              output: req.body.output || 'pdf',
+              imageQuality: req.body.imageQuality || 'standard',
+              embedBookmarks: req.body.embedBookmarks !== 'false',
+              useTaggedPdf: req.body.useTaggedPdf === 'true',
+              exportHyperlinks: req.body.exportHyperlinks !== 'false'
+            };
       } catch {
         throw new AppError(400, 'INVALID_OPTIONS', 'Invalid conversion options.');
       }
+      const parsedOpt = WordToPdfOptionsZod.safeParse(rawOptions);
+      if (!parsedOpt.success) {
+        throw new AppError(400, 'INVALID_OPTIONS', 'Invalid conversion options.');
+      }
+      const options: WordToPdfOptions = parsedOpt.data;
 
       // Validate each uploaded file first before checking engine
       for (const file of files) {
@@ -175,12 +183,13 @@ wordToPdfRouter.post(
         });
       }
 
-      // Build ZIP for multi-file results
+      // Build ZIP for multi-file results with deduplicated safe entry names
       let zipBuffer: Buffer | undefined;
       if (outputFiles.length > 1) {
         const zip = new JSZip();
+        const usedNames = new Set<string>();
         for (const item of outputFiles) {
-          zip.file(item.pdfFilename, item.buffer);
+          zip.file(dedupeArchiveEntryName(item.pdfFilename, usedNames, 'pdf', 'document'), item.buffer);
         }
         zipBuffer = await zip.generateAsync({
           type: 'nodebuffer',
@@ -198,7 +207,9 @@ wordToPdfRouter.post(
         zipBuffer,
         warnings: jobWarnings
       };
-      jobStore.set(jobId, job);
+      const jobBytes =
+        (zipBuffer?.length || 0) + outputFiles.reduce((acc, f) => acc + f.buffer.length, 0);
+      jobStore.set(jobId, job, jobBytes);
 
       const responseFiles: ConvertedPdfFileItem[] = outputFiles.map(f => ({
         id: f.id,

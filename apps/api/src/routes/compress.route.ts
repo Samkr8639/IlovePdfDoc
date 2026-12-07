@@ -5,14 +5,16 @@ import JSZip from 'jszip';
 import crypto from 'crypto';
 import { ApiResponse } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
+import { dedupeArchiveEntryName } from '../utils/filename';
+import { BoundedJobStore } from '../utils/job-store';
 
 export const compressRouter = Router();
 
-// Multer memory storage configuration with limits
+// Multer memory storage configuration with bounded limits
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 100 * 1024 * 1024, // 100MB per file
+    fileSize: 50 * 1024 * 1024, // 50MB per file
     files: 20 // Max 20 files
   }
 });
@@ -54,17 +56,12 @@ export interface CompressionJob {
   zipBuffer?: Buffer;
 }
 
-// In-memory job repository with auto-pruning
-const jobStore = new Map<string, CompressionJob>();
-const JOB_RETENTION_MS = 60 * 60 * 1000; // 1 hour
+// In-memory job repository bounded by entries + total bytes with auto-pruning
+const jobStore = new BoundedJobStore<CompressionJob>(40, 256 * 1024 * 1024);
+const JOB_RETENTION_MS = 15 * 60 * 1000; // 15 minutes
 
 function pruneExpiredJobs(): void {
-  const now = Date.now();
-  for (const [id, job] of jobStore.entries()) {
-    if (job.expiresAt <= now) {
-      jobStore.delete(id);
-    }
-  }
+  jobStore.pruneExpired();
 }
 
 /**
@@ -152,8 +149,9 @@ compressRouter.post(
       let zipBuffer: Buffer | undefined;
       if (processedFiles.length > 1) {
         const zip = new JSZip();
+        const usedZipNames = new Set<string>();
         for (const pf of processedFiles) {
-          zip.file(pf.compressedFilename, pf.buffer);
+          zip.file(dedupeArchiveEntryName(pf.compressedFilename, usedZipNames, 'pdf', 'compressed'), pf.buffer);
         }
         zipBuffer = await zip.generateAsync({
           type: 'nodebuffer',
@@ -182,7 +180,9 @@ compressRouter.post(
         zipBuffer
       };
 
-      jobStore.set(jobId, job);
+      const jobBytes =
+        (zipBuffer?.length || 0) + processedFiles.reduce((acc, f) => acc + f.buffer.length, 0);
+      jobStore.set(jobId, job, jobBytes);
 
       const response: ApiResponse<any> = {
         success: true,

@@ -1,11 +1,21 @@
 import {
+  decodeBasicXmlEntities,
   loadAndValidateSafeZip,
+  sanitizeEmbeddedSvgParts,
   sanitizeRelationshipsXml,
-  stripActiveOoxmlParts
+  stripActiveOoxmlParts,
+  stripExternalChartData,
+  stripXmlComments
 } from '../../utils/ooxml-security';
 
 const TR_HEIGHT = /<w:trHeight\b[^>]*\/?>/g;
 const DANGEROUS_WORD_FIELD_RE = /\b(?:INCLUDETEXT|INCLUDEPICTURE|IMPORT|LINK|DDE|DDEAUTO|RD|DATABASE)\b/i;
+const DANGEROUS_URI_RE = /(?:file:|smb:|ftp:|javascript:|vbscript:|\\\\|^\/\/)/i;
+
+function isDangerousFieldInstruction(rawInstr: string): boolean {
+  const normalized = decodeBasicXmlEntities(stripXmlComments(rawInstr)).replace(/[\x00-\x1f]+/g, ' ');
+  return DANGEROUS_WORD_FIELD_RE.test(normalized) || DANGEROUS_URI_RE.test(normalized);
+}
 
 export interface NormalizeResult {
   buffer: Buffer;
@@ -39,14 +49,12 @@ export async function normalizeDocx(input: Buffer, originalname = 'document.docx
   };
 
   stripActiveOoxmlParts(zip, 'word', securityWarnings);
+  await stripExternalChartData(zip, 'word', securityWarnings);
+  await sanitizeEmbeddedSvgParts(zip, securityWarnings);
 
-  // Strip customXml bindings & sanitize all .rels files
+  // Sanitize all .rels files (case-insensitive)
   for (const name of Object.keys(zip.files)) {
-    if (name.startsWith('customXml/')) {
-      zip.remove(name);
-      continue;
-    }
-    if (name.endsWith('.rels')) {
+    if (name.toLowerCase().endsWith('.rels')) {
       const relFile = zip.file(name);
       if (!relFile || relFile.dir) continue;
       const rawRels = await relFile.async('text');
@@ -59,7 +67,7 @@ export async function normalizeDocx(input: Buffer, originalname = 'document.docx
   }
 
   const parts = Object.keys(zip.files).filter((n) =>
-    /^word\/(document|header\d*|footer\d*|footnotes|endnotes|styles|settings)\.xml$/.test(n)
+    /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|styles|settings|websettings|comments|glossary\/document)\.xml$/i.test(n)
   );
 
   for (const name of parts) {
@@ -68,27 +76,32 @@ export async function normalizeDocx(input: Buffer, originalname = 'document.docx
     let xml = await file.async('string');
     let changed = 0;
 
-    // Neutralize external template / subdocument / file links and dangerous field instructions
-    xml = xml.replace(/<(w:attachedTemplate|w:subDoc)\b[^>]*\/?>/gi, () => {
+    // Neutralize external template / subdocument / frameset links & simple field instructions (single or double quotes)
+    xml = xml.replace(/<(?:w:attachedTemplate|w:subDoc|w:sourceFileName)\b[^>]*\/?>/gi, () => {
       changed++;
-      securityWarnings.push('Removed external Word template or subdocument link for security.');
+      securityWarnings.push('Removed external Word template, frameset, or subdocument link for security.');
       return '';
     });
-    xml = xml.replace(/<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>/gi, (full, inner: string) => {
-      if (DANGEROUS_WORD_FIELD_RE.test(inner) || /(?:file:|smb:|\\\\)/i.test(inner)) {
-        changed++;
-        securityWarnings.push('Neutralized unsafe Word field instruction.');
-        return '<w:instrText></w:instrText>';
-      }
-      return full;
-    });
-    xml = xml.replace(/\bw:instr="([^"]*)"/gi, (full, inner: string) => {
-      if (DANGEROUS_WORD_FIELD_RE.test(inner) || /(?:file:|smb:|\\\\)/i.test(inner)) {
+    xml = xml.replace(/\bw:instr\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (full, dq: string | undefined, sq: string | undefined) => {
+      const inner = dq ?? sq ?? '';
+      if (isDangerousFieldInstruction(inner)) {
         changed++;
         securityWarnings.push('Neutralized unsafe simple Word field instruction.');
         return 'w:instr=""';
       }
       return full;
+    });
+    // Aggregate contiguous <w:instrText> runs across each paragraph to catch split-run keyword smuggling
+    xml = xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (paraXml) => {
+      const instrMatches = [...paraXml.matchAll(/<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>/gi)];
+      if (instrMatches.length === 0) return paraXml;
+      const combinedInstr = instrMatches.map((m) => m[1]).join('');
+      if (isDangerousFieldInstruction(combinedInstr)) {
+        changed++;
+        securityWarnings.push('Neutralized unsafe Word field instruction.');
+        return paraXml.replace(/<w:instrText\b[^>]*>[\s\S]*?<\/w:instrText>/gi, '<w:instrText></w:instrText>');
+      }
+      return paraXml;
     });
 
     // 1. Table rows: switch exact heights to atLeast

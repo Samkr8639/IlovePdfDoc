@@ -1,7 +1,13 @@
 import JSZip from 'jszip';
 import { XMLParser, XMLBuilder } from 'fast-xml-parser';
 import { PowerPointToPdfOptions } from '@paperflow/contracts';
-import { sanitizeRelationshipsXml } from '../../utils/ooxml-security';
+import {
+  decodeBasicXmlEntities,
+  sanitizeEmbeddedSvgParts,
+  sanitizeRelationshipsXml,
+  stripActiveOoxmlParts,
+  stripExternalChartData
+} from '../../utils/ooxml-security';
 
 export interface SlideInfo {
   index: number; // 1-based
@@ -158,43 +164,14 @@ export async function normalizePptx(
   // 1. Security Stripping (defense in depth)
   // ────────────────────────────────────────────────────────────
 
-  // 1.1 Remove VBA project and signature files
-  const vbaFiles = ['ppt/vbaProject.bin', 'ppt/vbaProjectSignature.bin'];
-  let removedVbaCount = 0;
-  for (const vba of vbaFiles) {
-    if (zip.file(vba)) {
-      zip.remove(vba);
-      removedVbaCount++;
-    }
-  }
-  if (removedVbaCount > 0) {
-    warnings.push('Embedded VBA macros were removed for security.');
-  }
-
-  // 1.2 Remove ActiveX, OLE embeddings, and webextensions
-  let removedOleCount = 0;
-  for (const name of Object.keys(zip.files)) {
-    if (
-      name.startsWith('ppt/activeX/') ||
-      name.startsWith('ppt/ctrlProps/') ||
-      name.startsWith('ppt/embeddings/') ||
-      name.startsWith('ppt/webextensions/') ||
-      name.startsWith('ppt/taskpanes/')
-    ) {
-      const isDir = name.endsWith('/');
-      zip.remove(name);
-      if (!isDir) {
-        removedOleCount++;
-      }
-    }
-  }
-  if (removedOleCount > 0) {
-    warnings.push(`Embedded active/OLE resources (${removedOleCount}) were removed for security.`);
-  }
+  // 1.1 & 1.2 Strip VBA, ActiveX, OLE, webextensions, customXml, chart externalData, and embedded SVGs
+  stripActiveOoxmlParts(zip, 'ppt', warnings);
+  await stripExternalChartData(zip, 'ppt', warnings);
+  await sanitizeEmbeddedSvgParts(zip, warnings);
 
   // 1.3 Sanitize Relationships (all quote styles & unsafe schemes)
   for (const name of Object.keys(zip.files)) {
-    if (name.endsWith('.rels')) {
+    if (name.toLowerCase().endsWith('.rels')) {
       const relsFile = zip.file(name);
       if (relsFile) {
         try {
@@ -210,53 +187,37 @@ export async function normalizePptx(
     }
   }
 
-  // 1.4 Neutralize external chart workbook links while preserving cached data
+  // 1.5 Sanitize dangerous action attributes in slides/layouts/masters/notes (entity- & quote-safe)
+  const dangerousActionValueRe = /^(?:ppaction:\/\/(?:program|macro|hlinkfile|ole)|javascript:|vbscript:|file:|smb:|ftp:|\\\\|\/\/)/i;
   for (const name of Object.keys(zip.files)) {
-    if (name.startsWith('ppt/charts/chart') && name.endsWith('.xml')) {
-      const chartFile = zip.file(name);
-      if (chartFile) {
-        let chartXml = await chartFile.async('text');
-        if (chartXml.includes('<c:externalData') || chartXml.includes('<c:externalData/')) {
-          // Remove the <c:externalData .../> element
-          chartXml = chartXml.replace(/<c:externalData\b[^>]*(\/>|>[\s\S]*?<\/c:externalData>)/gi, '');
-          zip.file(name, chartXml);
-          warnings.push('External chart data link was unlinked; cached chart values were preserved.');
-
-          // Remove relationship in chart's rels
-          const chartRelsName = name.replace('ppt/charts/', 'ppt/charts/_rels/') + '.rels';
-          const chartRelsFile = zip.file(chartRelsName);
-          if (chartRelsFile) {
-            let relsXml = await chartRelsFile.async('text');
-            // Remove relationships of type externalData / package
-            relsXml = relsXml.replace(/<Relationship\b[^>]*externalData[^>]*\/>/gi, '');
-            relsXml = relsXml.replace(/<Relationship\b[^>]*oleObject[^>]*\/>/gi, '');
-            zip.file(chartRelsName, relsXml);
-          }
-        }
-      }
-    }
-  }
-
-  // 1.5 Sanitize dangerous action attributes in slides/layouts/masters
-  for (const name of Object.keys(zip.files)) {
+    const lower = name.toLowerCase();
     if (
-      (name.startsWith('ppt/slides/') ||
-        name.startsWith('ppt/slideLayouts/') ||
-        name.startsWith('ppt/slideMasters/')) &&
-      name.endsWith('.xml')
+      (lower.startsWith('ppt/slides/') ||
+        lower.startsWith('ppt/slidelayouts/') ||
+        lower.startsWith('ppt/slidemasters/') ||
+        lower.startsWith('ppt/notesslides/') ||
+        lower.startsWith('ppt/notesmasters/') ||
+        lower.startsWith('ppt/handoutmasters/')) &&
+      lower.endsWith('.xml')
     ) {
       const slideFile = zip.file(name);
       if (slideFile) {
         let xml = await slideFile.async('text');
         let modified = false;
 
-        // Strip ppaction://program, ppaction://macro, ppaction://hlinkfile, ppaction://ole, javascript:, file:, smb:, UNC in single or double quotes
-        const dangerousActionRegex = /\baction\s*=\s*(?:"(?:ppaction:\/\/(?:program|macro|hlinkfile|ole)|javascript:|file:|smb:|\\\\)[^"]*"|'(?:ppaction:\/\/(?:program|macro|hlinkfile|ole)|javascript:|file:|smb:|\\\\)[^']*')/gi;
-        if (dangerousActionRegex.test(xml)) {
-          xml = xml.replace(dangerousActionRegex, 'action=""');
-          modified = true;
-          warnings.push(`Dangerous slide execution action in '${name}' was removed for security.`);
-        }
+        xml = xml.replace(
+          /\baction\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
+          (full, dq: string | undefined, sq: string | undefined) => {
+            const rawVal = dq ?? sq ?? '';
+            const norm = decodeBasicXmlEntities(rawVal).replace(/[\x00-\x20]+/g, '');
+            if (dangerousActionValueRe.test(norm)) {
+              modified = true;
+              warnings.push(`Dangerous slide execution action in '${name}' was removed for security.`);
+              return 'action=""';
+            }
+            return full;
+          }
+        );
 
         if (modified) {
           zip.file(name, xml);

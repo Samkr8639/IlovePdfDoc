@@ -2369,9 +2369,20 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files[0]) {
       const file = input.files[0];
+      const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+      if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+        this.errorMessage.set('Signature image must be smaller than 10 MB.');
+        return;
+      }
+      if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
+        this.errorMessage.set('Signature image must be a PNG, JPEG, or WebP file.');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
-        this.signatureDrawnDataUrl.set(reader.result as string);
+        if (typeof reader.result === 'string' && /^data:image\/(?:png|jpeg|webp);base64,/i.test(reader.result)) {
+          this.signatureDrawnDataUrl.set(reader.result);
+        }
       };
       reader.readAsDataURL(file);
     }

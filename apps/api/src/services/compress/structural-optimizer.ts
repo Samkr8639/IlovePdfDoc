@@ -9,6 +9,7 @@ import { promisify } from 'util';
 import {
   PDFDocument,
   PDFName,
+  PDFNumber,
   PDFRef,
   PDFDict,
   PDFArray,
@@ -212,7 +213,7 @@ export async function optimizePdfStructure(
           const recompressed = zlib.deflateSync(uncompressed, { level: 9 });
           if (recompressed.length < obj.contents.length) {
             (obj as any).contents = new Uint8Array(recompressed);
-            obj.dict.set(PDFName.of('Length'), PDFName.of(recompressed.length.toString()));
+            obj.dict.set(PDFName.of('Length'), PDFNumber.of(recompressed.length));
           }
         } catch {
           // Keep original stream if already optimal or custom predictor

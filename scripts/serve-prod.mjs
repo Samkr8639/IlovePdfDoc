@@ -37,9 +37,10 @@ const server = http.createServer((req, res) => {
   if (req.url && req.url.startsWith('/api')) {
     const headers = { ...req.headers };
     const remoteIp = req.socket?.remoteAddress || '';
+    const trustUpstream = process.env.TRUST_UPSTREAM_PROXY === 'true';
     const prevForwardedFor = typeof headers['x-forwarded-for'] === 'string' ? headers['x-forwarded-for'] : '';
     if (remoteIp) {
-      headers['x-forwarded-for'] = prevForwardedFor ? `${prevForwardedFor}, ${remoteIp}` : remoteIp;
+      headers['x-forwarded-for'] = trustUpstream && prevForwardedFor ? `${prevForwardedFor}, ${remoteIp}` : remoteIp;
     }
     headers['x-forwarded-proto'] = req.socket?.encrypted ? 'https' : 'http';
     headers['x-forwarded-host'] = req.headers['host'] || 'localhost';
@@ -135,7 +136,15 @@ const server = http.createServer((req, res) => {
   res.setHeader('Content-Type', contentType);
   res.setHeader('Cache-Control', cacheControl);
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Robots-Tag', 'index, follow');
+  if (ext === '.html') {
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; frame-src 'self' blob:; child-src 'self' blob:; object-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+    );
+  }
 
   // Compress text assets
   const shouldCompress = /text|javascript|json|xml|svg/i.test(contentType);

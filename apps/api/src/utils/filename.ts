@@ -23,3 +23,31 @@ export function sanitizeArchiveEntryName(
   const ext = newExtension.startsWith('.') ? newExtension : `.${newExtension}`;
   return `${safeBase}${ext}`;
 }
+
+/**
+ * Generates a collision-free sanitized filename inside a multi-file ZIP archive.
+ */
+export function dedupeArchiveEntryName(
+  rawFilename: string,
+  usedNames: Set<string>,
+  newExtension?: string,
+  fallbackBase = 'document'
+): string {
+  const candidate = sanitizeArchiveEntryName(rawFilename, newExtension, fallbackBase);
+  if (!usedNames.has(candidate.toLowerCase())) {
+    usedNames.add(candidate.toLowerCase());
+    return candidate;
+  }
+
+  const ext = path.extname(candidate);
+  const stem = ext ? candidate.slice(0, -ext.length) : candidate;
+  let counter = 2;
+  while (true) {
+    const next = `${stem}_${counter}${ext}`;
+    if (!usedNames.has(next.toLowerCase())) {
+      usedNames.add(next.toLowerCase());
+      return next;
+    }
+    counter++;
+  }
+}

@@ -100,7 +100,7 @@ export async function convertExcelToPdf(
     : '.xlsx';
 
   const res = await runSofficeConversion(
-    (validated.extension === '.xls' || validated.extension === '.ods') ? buffer : xlsxBuffer,
+    validated.extension === '.xls' ? buffer : xlsxBuffer,
     conversionExt,
     'etp',
     {

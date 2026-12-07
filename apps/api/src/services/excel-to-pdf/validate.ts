@@ -191,24 +191,35 @@ export async function validateSpreadsheetFile(
     );
   }
 
-  // Estimate total cell count from worksheet dimension tags
+  // Count actual <c cell elements without trusting spoofable <dimension ref="A1:A1"/> headers
   const entries = Object.keys(zip.files);
   let totalEstimatedCells = 0;
   for (const entryName of entries) {
-    if (entryName.startsWith('xl/worksheets/sheet') && entryName.endsWith('.xml')) {
+    const lower = entryName.toLowerCase();
+    if (lower.startsWith('xl/worksheets/') && lower.endsWith('.xml')) {
       const sheetFile = zip.file(entryName);
       if (sheetFile) {
         const text = await sheetFile.async('text');
-        // Match <dimension ref="A1:Z100"/>
-        const dimMatch = text.match(/<dimension\s+ref="([A-Z0-9]+):([A-Z0-9]+)"/i);
-        if (dimMatch) {
-          const cells = calculateCellCount(dimMatch[1], dimMatch[2]);
-          totalEstimatedCells += cells;
-        } else {
-          // Count <c tags
-          const cMatches = text.match(/<c\b/g);
-          totalEstimatedCells += cMatches ? cMatches.length : 0;
+        let cellCount = 0;
+        let searchPos = 0;
+        while ((searchPos = text.indexOf('<c', searchPos)) !== -1) {
+          const nextCh = text.charCodeAt(searchPos + 2);
+          // Match <c> or <c ... (32=space, 9=tab, 10=LF, 13=CR, 62='>', 47='/')
+          if (nextCh === 32 || nextCh === 62 || nextCh === 47 || nextCh === 9 || nextCh === 10 || nextCh === 13) {
+            cellCount++;
+            if (totalEstimatedCells + cellCount > MAX_CELL_LIMIT) {
+              throw new AppError(
+                413,
+                'FILE_TOO_COMPLEX',
+                `The workbook '${originalname}' contains too many populated cells (>${MAX_CELL_LIMIT.toLocaleString()} limit).`
+              );
+            }
+          }
+          searchPos += 2;
         }
+        const dimMatch = text.match(/<dimension\s+ref="([A-Z0-9]+):([A-Z0-9]+)"/i);
+        const dimCells = dimMatch ? calculateCellCount(dimMatch[1], dimMatch[2]) : 0;
+        totalEstimatedCells += Math.max(cellCount, dimCells);
       }
     }
   }

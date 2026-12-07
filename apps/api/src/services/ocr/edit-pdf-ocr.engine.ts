@@ -7,7 +7,7 @@ import {
   EditPdfOcrWord,
   EditPdfOcrResult
 } from '@paperflow/contracts';
-import { getOcrWorker, renderPdfPageToPng, terminateOcrPool } from './index';
+import { recognizeWithOcrPool, renderPdfPageToPng, terminateOcrPool } from './index';
 
 export const OCR_CONCURRENCY = Math.max(
   1,
@@ -140,36 +140,15 @@ export async function processPageOcr(
   const imgWidthPx = metadata.width || 1;
   const imgHeightPx = metadata.height || 1;
 
-  // 3. Tesseract recognize
+  // 3. Tesseract recognize (serialized through global OCR worker mutex)
   const langKey = languages.join('+') || 'eng';
-  const worker = await getOcrWorker(langKey);
-
-  if (abortSignal?.aborted) {
-    throw new Error('OCR job was cancelled by user');
-  }
-
-  const ocrPromise = worker.recognize(
+  const res = await recognizeWithOcrPool(
     grayscaleBuffer,
+    langKey,
     { rotateAuto: true },
-    { blocks: true }
+    OCR_PAGE_TIMEOUT_MS,
+    abortSignal
   );
-
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`Page ${pageIndex + 1} OCR timed out after ${OCR_PAGE_TIMEOUT_MS}ms`));
-    }, OCR_PAGE_TIMEOUT_MS);
-
-    if (abortSignal) {
-      abortSignal.addEventListener('abort', () => {
-        clearTimeout(timer);
-        reject(new Error('OCR job was cancelled by user'));
-      });
-    }
-
-    ocrPromise.finally(() => clearTimeout(timer));
-  });
-
-  const res = await Promise.race([ocrPromise, timeoutPromise]);
 
   // 4. Map recognition blocks to PDF coordinate system (72 DPI points, origin bottom-left)
   const scaleX = pageWidthPt / imgWidthPx;

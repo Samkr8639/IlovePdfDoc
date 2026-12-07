@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { TextEditElement } from '../models/document-model';
-import { escapeHtmlText, sanitizeRichTextHtml } from '../utils/rich-text-sanitizer';
+import { escapeHtmlText, sanitizeRichTextHtml, unwrapAnchorTags } from '../utils/rich-text-sanitizer';
 
 @Injectable({
   providedIn: 'root'
@@ -57,7 +57,7 @@ export class TextFormattingService {
 
     if (hasSelection && activeEl) {
       document.execCommand(command, false);
-      el.html = activeEl.innerHTML;
+      el.html = sanitizeRichTextHtml(activeEl.innerHTML);
       el.text = activeEl.innerText;
       if (el.isPageTextLine) {
         el.isEdited = true;
@@ -82,7 +82,7 @@ export class TextFormattingService {
         document.execCommand('styleWithCSS', false, 'true');
       } catch {}
       document.execCommand('foreColor', false, color);
-      el.html = activeEl.innerHTML;
+      el.html = sanitizeRichTextHtml(activeEl.innerHTML);
       el.text = activeEl.innerText;
       if (el.isPageTextLine) {
         el.isEdited = true;
@@ -197,7 +197,7 @@ export class TextFormattingService {
 
     if (hasSelection && activeEl) {
       document.execCommand('unlink', false);
-      el.html = activeEl.innerHTML;
+      el.html = sanitizeRichTextHtml(activeEl.innerHTML);
       el.text = activeEl.innerText;
       if (el.isPageTextLine) {
         el.isEdited = true;
@@ -209,7 +209,7 @@ export class TextFormattingService {
     } else {
       delete el.linkUrl;
       if (el.html) {
-        el.html = el.html.replace(/<\/?a[^>]*>/gi, '');
+        el.html = unwrapAnchorTags(el.html);
       }
       if (el.isPageTextLine) {
         el.isEdited = true;

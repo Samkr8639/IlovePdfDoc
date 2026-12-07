@@ -1288,7 +1288,7 @@
           sentResult()?.devSigningLinks?.[s.id]; as devUrl) {
           <div class="dev-link-box">
             <span class="dev-link-label">Signing link:</span>
-            <a class="dev-link-anchor" [href]="devUrl" target="_blank" rel="noopener">{{ devUrl }}</a>
+            <a class="dev-link-anchor" [href]="devUrl" target="_blank" rel="noopener noreferrer">{{ devUrl }}</a>
             <button type="button" class="btn-outline-xs dev-copy-btn" (click)="copyDevSigningLink(s.id, devUrl)">
               {{ copiedLinkSignerId() === s.id ? 'Copied!' : 'Copy' }}
             </button>

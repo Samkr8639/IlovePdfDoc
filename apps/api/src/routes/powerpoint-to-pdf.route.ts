@@ -17,6 +17,8 @@ import {
   powerpointToPdfOptionsSchema
 } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
+import { dedupeArchiveEntryName } from '../utils/filename';
+import { BoundedJobStore } from '../utils/job-store';
 import {
   convertPowerPointToPdf,
   validatePowerPointFile,
@@ -80,16 +82,11 @@ interface PowerPointToPdfJob {
   warnings: string[];
 }
 
-const jobStore = new Map<string, PowerPointToPdfJob>();
+const jobStore = new BoundedJobStore<PowerPointToPdfJob>(60, 256 * 1024 * 1024);
 const JOB_RETENTION_MS = 10 * 60 * 1000; // 10 minutes
 
 function pruneExpiredJobs(): void {
-  const now = Date.now();
-  for (const [id, job] of jobStore.entries()) {
-    if (job.expiresAt <= now) {
-      jobStore.delete(id);
-    }
-  }
+  jobStore.pruneExpired();
 }
 
 export function sanitizeDownloadFilename(filename: string): string {
@@ -290,7 +287,11 @@ powerpointToPdfRouter.post(
         isMerged: isMergeRequested,
         warnings: overallWarnings
       };
-      jobStore.set(jobId, job);
+      const jobBytes =
+        (zipBuffer?.length || 0) +
+        (mergedPdfBuffer?.length || 0) +
+        outputFiles.reduce((acc, f) => acc + f.buffer.length, 0);
+      jobStore.set(jobId, job, jobBytes);
 
       // Build response
       const firstBase = files[0].originalname.replace(/\.[^/.]+$/, '');
