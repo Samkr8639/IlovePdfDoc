@@ -822,6 +822,27 @@ describe('SignPdfComponent & Dialogs', () => {
       const el = fixture.nativeElement as HTMLElement;
       expect(el.textContent).not.toContain('SIGNER & DOCUMENT DETAILS');
     });
+
+    it('clears exportOutcome on backToEditorFromResult so unsaved-changes guard re-engages and resets workflow setup on resetAll', () => {
+      component.signatureDataUrl.set('data:image/png;base64,SIG');
+      component.onPaletteTileEnter('signature', enterEvt);
+      component.whoSigns.set('several_people');
+      component.signType.set('digital_certificate');
+      component.exportOutcome.set({ ...sampleOutcome });
+      component.stage.set('completed');
+
+      expect(component.hasUnsavedChanges()).toBe(false);
+      component.backToEditorFromResult();
+      expect(component.stage()).toBe('editor');
+      expect(component.exportOutcome()).toBeNull();
+      expect(component.hasUnsavedChanges()).toBe(true);
+
+      component.resetAll();
+      expect(component.stage()).toBe('upload');
+      expect(component.whoSigns()).toBe('only_me');
+      expect(component.signType()).toBe('simple');
+      expect(component.signers().length).toBe(1);
+    });
   });
 });
 

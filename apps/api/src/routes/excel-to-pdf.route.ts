@@ -253,7 +253,7 @@ excelToPdfRouter.post(
         (zipBuffer?.length || 0) +
         (mergedPdfBuffer?.length || 0) +
         outputFiles.reduce((acc, f) => acc + f.buffer.length, 0);
-      jobStore.set(jobId, job, jobBytes);
+      jobStore.setOrThrow(jobId, job, jobBytes);
 
       const responseFiles: ConvertedExcelFileItem[] = outputFiles.map(f => ({
         id: f.id,

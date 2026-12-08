@@ -21,11 +21,10 @@ export class LayoutService {
   readonly isMobileSidebarOpen = signal<boolean>(false);
 
   hideFooter(): void {
-    const wasVisible = this.isFooterVisible();
     this.isFooterVisible.set(false);
     this.isMobileSidebarOpen.set(false);
-    if (wasVisible) {
-      this.pageTransition?.completeWorkspaceCurtain();
+    if (this.pageTransition?.isWorkspaceCurtainPending()) {
+      this.pageTransition.completeWorkspaceCurtain();
     }
   }
 

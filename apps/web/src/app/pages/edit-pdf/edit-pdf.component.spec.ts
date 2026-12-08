@@ -1222,4 +1222,24 @@ describe('EditPdfComponent Integration Tests', () => {
       expect(component.errorMessage()).toContain('10 MB');
     });
   });
+
+  describe('changeFile safety & cleanup', () => {
+    it('blocks changeFile while export is in progress and clears draft/error signals when idle', () => {
+      component.viewMode.set('editor');
+      component.errorMessage.set('Stale error');
+      component.draftPolygonPoints.set([{ xPt: 10, yPt: 20 }]);
+      component.showTextLinkInput.set(true);
+      component.isExporting.set(true);
+
+      component.changeFile();
+      expect(component.viewMode()).toBe('editor');
+
+      component.isExporting.set(false);
+      component.changeFile();
+      expect(component.viewMode()).toBe('upload');
+      expect(component.errorMessage()).toBeNull();
+      expect(component.draftPolygonPoints()).toEqual([]);
+      expect(component.showTextLinkInput()).toBe(false);
+    });
+  });
 });

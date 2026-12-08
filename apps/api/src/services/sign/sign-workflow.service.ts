@@ -157,6 +157,16 @@ function assertRequestTransition(from: SignRequestStatus, to: SignRequestStatus)
   throw new AppError(SIGN_ERROR_CODES.REQUEST_CANCELLED.status, SIGN_ERROR_CODES.REQUEST_CANCELLED.code, 'This signing request is already closed.');
 }
 
+function assertRequestInProgress(status: SignRequestStatus): void {
+  if (status === 'in_progress') return;
+  assertRequestTransition(status, 'completed');
+}
+
+function revokeSignerTokens(signer: SignerRecord): void {
+  signer.tokenHash = null;
+  signer.previousTokenHashes = undefined;
+}
+
 export class SignWorkflowService {
   private readonly otpLocks = new Map<string, Promise<unknown>>();
   private maintenanceTimer?: NodeJS.Timeout;
@@ -238,6 +248,10 @@ export class SignWorkflowService {
       }
       if (challenge.lockedUntil && Date.now() < challenge.lockedUntil) {
         throw new AppError(SIGN_ERROR_CODES.OTP_LOCKED.status, SIGN_ERROR_CODES.OTP_LOCKED.code, 'Too many invalid attempts. Request a new code later.');
+      }
+      if (challenge.lockedUntil && Date.now() >= challenge.lockedUntil) {
+        challenge.attempts = 0;
+        challenge.lockedUntil = undefined;
       }
       if (Date.now() > challenge.expiresAt) {
         throw new AppError(SIGN_ERROR_CODES.OTP_INVALID.status, SIGN_ERROR_CODES.OTP_INVALID.code, 'Verification code expired.');
@@ -566,7 +580,7 @@ export class SignWorkflowService {
       if (!latest) {
         throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signing request not found.');
       }
-      assertRequestTransition(latest.status, 'completed');
+      assertRequestInProgress(latest.status);
       if (Date.now() >= Date.parse(latest.expiresAt)) {
         throw new AppError(SIGN_ERROR_CODES.REQUEST_EXPIRED.status, SIGN_ERROR_CODES.REQUEST_EXPIRED.code, 'This signing request has expired.');
       }
@@ -608,7 +622,7 @@ export class SignWorkflowService {
       if (!latest) {
         throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signing request not found.');
       }
-      assertRequestTransition(latest.status, 'completed');
+      assertRequestInProgress(latest.status);
       if (Date.now() >= Date.parse(latest.expiresAt)) {
         throw new AppError(SIGN_ERROR_CODES.REQUEST_EXPIRED.status, SIGN_ERROR_CODES.REQUEST_EXPIRED.code, 'This signing request has expired.');
       }
@@ -657,8 +671,8 @@ export class SignWorkflowService {
     const otpVerified = !req.requireSignerOtp || this.isSignerOtpVerified(signer, signerOtpToken);
     let currentStatus = signer.status;
 
-    // Record 'opened' event atomically only when turn & OTP gates allow access
-    if (turn.isYourTurn && otpVerified) {
+    // Record 'opened' event atomically once on initial sent -> opened transition when gates allow access
+    if (turn.isYourTurn && otpVerified && signer.status === 'sent') {
       await this.repo.withRequestLock(req.id, async (latest) => {
         if (!latest) return;
         const target = latest.signers.find((s) => s.id === signer.id);
@@ -666,17 +680,17 @@ export class SignWorkflowService {
         if (target.status === 'sent') {
           target.status = 'opened';
           target.openedAt = nowIso();
+          latest.auditLog = appendAuditEntry(latest.auditLog, {
+            eventType: 'opened',
+            requestId: latest.id,
+            signerId: signer.id,
+            signerEmail: signer.email,
+            ip: meta.ip,
+            userAgent: meta.userAgent
+          });
+          await this.repo.updateRequest(latest);
         }
         currentStatus = target.status;
-        latest.auditLog = appendAuditEntry(latest.auditLog, {
-          eventType: 'opened',
-          requestId: latest.id,
-          signerId: signer.id,
-          signerEmail: signer.email,
-          ip: meta.ip,
-          userAgent: meta.userAgent
-        });
-        await this.repo.updateRequest(latest);
       });
     }
 
@@ -854,7 +868,7 @@ export class SignWorkflowService {
       signer.ip = meta.ip;
       signer.userAgent = meta.userAgent;
       // Single-use token: revoke signer token immediately on finish
-      signer.tokenHash = null;
+      revokeSignerTokens(signer);
 
       latest.auditLog = appendAuditEntry(latest.auditLog, {
         eventType: 'consent_given',
@@ -1031,13 +1045,13 @@ export class SignWorkflowService {
       signer.status = 'declined';
       signer.declinedAt = ts;
       signer.declineReason = cleanReason;
-      signer.tokenHash = null;
+      revokeSignerTokens(signer);
 
       // Cancel all remaining signers immediately
       for (const s of latest.signers) {
         if (s.id !== signer.id && s.status !== 'signed') {
           s.status = 'cancelled';
-          s.tokenHash = null;
+          revokeSignerTokens(s);
         }
       }
 
@@ -1169,8 +1183,9 @@ export class SignWorkflowService {
         signer.email = clean;
       }
 
-      // Revoke OLD token hash and issue NEW 256-bit token
+      // Revoke OLD token hash(es) and issue NEW 256-bit token
       const rawToken = generateToken256();
+      signer.previousTokenHashes = undefined;
       signer.tokenHash = hashSecretToken(rawToken, 'signer-token');
       signer.tokenExpiresAt = latest.expiresAt;
       if (signer.status === 'pending') signer.status = 'sent';
@@ -1221,7 +1236,7 @@ export class SignWorkflowService {
       for (const s of latest.signers) {
         if (s.status !== 'signed') {
           s.status = 'cancelled';
-          s.tokenHash = null;
+          revokeSignerTokens(s);
         }
       }
       latest.auditLog = appendAuditEntry(latest.auditLog, {
@@ -1305,7 +1320,7 @@ export class SignWorkflowService {
     return {
       ...rest,
       signers: signers.map(
-        ({ tokenHash: _t, otpCodeHash: _oc, otpSessionHash: _os, ...signerRest }) => signerRest
+        ({ tokenHash: _t, previousTokenHashes: _pt, otpCodeHash: _oc, otpSessionHash: _os, ...signerRest }) => signerRest
       )
     };
   }
@@ -1321,12 +1336,17 @@ export class SignWorkflowService {
   }
 
   async hardDeleteRequest(requestId: string, senderToken: string): Promise<{ deleted: boolean }> {
-    const req = await this.verifySenderAccess(requestId, senderToken);
-    this.scheduler.cancelAllForPrefix(`sign:${req.id}`);
-    await this.storage.delete(req.originalStorageKey);
-    if (req.finalStorageKey) await this.storage.delete(req.finalStorageKey);
-    await this.repo.deleteRequest(req.id);
-    return { deleted: true };
+    const verified = await this.verifySenderAccess(requestId, senderToken);
+    return this.repo.withRequestLock(verified.id, async (latest) => {
+      if (!latest) {
+        throw new AppError(SIGN_ERROR_CODES.LINK_INVALID.status, SIGN_ERROR_CODES.LINK_INVALID.code, 'Signing request not found.');
+      }
+      this.scheduler.cancelAllForPrefix(`sign:${latest.id}`);
+      await this.storage.delete(latest.originalStorageKey);
+      if (latest.finalStorageKey) await this.storage.delete(latest.finalStorageKey);
+      await this.repo.deleteRequest(latest.id);
+      return { deleted: true };
+    });
   }
 
   async sendDueReminder(requestId: string): Promise<number> {
@@ -1335,7 +1355,9 @@ export class SignWorkflowService {
       let sent = 0;
       for (const s of latest.signers) {
         if ((s.status === 'sent' || s.status === 'opened') && s.tokenHash) {
-          // Rotate fresh reminder token so link works seamlessly until expiry
+          // Retain prior active token hashes so earlier email links stay valid alongside the reminder link
+          const prevHashes = [...(s.previousTokenHashes ?? []), s.tokenHash].slice(-5);
+          s.previousTokenHashes = prevHashes;
           const freshToken = generateToken256();
           s.tokenHash = hashSecretToken(freshToken, 'signer-token');
           const url = `${this.publicBaseUrl.replace(/\/$/, '')}/sign/${freshToken}`;
@@ -1380,7 +1402,7 @@ export class SignWorkflowService {
           for (const s of latest.signers) {
             if (s.status !== 'signed') {
               s.status = 'expired';
-              s.tokenHash = null;
+              revokeSignerTokens(s);
             }
           }
           latest.auditLog = appendAuditEntry(latest.auditLog, {

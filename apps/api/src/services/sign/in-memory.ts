@@ -9,7 +9,7 @@ import {
   SigningRequestRepository,
   StoredDocumentCiphertext
 } from './interfaces';
-import { constantTimeEqualHex } from './crypto';
+import { signerMatchesTokenHash } from './crypto';
 
 export class InMemorySigningRequestRepository implements SigningRequestRepository {
   private readonly requests = new Map<string, SigningRequestRecord>();
@@ -29,7 +29,7 @@ export class InMemorySigningRequestRepository implements SigningRequestRepositor
   async findBySignerTokenHash(tokenHash: string): Promise<SignerTokenLookupResult | null> {
     for (const req of this.requests.values()) {
       for (const signer of req.signers) {
-        if (signer.tokenHash && constantTimeEqualHex(signer.tokenHash, tokenHash)) {
+        if (signerMatchesTokenHash(signer, tokenHash)) {
           return {
             request: structuredClone(req),
             signer: structuredClone(signer)

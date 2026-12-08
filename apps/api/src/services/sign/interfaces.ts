@@ -24,6 +24,7 @@ export interface SignerRecord {
   color: string;
   status: SignerStatus;
   tokenHash: string | null;
+  previousTokenHashes?: string[];
   tokenExpiresAt: string | null;
   openedAt?: string;
   viewedAt?: string;

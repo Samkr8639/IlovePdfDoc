@@ -260,7 +260,7 @@ pdfToPowerPointRouter.post(
 
       const estimatedBytes =
         (zipBuffer?.length || 0) + outputFiles.reduce((acc, f) => acc + f.buffer.length, 0);
-      pptxJobStore.set(jobId, job, estimatedBytes);
+      pptxJobStore.setOrThrow(jobId, job, estimatedBytes);
 
       const responseFiles: ConvertedPowerPointFileItem[] = outputFiles.map(f => ({
         id: f.id,

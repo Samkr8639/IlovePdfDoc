@@ -1065,7 +1065,10 @@ export class SignPdfComponent implements OnInit, OnDestroy {
 
   @HostListener('document:mouseup')
   @HostListener('document:touchend')
+  @HostListener('document:touchcancel')
+  @HostListener('window:blur')
   onDocumentPointerUp(): void {
+    this.pendingPointerPos = null;
     if (this.rafDragId !== null) {
       cancelAnimationFrame(this.rafDragId);
       this.rafDragId = null;
@@ -2517,6 +2520,8 @@ export class SignPdfComponent implements OnInit, OnDestroy {
   }
 
   backToEditorFromResult(): void {
+    this.revokeExportUrl();
+    this.exportOutcome.set(null);
     this.stage.set('editor');
     this.layoutService.hideFooter();
     setTimeout(() => void this.renderVisibleWindow(), 30);
@@ -2527,6 +2532,17 @@ export class SignPdfComponent implements OnInit, OnDestroy {
     this.abortController?.abort();
     this.abortController = null;
     this.sendRequestConsentPending = false;
+    this.dragState = null;
+    this.pendingPointerPos = null;
+    this.smartGuides.set(new Map());
+    if (this.rafDragId !== null) {
+      cancelAnimationFrame(this.rafDragId);
+      this.rafDragId = null;
+    }
+    if (this.resizeDebounceTimeout) {
+      clearTimeout(this.resizeDebounceTimeout);
+      this.resizeDebounceTimeout = null;
+    }
     if (this.announceTimer) {
       clearTimeout(this.announceTimer);
       this.announceTimer = null;
@@ -2536,6 +2552,21 @@ export class SignPdfComponent implements OnInit, OnDestroy {
       this.copyLinkTimer = null;
     }
     this.cleanupResources();
+    this.whoSigns.set('only_me');
+    this.signType.set('simple');
+    this.signers.set([
+      { id: 'signer-1', name: 'Signer 1', email: '', orderIndex: 0, color: SIGNER_CHIP_COLORS[0] }
+    ]);
+    this.activeSignerId.set('signer-1');
+    this.signingOrder.set('parallel');
+    this.requestTitle.set('');
+    this.senderEmail.set('');
+    this.requestMessage.set('');
+    this.expiryDays.set(SIGN_PDF_LIMITS.defaultExpiryDays);
+    this.remindersEnabled.set(true);
+    this.requireSignerOtp.set(false);
+    this.signatureColor.set('#14213D');
+    this.customDateValue.set(formatSigningDate(new Date(), this.dateFormat()));
     this.selectedFile.set(null);
     this.rawPdfBytes = null;
     this.pages.set([]);

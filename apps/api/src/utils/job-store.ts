@@ -1,3 +1,5 @@
+import { AppError } from '../middleware/errorHandler';
+
 /**
  * Ephemeral in-memory job store bounded by both entry count and cumulative payload bytes.
  * Automatically evicts expired entries first, then oldest entries when capacity is exceeded.
@@ -59,14 +61,19 @@ export class BoundedJobStore<T extends { expiresAt: number }> {
     }
   }
 
-  set(id: string, job: T, estimatedBytes = 0, onEvict?: (evicted: T) => void): void {
+  set(id: string, job: T, estimatedBytes = 0, onEvict?: (evicted: T) => void): boolean {
     const evictCb = onEvict ?? this.onEvictCallback;
+    const safeBytes = Math.max(0, Math.round(estimatedBytes));
+    if (safeBytes > this.maxTotalBytes) {
+      // Reject before evicting valid entries so one oversized payload never flushes the cache
+      return false;
+    }
+
     if (this.store.has(id)) {
       this.delete(id);
     }
     this.pruneExpired(evictCb);
 
-    const safeBytes = Math.max(0, Math.round(estimatedBytes));
     // Evict oldest entries if storing this job would exceed limits
     while (
       this.store.size > 0 &&
@@ -79,13 +86,25 @@ export class BoundedJobStore<T extends { expiresAt: number }> {
       if (old) evictCb?.(old.job);
     }
 
-    if (safeBytes > this.maxTotalBytes) {
-      // Do not cache blobs exceeding the store's entire ceiling beyond immediate response
-      return;
-    }
-
     this.store.set(id, { job, bytes: safeBytes });
     this.totalBytes += safeBytes;
+    return true;
+  }
+
+  /**
+   * Stores a job or throws an explicit HTTP 413 AppError when the single payload
+   * exceeds maxTotalBytes, preventing silent drops followed by 404 downloads.
+   */
+  setOrThrow(
+    id: string,
+    job: T,
+    estimatedBytes = 0,
+    overflowMessage = 'Generated output exceeds the server temporary storage limit.',
+    onEvict?: (evicted: T) => void
+  ): void {
+    if (!this.set(id, job, estimatedBytes, onEvict)) {
+      throw new AppError(413, 'OUTPUT_TOO_LARGE', overflowMessage);
+    }
   }
 
   entries(): IterableIterator<[string, T]> {

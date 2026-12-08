@@ -329,7 +329,7 @@ pdfToExcelRouter.post(
         (singleWorkbookBuffer?.length || 0) +
         (zipBuffer?.length || 0) +
         (singleWorkbookBuffer ? 0 : outputFiles.reduce((acc, f) => acc + f.buffer.length, 0));
-      excelJobStore.set(jobId, job, estimatedBytes);
+      excelJobStore.setOrThrow(jobId, job, estimatedBytes);
 
       const tableFiles: PdfToExcelTableFile[] = outputFiles.map(f => ({
         filename: f.xlsxFilename,

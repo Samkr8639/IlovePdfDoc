@@ -558,4 +558,15 @@ describe('WatermarkPdfComponent', () => {
     // In test environment without preview ref it falls back to 1.0
     expect(component.zoom()).toBe(1.0);
   });
+
+  it('skips active guided tour on ngOnDestroy so overlays do not linger across navigation', () => {
+    const tourService = (component as any).guidedTourService;
+    const isActiveSpy = vi.spyOn(tourService, 'isActive').mockReturnValue(true);
+    const skipSpy = vi.spyOn(tourService, 'skipTour');
+
+    component.ngOnDestroy();
+
+    expect(isActiveSpy).toHaveBeenCalled();
+    expect(skipSpy).toHaveBeenCalled();
+  });
 });

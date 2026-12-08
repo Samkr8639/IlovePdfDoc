@@ -472,7 +472,7 @@ pdfToWordRouter.post(
 
       const jobBytes =
         (zipBuffer?.length || 0) + outputFiles.reduce((acc, f) => acc + f.buffer.length, 0);
-      jobStore.set(jobId, job, jobBytes);
+      jobStore.setOrThrow(jobId, job, jobBytes);
 
       const responseFiles: ConvertedWordFileItem[] = outputFiles.map(f => ({
         id: f.id,

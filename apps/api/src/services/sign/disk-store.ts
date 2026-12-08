@@ -11,7 +11,7 @@ import {
   SigningRequestRepository,
   StoredDocumentCiphertext
 } from './interfaces';
-import { constantTimeEqualHex } from './crypto';
+import { signerMatchesTokenHash } from './crypto';
 
 function ensureDir(dir: string): void {
   if (!fs.existsSync(dir)) {
@@ -90,7 +90,7 @@ export class DiskSigningRequestRepository implements SigningRequestRepository {
   async findBySignerTokenHash(tokenHash: string): Promise<SignerTokenLookupResult | null> {
     for (const req of this.listAllRequests()) {
       for (const signer of req.signers) {
-        if (signer.tokenHash && constantTimeEqualHex(signer.tokenHash, tokenHash)) {
+        if (signerMatchesTokenHash(signer, tokenHash)) {
           return { request: req, signer: structuredClone(signer) };
         }
       }

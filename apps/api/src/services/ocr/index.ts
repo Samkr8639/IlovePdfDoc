@@ -230,24 +230,25 @@ async function recognizeInternal(
   let timedOutOrAborted = false;
 
   const ocrPromise = worker.recognize(imageBuffer, recognizeOptions, { blocks: true });
+  // Attach no-op rejection handler so timeout/abort winning Promise.race cannot cause an unhandled rejection later.
+  const settledOcrPromise = ocrPromise.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+
   const timeoutPromise = new Promise<never>((_, reject) => {
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       timedOutOrAborted = true;
       reject(new Error(`OCR processing timed out after ${timeoutMs}ms`));
     }, timeoutMs);
 
-    const onAbort = () => {
+    onAbort = () => {
       timedOutOrAborted = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       reject(new Error('OCR job was cancelled by user'));
     };
     if (abortSignal) {
       abortSignal.addEventListener('abort', onAbort, { once: true });
     }
-    ocrPromise.finally(() => {
-      clearTimeout(timer);
-      if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
-    });
   });
 
   try {
@@ -255,15 +256,30 @@ async function recognizeInternal(
   } catch (err) {
     // Terminate & clear cached worker on timeout, abort, OR unexpected worker failure so a wedged worker is never reused.
     if ((timedOutOrAborted || activeWorker === worker) && activeWorker) {
-      try {
-        await activeWorker.terminate();
-      } catch {
-        // ignore cleanup errors
-      }
+      const wedgedWorker = activeWorker;
       activeWorker = null;
       activeWorkerLang = '';
+      let termTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.resolve(wedgedWorker.terminate()),
+          new Promise<void>((resolve) => {
+            termTimer = setTimeout(resolve, 3000);
+          })
+        ]);
+      } catch {
+        // ignore cleanup errors
+      } finally {
+        if (termTimer) clearTimeout(termTimer);
+      }
     }
     throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (abortSignal && onAbort) {
+      abortSignal.removeEventListener('abort', onAbort);
+    }
+    void settledOcrPromise;
   }
 }
 

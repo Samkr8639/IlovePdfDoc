@@ -1,4 +1,7 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
+import { filter } from 'rxjs';
 import { ServerActionGuard } from '../guards/server-action.guard';
 
 export interface UploadConsentOptions {
@@ -24,9 +27,24 @@ export interface UploadConsentState {
 })
 export class UploadConsentService {
   private serverActionGuard = inject(ServerActionGuard);
+  private router = inject(Router, { optional: true });
+  private destroyRef = inject(DestroyRef);
   private focusTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly state = signal<UploadConsentState | null>(null);
+
+  constructor() {
+    this.router?.events
+      .pipe(
+        filter((e): e is NavigationStart => e instanceof NavigationStart),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(() => {
+        if (this.state()?.isOpen) {
+          this.cancel();
+        }
+      });
+  }
 
   /**
    * Prompts user with the Upload Consent Dialog before transmitting PDF bytes to backend.

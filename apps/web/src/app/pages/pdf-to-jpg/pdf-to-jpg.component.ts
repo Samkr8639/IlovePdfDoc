@@ -246,7 +246,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
   onFileInputChange(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files.length > 0) {
-      this.onFilesSelected(Array.from(input.files));
+      void this.onFilesSelected(Array.from(input.files));
       input.value = '';
     }
   }
@@ -255,7 +255,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
     this.errorMessage.set(event.message);
   }
 
-  onFilesSelected(files: File[]): void {
+  async onFilesSelected(files: File[]): Promise<void> {
     if (!files || files.length === 0) return;
     this.errorMessage.set(null);
 
@@ -298,15 +298,21 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
 
     // Single-document workspace: "Change file" replaces the active document cleanly
     this.workspace.bumpGeneration();
+    this.cleanupThumbnails();
+    this.cleanupResultUrls();
+    this.conversionResult.set(null);
+    this.selectedResultItemIds.set(new Set());
     this.activePassword = undefined;
+    this.pendingPasswordFile = null;
+    this.isPasswordModalOpen.set(false);
+    this.passwordInput.set('');
+    this.passwordError.set(null);
     this.pdfDoc.set(null);
     this.activePagePreviewUrl.set(null);
-    this.cleanupThumbnails();
     this.selectedFiles.set([nextFile]);
-    this.workspace.enterOrganize();
 
-    // Load PDF details for primary file
-    void this.loadPrimaryPdfDetails(nextFile.file, undefined, this.workspace.generation);
+    // Load & unlock PDF before transitioning into 'organize'
+    await this.loadPrimaryPdfDetails(nextFile.file, undefined, this.workspace.generation);
   }
 
   private async loadPrimaryPdfDetails(
@@ -357,6 +363,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
       this.pdfDoc.set(doc);
       this.currentPage.set(1);
       firstPage.cleanup();
+      this.workspace.enterOrganize();
       this.renderActivePagePreview(doc, 1, gen);
       this.loadThumbnails(doc, pageCount, gen);
     } catch (err: any) {
@@ -366,6 +373,7 @@ export class PdfToJpgComponent implements OnInit, OnDestroy {
         this.passwordError.set(err.code === 'PASSWORD_INCORRECT' ? 'Incorrect password. Try again.' : null);
         this.isPasswordModalOpen.set(true);
       } else {
+        this.resetWorkspace();
         this.errorMessage.set('Could not load PDF document. It may be corrupt or corrupted.');
       }
     }

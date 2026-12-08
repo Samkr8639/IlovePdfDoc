@@ -452,4 +452,65 @@ describe('Phase 2 Sign PDF API & Workflow Security Suite', () => {
     expect(limited.status).toBe(429);
     expect(limited.body.error.code).toBe('RATE_LIMITED');
   });
+
+  it('preserves initial invite links across reminders, deduplicates opened audits, and resets sender OTP attempts after lockout expires', async () => {
+    const pdfBuf = await buildTestPdfBytes(1);
+    const created = await signWorkflow.createAndSendRequest(pdfBuf, 'links.pdf', {
+      senderName: 'Owner',
+      senderEmail: 'owner@example.com',
+      title: 'Reminder Links Test',
+      expiryDays: 7,
+      remindersEnabled: true,
+      signers: [{ id: 's1', name: 'R1', email: 'r1-rem@example.com', orderIndex: 0 }],
+      fields: [{ id: 'f1', pageIndex: 0, type: 'signature', xPt: 40, yPt: 40, widthPt: 140, heightPt: 50, signerId: 's1' }]
+    });
+
+    const initialToken = extractTokenFromSentEmail('r1-rem@example.com', 0);
+
+    // Trigger reminder -> rotates active token while retaining previous link hash
+    const sentRem = await signWorkflow.sendDueReminder(created.requestId);
+    expect(sentRem).toBe(1);
+    const reminderToken = extractTokenFromSentEmail('r1-rem@example.com', 0);
+    expect(reminderToken).not.toBe(initialToken);
+
+    // Original invite link still works alongside the reminder link
+    const sessionInitial = await signWorkflow.getSignerSession(initialToken);
+    expect(sessionInitial.signer.status).toBe('opened');
+    const sessionReminder = await signWorkflow.getSignerSession(reminderToken);
+    expect(sessionReminder.signer.status).toBe('opened');
+
+    // Second GET does not duplicate 'opened' entries in auditLog
+    const reqAfterReads = await signRepo.getRequestById(created.requestId);
+    const openedEntries = (reqAfterReads?.auditLog ?? []).filter((e) => e.eventType === 'opened');
+    expect(openedEntries.length).toBe(1);
+
+    // GDPR export strips tokenHash and previousTokenHashes
+    const exported = await signWorkflow.exportSingleRequestData(created.requestId, created.senderAccessToken);
+    expect((exported.signers[0] as any).tokenHash).toBeUndefined();
+    expect((exported.signers[0] as any).previousTokenHashes).toBeUndefined();
+
+    // Hard delete inside lock removes record and blobs cleanly
+    const delResult = await signWorkflow.hardDeleteRequest(created.requestId, created.senderAccessToken);
+    expect(delResult.deleted).toBe(true);
+    expect(await signRepo.getRequestById(created.requestId)).toBeNull();
+
+    // Sender OTP attempts reset after lock duration expires
+    const otpStart = await signWorkflow.startSenderOtp('otp-reset@example.com');
+    const validCode = otpStart._devOtpCode!;
+    for (let i = 0; i < 4; i++) {
+      await expect(signWorkflow.verifySenderOtp('otp-reset@example.com', '000000')).rejects.toMatchObject({ code: 'OTP_INVALID' });
+    }
+    await expect(signWorkflow.verifySenderOtp('otp-reset@example.com', '000000')).rejects.toMatchObject({ code: 'OTP_LOCKED' });
+
+    const storedChallenge = await signRepo.getOtpChallenge('otp-reset@example.com');
+    expect(storedChallenge).toBeTruthy();
+    storedChallenge!.lockedUntil = Date.now() - 1000;
+    await signRepo.saveOtpChallenge(storedChallenge!);
+
+    // First wrong code after lockout expiry gets OTP_INVALID (attempts reset to 1), not immediate re-lock
+    await expect(signWorkflow.verifySenderOtp('otp-reset@example.com', '000000')).rejects.toMatchObject({ code: 'OTP_INVALID' });
+    // Correct code succeeds
+    const verified = await signWorkflow.verifySenderOtp('otp-reset@example.com', validCode);
+    expect(verified.verified).toBe(true);
+  });
 });

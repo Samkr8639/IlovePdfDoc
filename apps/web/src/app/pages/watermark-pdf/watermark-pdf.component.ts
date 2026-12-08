@@ -501,6 +501,9 @@ export class WatermarkPdfComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.clearGuidedTourTimer();
+    if (this.guidedTourService.isActive()) {
+      this.guidedTourService.skipTour();
+    }
     this.fontSyncSeq++;
     this.thumbnailSeq++;
     this.processingService.cancel();

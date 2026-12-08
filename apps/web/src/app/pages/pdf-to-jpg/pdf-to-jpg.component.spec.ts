@@ -87,7 +87,7 @@ describe('PdfToJpgComponent Integration Tests', () => {
   it('should transition to "organize" state when a valid PDF file is uploaded', async () => {
     const layoutService = TestBed.inject(LayoutService);
     const file = createTestPdfFile('annual-report.pdf');
-    component.onFilesSelected([file]);
+    await component.onFilesSelected([file]);
     fixture.detectChanges();
 
     expect(component.currentState()).toBe('organize');
@@ -106,16 +106,16 @@ describe('PdfToJpgComponent Integration Tests', () => {
     expect(component.errorMessage()).toContain('is not a PDF file');
   });
 
-  it('should reject duplicate files with same name, size, and lastModified', () => {
+  it('should reject duplicate files with same name, size, and lastModified', async () => {
     const file1 = createTestPdfFile('doc.pdf', 2048, 5000);
-    component.onFilesSelected([file1]);
+    await component.onFilesSelected([file1]);
     fixture.detectChanges();
 
     expect(component.selectedFiles().length).toBe(1);
 
     // Attempt to add identical file
     const file2 = createTestPdfFile('doc.pdf', 2048, 5000);
-    component.onFilesSelected([file2]);
+    await component.onFilesSelected([file2]);
     fixture.detectChanges();
 
     expect(component.selectedFiles().length).toBe(1);
@@ -192,10 +192,10 @@ describe('PdfToJpgComponent Integration Tests', () => {
     );
 
     const file = createTestPdfFile('encrypted.pdf');
-    component.onFilesSelected([file]);
-    await new Promise(r => setTimeout(r, 10));
+    await component.onFilesSelected([file]);
     fixture.detectChanges();
 
+    expect(component.currentState()).toBe('upload');
     expect(component.isPasswordModalOpen()).toBe(true);
 
     // Cancel modal resets state
@@ -205,7 +205,7 @@ describe('PdfToJpgComponent Integration Tests', () => {
 
   it('should execute conversion and transition to completed state on success', async () => {
     const file = createTestPdfFile('contract.pdf');
-    component.onFilesSelected([file]);
+    await component.onFilesSelected([file]);
     fixture.detectChanges();
 
     const mockResult: PdfToJpgConversionResult = {
@@ -255,7 +255,7 @@ describe('PdfToJpgComponent Integration Tests', () => {
     });
 
     const file = createTestPdfFile('large.pdf');
-    component.onFilesSelected([file]);
+    await component.onFilesSelected([file]);
     fixture.detectChanges();
 
     const conversionPromise = component.executeConversion();

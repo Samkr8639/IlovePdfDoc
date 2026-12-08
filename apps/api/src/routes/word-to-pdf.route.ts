@@ -224,7 +224,7 @@ wordToPdfRouter.post(
       };
       const jobBytes =
         (zipBuffer?.length || 0) + outputFiles.reduce((acc, f) => acc + f.buffer.length, 0);
-      jobStore.set(jobId, job, jobBytes);
+      jobStore.setOrThrow(jobId, job, jobBytes);
 
       const responseFiles: ConvertedPdfFileItem[] = outputFiles.map(f => ({
         id: f.id,

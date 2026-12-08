@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { StoredDocumentCiphertext } from './interfaces';
+import { SignerRecord, StoredDocumentCiphertext } from './interfaces';
 
 let ephemeralDevKey: Buffer | null = null;
 let warnedEphemeral = false;
@@ -125,5 +125,17 @@ export function decryptDocumentAtRest(stored: StoredDocumentCiphertext): Buffer 
   } finally {
     dek.fill(0);
   }
+}
+
+/** Checks candidate signer token hash against current and retained reminder token hashes. */
+export function signerMatchesTokenHash(
+  signer: Pick<SignerRecord, 'tokenHash' | 'previousTokenHashes'>,
+  candidateHash: string
+): boolean {
+  if (signer.tokenHash && constantTimeEqualHex(signer.tokenHash, candidateHash)) {
+    return true;
+  }
+  if (!signer.previousTokenHashes?.length) return false;
+  return signer.previousTokenHashes.some((prev) => Boolean(prev) && constantTimeEqualHex(prev, candidateHash));
 }
 

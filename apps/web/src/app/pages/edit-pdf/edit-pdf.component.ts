@@ -1478,6 +1478,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   changeFile(): void {
+    if (this.isExporting()) return;
     if (this.guidedTourService.isActive()) {
       this.guidedTourService.skipTour();
     }
@@ -1505,6 +1506,15 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.lowConfidenceReviewWords.set([]);
     this.isOcrRunning.set(false);
     this.isExtractingPageText.set(false);
+    this.errorMessage.set(null);
+    this.draftPolygonPoints.set([]);
+    this.draftPolygonPageIndex.set(null);
+    this.draftPolygonCursor.set(null);
+    this.showTextLinkInput.set(false);
+    this.isTextLinked.set(false);
+    this.isDrawingActive.set(false);
+    this.activeDrawingPath.set('');
+    this.liveHighlightRect.set(null);
     this.editorMode.set('annotate');
     this.activeTool.set('select');
     this.currentPdfBytes.set(null);

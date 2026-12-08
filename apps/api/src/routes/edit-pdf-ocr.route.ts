@@ -232,10 +232,19 @@ editPdfOcrRouter.post(
           abortController
         };
 
-        ocrJobStore.set(jobId, job, file.buffer.length);
+        if (!ocrJobStore.set(jobId, job, file.buffer.length)) {
+          throw new AppError(
+            413,
+            'FILE_TOO_LARGE',
+            'Uploaded PDF exceeds OCR job cache capacity.'
+          );
+        }
 
         // Start background processing
         jobLaunched = true;
+        const isJobCancelled = (): boolean =>
+          abortController.signal.aborted || job.status === 'cancelled';
+
         (async () => {
           job.status = 'running';
           try {
@@ -244,17 +253,25 @@ editPdfOcrRouter.post(
               options,
               jobId,
               (progress, page, pages) => {
+                if (isJobCancelled()) {
+                  return;
+                }
                 job.progress = progress;
                 job.page = page;
                 job.pages = pages;
               },
               abortController.signal
             );
+            if (isJobCancelled()) {
+              job.status = 'cancelled';
+              job.error = 'OCR processing was cancelled';
+              return;
+            }
             job.status = 'done';
             job.progress = 100;
             job.result = result;
           } catch (err: unknown) {
-            if (abortController.signal.aborted) {
+            if (isJobCancelled()) {
               job.status = 'cancelled';
               job.error = 'OCR processing was cancelled';
             } else {
