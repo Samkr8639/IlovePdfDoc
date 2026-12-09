@@ -3,7 +3,6 @@
   "6": "shadow",
   "16": "PartialEvaluator",
   "47": "Annotation",
-  "66": "unreachable",
   "67": "FontInfo",
   "82": "ToolPlaceholderComponent",
   "87": "Builder",
@@ -13,7 +12,6 @@
   "100": "PDFWorkerStreamReader",
   "102": "SelectionOverlayComponent",
   "104": "PdfToPowerPointComponent",
-  "105": "BasePdfManager",
   "114": "SimpleXMLParser",
   "117": "XMLParserBase",
   "118": "ImageProbeService",
@@ -26,7 +24,6 @@
   "174": "CookieSettingsComponent",
   "181": "MetadataParser",
   "184": "PrivacyPolicyComponent",
-  "203": "Stylesheet",
   "207": "custom-environment.js",
   "221": "angular-cli",
   "253": "jest.config.js"
