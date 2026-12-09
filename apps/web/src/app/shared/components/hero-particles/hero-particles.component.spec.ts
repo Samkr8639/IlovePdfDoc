@@ -454,6 +454,68 @@ describe('HeroParticlesComponent', () => {
     fixture.destroy();
   });
 
+  it('click fires a shockwave and press-and-hold ramps the vortex; listeners are native and passive', async () => {
+    const fake2dCtx = {
+      clearRect: vi.fn(), save: vi.fn(), restore: vi.fn(), translate: vi.fn(), scale: vi.fn(),
+      beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), quadraticCurveTo: vi.fn(), closePath: vi.fn(),
+      roundRect: vi.fn(), arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(), fillText: vi.fn(), strokeText: vi.fn(),
+      measureText: vi.fn(() => ({ width: 18 })), setTransform: vi.fn(),
+      getImageData: vi.fn(() => createSyntheticImageData(420, 420)),
+      lineCap: 'round', lineJoin: 'round', fillStyle: '', strokeStyle: '', lineWidth: 1, font: '',
+      textAlign: 'center', textBaseline: 'middle',
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((id: string) =>
+      id === '2d' ? fake2dCtx : null
+    );
+    const addSpy = vi.spyOn(HTMLCanvasElement.prototype, 'addEventListener');
+
+    await TestBed.configureTestingModule({
+      imports: [HeroParticlesComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(HeroParticlesComponent);
+    fixture.detectChanges();
+    const internals = fixture.componentInstance as unknown as {
+      simState: { shocks?: Float32Array } | null;
+      pressStrength: number;
+      pressStartMs: number;
+      pressing: boolean;
+      updateDynamics: (dt: number) => void;
+    };
+    const canvas = (fixture.nativeElement as HTMLElement).querySelector('canvas')!;
+
+    // touch listeners must be passive; pointermove must not be a template binding
+    const passiveTouch = addSpy.mock.calls.filter(
+      ([type, , opts]) => (type === 'touchstart' || type === 'touchmove') && (opts as AddEventListenerOptions)?.passive === true
+    );
+    expect(passiveTouch.length).toBe(2);
+
+    const at = (type: string) => new MouseEvent(type, { clientX: 120, clientY: 140, button: 0 });
+    canvas.dispatchEvent(at('pointerenter'));
+    canvas.dispatchEvent(at('pointermove'));
+
+    // quick click => shock slot activated
+    canvas.dispatchEvent(at('pointerdown'));
+    expect(canvas.parentElement!.classList.contains('is-pressing')).toBe(true);
+    canvas.dispatchEvent(at('pointerup'));
+    expect(canvas.parentElement!.classList.contains('is-pressing')).toBe(false);
+    const active = () => Array.from(internals.simState!.shocks ?? []).filter((_, k) => k % 4 === 3 && internals.simState!.shocks![k] > 0).length;
+    expect(active()).toBe(1);
+
+    // hold: vortex ramps in after the delay, then decays after release
+    canvas.dispatchEvent(at('pointerdown'));
+    internals.pressStartMs = performance.now() - 600;
+    for (let i = 0; i < 20; i++) internals.updateDynamics(0.016);
+    expect(internals.pressStrength).toBeGreaterThan(0.8);
+    canvas.dispatchEvent(at('pointerup'));
+    for (let i = 0; i < 60; i++) internals.updateDynamics(0.016);
+    expect(internals.pressStrength).toBe(0);
+    expect(active()).toBe(2);
+
+    fixture.destroy();
+  });
+
   it('pauses RAF loop when IntersectionObserver reports the canvas off-screen', async () => {
     const cancelRafSpy = vi.spyOn(window, 'cancelAnimationFrame');
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);

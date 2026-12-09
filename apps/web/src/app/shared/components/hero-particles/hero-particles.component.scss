@@ -46,12 +46,19 @@
   --specular-opacity: 1;
 }
 
+.particles-stage.is-pressing {
+  cursor: grabbing;
+}
+
 .particles-stage.is-reduced-motion {
   cursor: default;
 }
 
 /* ==========================================================================
-   1. NEAR-TRANSPARENT OPTICAL CAUSTIC LAYER (no opaque gradient background)
+   1. ACCENT-TINTED AURA + DRIFTING ORBS
+   Colours come from --accent / --orb-secondary / --orb-tertiary, which the component tweens on
+   every slide change, so the whole environment crossfades with the icon. Alphas are deliberately
+   low: this should read as light bleeding through glass, not as a coloured card.
    ========================================================================== */
 .glass-backdrop {
   position: absolute;
@@ -63,68 +70,98 @@
   background: transparent;
 }
 
-.glass-orb {
+.glass-orb,
+.glass-aura {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
   will-change: transform;
 }
 
-/* Pure crystal-clear light caustics so glass reads completely transparent over #fdfcfc */
+/* Central glow behind the icon; leans toward the pointer (--mx / --my are 0-100). */
+.glass-aura {
+  width: 78%;
+  height: 78%;
+  top: 11%;
+  left: 11%;
+  transform: translate(calc((var(--mx, 50) - 50) * 0.45px),
+      calc((var(--my, 35) - 35) * 0.45px));
+  background: radial-gradient(circle at 50% 50%, rgba(229, 50, 45, 0.16) 0%, rgba(229, 50, 45, 0) 66%);
+  filter: blur(34px);
+  opacity: 0.85;
+  transition: opacity 0.4s ease;
+}
+
+.particles-stage.is-interacting .glass-aura {
+  opacity: 1;
+}
+
 .orb-1 {
-  width: 64%;
-  height: 64%;
-  top: -26%;
-  left: -18%;
-  background: radial-gradient(
-    circle at 45% 45%,
-    rgba(255, 255, 255, 0.55) 0%,
-    rgba(255, 255, 255, 0) 70%
-  );
+  width: 56%;
+  height: 56%;
+  top: -22%;
+  left: -14%;
+  background: radial-gradient(circle at 45% 45%, rgba(229, 50, 45, 0.2) 0%, rgba(229, 50, 45, 0) 70%);
   filter: blur(56px);
-  opacity: 0.22;
 }
 
 .orb-2 {
-  width: 60%;
-  height: 60%;
-  bottom: -28%;
-  right: -18%;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 255, 255, 0.5) 0%,
-    rgba(255, 255, 255, 0) 72%
-  );
+  width: 54%;
+  height: 54%;
+  bottom: -24%;
+  right: -14%;
+  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.2) 0%, rgba(56, 189, 248, 0) 72%);
   filter: blur(62px);
-  opacity: 0.18;
 }
 
 .orb-3 {
-  width: 54%;
-  height: 54%;
-  top: 20%;
-  right: -22%;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 255, 255, 0.45) 0%,
-    rgba(255, 255, 255, 0) 72%
-  );
+  width: 48%;
+  height: 48%;
+  top: 22%;
+  right: -20%;
+  background: radial-gradient(circle at 50% 50%, rgba(124, 58, 237, 0.16) 0%, rgba(124, 58, 237, 0) 72%);
   filter: blur(68px);
-  opacity: 0.16;
 }
 
 .orb-4 {
-  width: 56%;
-  height: 52%;
-  bottom: -22%;
+  width: 50%;
+  height: 46%;
+  bottom: -20%;
   left: 14%;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 255, 255, 0.45) 0%,
-    rgba(255, 255, 255, 0) 70%
-  );
+  background: radial-gradient(circle at 50% 50%, rgba(229, 50, 45, 0.14) 0%, rgba(229, 50, 45, 0) 70%);
   filter: blur(60px);
-  opacity: 0.16;
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  .glass-aura {
+    background: radial-gradient(circle at 50% 50%,
+        color-mix(in srgb, var(--accent) 17%, transparent) 0%,
+        transparent 66%);
+  }
+
+  .orb-1 {
+    background: radial-gradient(circle at 45% 45%,
+        color-mix(in srgb, var(--accent) 20%, transparent) 0%,
+        transparent 70%);
+  }
+
+  .orb-2 {
+    background: radial-gradient(circle at 50% 50%,
+        color-mix(in srgb, var(--orb-secondary) 20%, transparent) 0%,
+        transparent 72%);
+  }
+
+  .orb-3 {
+    background: radial-gradient(circle at 50% 50%,
+        color-mix(in srgb, var(--orb-tertiary) 16%, transparent) 0%,
+        transparent 72%);
+  }
+
+  .orb-4 {
+    background: radial-gradient(circle at 50% 50%,
+        color-mix(in srgb, var(--accent) 14%, transparent) 0%,
+        transparent 70%);
+  }
 }
 
 /* ==========================================================================
@@ -138,12 +175,10 @@
   border: none;
   pointer-events: none;
   overflow: hidden;
-  background: linear-gradient(
-    145deg,
-    rgba(255, 255, 255, 0.24) 0%,
-    rgba(255, 255, 255, 0.02) 48%,
-    rgba(255, 255, 255, 0.12) 100%
-  );
+  background: linear-gradient(145deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.02) 48%,
+      rgba(255, 255, 255, 0.12) 100%);
   backdrop-filter: blur(10px) saturate(135%) brightness(1.025);
   -webkit-backdrop-filter: blur(10px) saturate(135%) brightness(1.025);
   box-shadow:
@@ -163,14 +198,12 @@
   border-radius: inherit;
   pointer-events: none;
   background:
-    linear-gradient(
-      178deg,
+    linear-gradient(178deg,
       rgba(255, 255, 255, 0.5) 0%,
       rgba(255, 255, 255, 0.06) 14%,
       transparent 32%,
       transparent 86%,
-      rgba(255, 255, 255, 0.24) 100%
-    );
+      rgba(255, 255, 255, 0.24) 100%);
 }
 
 .glass-surface::after {
@@ -179,12 +212,10 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: radial-gradient(
-    360px circle at calc(var(--mx, 50) * 1%) calc(var(--my, 35) * 1%),
-    rgba(255, 255, 255, 0.56),
-    rgba(255, 255, 255, 0.14) 38%,
-    transparent 70%
-  );
+  background: radial-gradient(360px circle at calc(var(--mx, 50) * 1%) calc(var(--my, 35) * 1%),
+      rgba(255, 255, 255, 0.56),
+      rgba(255, 255, 255, 0.14) 38%,
+      transparent 70%);
   opacity: var(--specular-opacity, 0.65);
   transition: opacity 0.28s ease;
 }
@@ -197,12 +228,10 @@
   border-radius: 32px;
   pointer-events: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72);
-  background: radial-gradient(
-    98% 98% at 50% 50%,
-    transparent 82%,
-    rgba(255, 255, 255, 0.28) 96%,
-    rgba(255, 255, 255, 0.55) 100%
-  );
+  background: radial-gradient(98% 98% at 50% 50%,
+      transparent 82%,
+      rgba(255, 255, 255, 0.28) 96%,
+      rgba(255, 255, 255, 0.55) 100%);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -253,6 +282,7 @@
 }
 
 .particles-caption {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -275,16 +305,22 @@
   color: var(--pt-ink, #000000);
 }
 
+/* The action text ("CONVERT TO PDF") is already drawn in the particle art, so the caption keeps
+   it for screen readers (aria-live) only instead of showing it twice. */
 .caption-sep {
-  color: var(--pt-muted-light, #a59f97);
-  font-size: 12px;
+  display: none;
 }
 
 .caption-action {
-  font-family: var(--pt-font-mono, monospace);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  color: var(--pt-muted, #777169);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .particles-indicators {

@@ -21,6 +21,7 @@ import {
   HERO_PARTICLE_ICONS,
   HeroParticleIconId,
   HeroParticleIconMeta,
+  hexToRgbNormalized,
   resolveParticleBudget,
   SampledIconGeometry,
   sampleHeroIcon,
@@ -31,6 +32,7 @@ import {
   ParticleSimulationBuffers,
   PHYSICS_FIXED_DT,
   PHYSICS_MAX_STEPS,
+  spawnShockwave,
   stepParticlePhysicsSubstep,
   triggerSlidePhysicsExplosion,
   VERTEX_STRIDE_FLOATS,
@@ -47,28 +49,97 @@ const AUTO_CYCLE_INTERVAL_MS = 4000;
 const REDUCED_MOTION_FADE_MS = 240;
 const ORB_TRANSITION_SEC = 0.8;
 
+/** Press-and-hold: vortex starts after PRESS_DELAY_MS and ramps in over PRESS_RAMP_MS. */
+const PRESS_DELAY_MS = 140;
+const PRESS_RAMP_MS = 220;
+/** Releases shorter than this are a "tap" shockwave; longer holds release a stronger burst. */
+const TAP_MAX_MS = 260;
+const TOUCH_TAP_MAX_MS = 300;
+const TOUCH_TAP_SLOP_PX = 12;
+/** Max parallax shift (px) between the nearest and farthest dot layers at full pointer tilt. */
+const PARALLAX_PX = 16;
+/** Wrap for the shader clock; the twinkle uses 2 rad/s so this is seamless (2 * 50 * PI = 100 PI). */
+const TWINKLE_WRAP_SEC = Math.PI * 50;
+
+/**
+ * Instanced-quad particle renderer. Every dot is a quad that can stretch into a capsule along its
+ * velocity (streaks) and gets a stable pseudo-random depth from its instance id (parallax,
+ * size, softness, bokeh). All per-dot depth data is derived in the shader, so the vertex buffer
+ * stays [x, y, r, g, b, a, size, glow, vx, vy].
+ */
 const VERTEX_SHADER_SOURCE = `#version 300 es
 precision highp float;
+precision highp int;
 
+in vec2 aCorner;
 in vec2 aPosition;
 in vec4 aColor;
 in float aSize;
 in float aGlow;
+in vec2 aVel;
 
 uniform vec2 uResolution;
-uniform float uDpr;
+uniform float uTime;
+uniform vec2 uTilt;
+uniform float uParallax;
+uniform vec3 uAccent;
+uniform float uDisperse;
+uniform float uStreak;
+uniform float uTintSparkles;
 
 out vec4 vColor;
+out vec2 vLocal;
+out vec4 vShape;
 out float vGlow;
 
-void main() {
-  vec2 zeroToOne = aPosition / uResolution;
-  vec2 clipSpace = zeroToOne * 2.0 - 1.0;
+float hash01(uint seed) {
+  uint h = seed * 747796405u + 2891336453u;
+  h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+  h = (h >> 22u) ^ h;
+  return float(h) * (1.0 / 4294967295.0);
+}
 
-  gl_Position = vec4(clipSpace.x, -clipSpace.y, 0.0, 1.0);
-  // Expand point sprite quad by 2.6x so dot core + 2-3x soft halo fit in one draw call
-  gl_PointSize = clamp(aSize * uDpr * 2.6, 2.0, 26.0);
-  vColor = aColor;
+void main() {
+  uint id = uint(gl_InstanceID);
+  float depth = hash01(id);
+  float phase = hash01(id ^ 0x9E3779B9u) * 6.2831853;
+  // Back ~30% of dots are "out of focus": a touch bigger, softer and dimmer.
+  float far = 1.0 - smoothstep(0.0, 0.3, depth);
+
+  // Near-white sparkle dots vanish on a light page: recolour them as a pale tint of the accent.
+  vec3 col = aColor.rgb;
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  float whiteness = smoothstep(0.90, 0.97, lum) * uTintSparkles;
+  col = mix(col, mix(uAccent, vec3(1.0), 0.2), whiteness);
+
+  float sizeScale = mix(0.94, 1.12, depth) * (1.0 + 0.4 * far);
+  float coreR = max(0.45, 0.5 * aSize * sizeScale);
+  float haloR = 1.3 * aSize * sizeScale;
+
+  // Resting dots stay perfectly round; only fast dots stretch into a capsule (head at aPosition).
+  float speed = length(aVel);
+  float streakAmt = uStreak * smoothstep(70.0, 210.0, speed);
+  float segLen = streakAmt * min(speed * 0.03, 28.0);
+  vec2 dir = speed > 0.001 ? aVel / speed : vec2(1.0, 0.0);
+  vec2 perp = vec2(-dir.y, dir.x);
+
+  float pad = haloR + 1.0;
+  float halfAlong = 0.5 * segLen + pad;
+  vec2 local = vec2(aCorner.x * halfAlong, aCorner.y * pad);
+
+  vec2 parallax = uTilt * (depth - 0.5) * uParallax;
+  vec2 center = aPosition + parallax - dir * (0.5 * segLen);
+  vec2 pos = center + dir * local.x + perp * local.y;
+
+  vec2 clip = pos / uResolution * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+
+  float twinkle = 1.0 + 0.07 * sin(uTime * 2.0 + phase);
+  float a = aColor.a * (1.0 - 0.3 * far) * twinkle * (1.0 - 0.55 * uDisperse);
+
+  vColor = vec4(col, clamp(a, 0.0, 1.0));
+  vLocal = local;
+  vShape = vec4(0.5 * segLen, coreR, 0.22 + 0.95 * far, haloR);
   vGlow = aGlow;
 }
 `;
@@ -77,20 +148,35 @@ const FRAGMENT_SHADER_SOURCE = `#version 300 es
 precision highp float;
 
 in vec4 vColor;
+in vec2 vLocal;
+in vec4 vShape;
 in float vGlow;
 out vec4 outColor;
 
 void main() {
-  vec2 coord = gl_PointCoord - vec2(0.5);
-  float dist = length(coord);
-  if (dist > 0.5) {
-    discard;
+  float halfSeg = vShape.x;
+  float coreR = vShape.y;
+  float soft = vShape.z;
+  float haloR = vShape.w;
+
+  // Distance to the capsule's centre segment (a point when halfSeg == 0).
+  float dx = max(abs(vLocal.x) - halfSeg, 0.0);
+  float d = length(vec2(dx, vLocal.y));
+
+  float core = 1.0 - smoothstep(max(coreR - soft, 0.0), coreR + soft, d);
+  float halo = (1.0 - smoothstep(coreR * 0.8, haloR, d)) * 0.25 * vGlow;
+
+  // Streak tail fades toward the trailing end.
+  float tail = 1.0;
+  if (halfSeg > 0.01) {
+    float t = clamp((vLocal.x + halfSeg) / (2.0 * halfSeg), 0.0, 1.0);
+    tail = mix(0.3, 1.0, t);
   }
 
-  // Crisp core inside r <= 0.192 (= 0.5 / 2.6) plus soft 0.25-alpha outer glow (boosted by Rayleigh speed)
-  float core = 1.0 - smoothstep(0.145, 0.215, dist);
-  float halo = (1.0 - smoothstep(0.16, 0.50, dist)) * 0.25 * vGlow;
-  float alpha = clamp(vColor.a * max(core, halo), 0.0, 1.0);
+  float alpha = clamp(vColor.a * max(core, halo) * tail, 0.0, 1.0);
+  if (alpha < 0.004) {
+    discard;
+  }
   outColor = vec4(vColor.rgb * alpha, alpha);
 }
 `;
@@ -111,15 +197,18 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
   private readonly isBrowser = isPlatformBrowser(this.platformId);
 
   @Input() slideSyncHandler?: (payload: HeroSlideTransitionPayload) => void;
+  /**
+   * Set to false if the hero sits on a dark surface: white sparkle dots then stay white instead of
+   * being recoloured to a pale accent tint (white-on-white is invisible on a light page).
+   */
+  @Input() lightBackground = true;
   @Output() readonly slideWillTransition = new EventEmitter<HeroSlideTransitionPayload>();
 
   @ViewChild('canvasHost') private canvasHostRef?: ElementRef<HTMLDivElement>;
   @ViewChild('particleCanvas') private canvasRef?: ElementRef<HTMLCanvasElement>;
-  @ViewChild('refractFeImage') private refractFeImageRef?: ElementRef<SVGFEImageElement>;
 
   readonly uid = ++nextComponentUid;
   readonly grainFilterId = `glass-grain-${this.uid}`;
-  readonly refractFilterId = `glass-refract-${this.uid}`;
 
   readonly icons: readonly HeroParticleIconMeta[] = HERO_PARTICLE_ICONS;
   readonly activeIndex = signal(0);
@@ -128,7 +217,6 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
   readonly isTouching = signal(false);
   readonly reducedMotion = signal(false);
   readonly isCrossfading = signal(false);
-  readonly supportsSvgRefraction = signal(false);
   readonly rendererMode = signal<'none' | 'webgl2' | '2d'>('none');
 
   private width = 520;
@@ -157,8 +245,8 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
   private glProgram: WebGLProgram | null = null;
   private glVao: WebGLVertexArrayObject | null = null;
   private glVbo: WebGLBuffer | null = null;
-  private uResolutionLoc: WebGLUniformLocation | null = null;
-  private uDprLoc: WebGLUniformLocation | null = null;
+  private glCornerVbo: WebGLBuffer | null = null;
+  private glUniforms: Record<string, WebGLUniformLocation | null> = {};
   private ctx2d: CanvasRenderingContext2D | null = null;
 
   // GSAP context, specular quickTo, orb drift, and slide sync timeline
@@ -166,6 +254,27 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
   private slideTimeline: gsap.core.Timeline | null = null;
   private mxQuickTo: gsap.QuickToFunc | null = null;
   private myQuickTo: gsap.QuickToFunc | null = null;
+
+  // Animated accent colour (0..1 rgb) used by the shader to tint sparkle dots; tweened per slide.
+  private readonly accentRgb = (() => {
+    const c = hexToRgbNormalized(HERO_PARTICLE_ICONS[0].accentHex);
+    return { r: c.r, g: c.g, b: c.b };
+  })();
+
+  // Depth parallax (smoothed pointer offset, -1..1), press-and-hold, scroll dissolve
+  private tiltX = 0;
+  private tiltY = 0;
+  private tiltTargetX = 0;
+  private tiltTargetY = 0;
+  private pressing = false;
+  private pressStartMs = 0;
+  private pressStrength = 0;
+  private disperse = 0;
+  private disperseTarget = 0;
+  private touchStartMs = 0;
+  private touchStartX = 0;
+  private touchStartY = 0;
+  private touchMoved = false;
 
   // Pointer telemetry (velocity tracked in px/s for wind coupling)
   private pointerActive = false;
@@ -207,6 +316,32 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
     this.stopAnimationLoop();
   };
 
+  private readonly onWindowScroll = () => {
+    this.updateDisperseTarget();
+  };
+
+  /**
+   * Pointer / touch listeners are attached natively outside the Angular zone: template bindings
+   * would run change detection on every pointermove and register non-passive touch listeners.
+   * Only hover enter/leave re-enter the zone (they flip signals the template reads).
+   */
+  private readonly nativeCanvasListeners: ReadonlyArray<{
+    type: string;
+    handler: EventListener;
+    options?: AddEventListenerOptions;
+  }> = [
+      { type: 'pointerenter', handler: (e) => this.onPointerEnter(e as PointerEvent) },
+      { type: 'pointermove', handler: (e) => this.onPointerMove(e as PointerEvent), options: { passive: true } },
+      { type: 'pointerleave', handler: () => this.onPointerLeave() },
+      { type: 'pointerdown', handler: (e) => this.onPointerDown(e as PointerEvent) },
+      { type: 'pointerup', handler: (e) => this.onPointerUp(e as PointerEvent) },
+      { type: 'pointercancel', handler: () => this.releasePress(false) },
+      { type: 'touchstart', handler: (e) => this.onTouchStart(e as TouchEvent), options: { passive: true } },
+      { type: 'touchmove', handler: (e) => this.onTouchMove(e as TouchEvent), options: { passive: true } },
+      { type: 'touchend', handler: () => this.onTouchEnd() },
+      { type: 'touchcancel', handler: () => this.onTouchEnd() },
+    ];
+
   ngAfterViewInit(): void {
     if (!this.isBrowser) {
       return;
@@ -219,7 +354,6 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
     }
 
     this.setupMotionPreference();
-    this.setupChromiumRefractionFilter();
     this.measureHost();
     this.initRenderer(canvas);
     this.sampleAllIcons();
@@ -231,6 +365,14 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
     this.setupObservers(host);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     canvas.addEventListener('webglcontextlost', this.onWebGlContextLost);
+
+    this.ngZone.runOutsideAngular(() => {
+      for (const l of this.nativeCanvasListeners) {
+        canvas.addEventListener(l.type, l.handler, l.options);
+      }
+      window.addEventListener('scroll', this.onWindowScroll, { passive: true });
+    });
+    this.updateDisperseTarget();
 
     this.syncRuntimeState();
   }
@@ -266,6 +408,12 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
 
       const canvas = this.canvasRef?.nativeElement;
       canvas?.removeEventListener('webglcontextlost', this.onWebGlContextLost);
+      if (canvas) {
+        for (const l of this.nativeCanvasListeners) {
+          canvas.removeEventListener(l.type, l.handler, l.options);
+        }
+      }
+      window.removeEventListener('scroll', this.onWindowScroll);
 
       if (this.motionMediaQuery) {
         if (typeof this.motionMediaQuery.removeEventListener === 'function') {
@@ -296,7 +444,7 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
     if (event.pointerType === 'touch') {
       return;
     }
-    this.isHovering.set(true);
+    this.ngZone.run(() => this.isHovering.set(true));
     this.stopAutoCycle();
     this.updateSpecularPointer(event.clientX, event.clientY);
 
@@ -316,8 +464,12 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
   }
 
   onPointerLeave(): void {
-    this.isHovering.set(false);
+    // A held press that leaves the canvas still releases its burst.
+    this.releasePress(true);
+    this.ngZone.run(() => this.isHovering.set(false));
     this.clearPointer();
+    this.tiltTargetX = 0;
+    this.tiltTargetY = 0;
     if (!this.reducedMotion()) {
       this.mxQuickTo?.(50);
       this.myQuickTo?.(35);
@@ -327,17 +479,49 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  /** Mouse / pen press: starts the hold-to-vortex ramp. Releasing fires a shockwave. */
+  onPointerDown(event: PointerEvent): void {
+    if (event.pointerType === 'touch' || this.reducedMotion()) {
+      return;
+    }
+    if (typeof event.button === 'number' && event.button !== 0) {
+      return;
+    }
+    this.updatePointerFromClient(event.clientX, event.clientY);
+    this.pressing = true;
+    this.pressStartMs = performance.now();
+    this.canvasHostRef?.nativeElement.classList.add('is-pressing');
+    try {
+      this.canvasRef?.nativeElement.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Pointer capture is a nicety; ignore synthetic / unsupported pointers.
+    }
+  }
+
+  onPointerUp(event: PointerEvent): void {
+    this.releasePress(true);
+    try {
+      this.canvasRef?.nativeElement.releasePointerCapture?.(event.pointerId);
+    } catch {
+      // ignore
+    }
+  }
+
   onTouchStart(event: TouchEvent): void {
     if (this.touchResumeTimerId !== null) {
       clearTimeout(this.touchResumeTimerId);
       this.touchResumeTimerId = null;
     }
 
-    this.isTouching.set(true);
+    this.ngZone.run(() => this.isTouching.set(true));
     this.stopAutoCycle();
 
     if (event.touches.length > 0) {
       const touch = event.touches[0];
+      this.touchStartMs = performance.now();
+      this.touchStartX = touch.clientX;
+      this.touchStartY = touch.clientY;
+      this.touchMoved = false;
       this.updateSpecularPointer(touch.clientX, touch.clientY);
       if (!this.reducedMotion()) {
         this.updatePointerFromClient(touch.clientX, touch.clientY);
@@ -350,6 +534,12 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
       return;
     }
     const touch = event.touches[0];
+    if (
+      Math.abs(touch.clientX - this.touchStartX) > TOUCH_TAP_SLOP_PX ||
+      Math.abs(touch.clientY - this.touchStartY) > TOUCH_TAP_SLOP_PX
+    ) {
+      this.touchMoved = true;
+    }
     this.updateSpecularPointer(touch.clientX, touch.clientY);
     if (!this.reducedMotion()) {
       this.updatePointerFromClient(touch.clientX, touch.clientY);
@@ -357,9 +547,22 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
   }
 
   onTouchEnd(): void {
-    this.isTouching.set(false);
-    this.isHovering.set(false);
+    // A quick, stationary tap fires a shockwave from where the finger landed.
+    if (
+      this.pointerActive &&
+      !this.touchMoved &&
+      performance.now() - this.touchStartMs < TOUCH_TAP_MAX_MS
+    ) {
+      this.spawnShock(this.pointerX, this.pointerY, 1);
+    }
+
+    this.ngZone.run(() => {
+      this.isTouching.set(false);
+      this.isHovering.set(false);
+    });
     this.clearPointer();
+    this.tiltTargetX = 0;
+    this.tiltTargetY = 0;
 
     if (this.touchResumeTimerId !== null) {
       clearTimeout(this.touchResumeTimerId);
@@ -403,82 +606,6 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
       this.renderCurrentFrame();
     }
     this.syncRuntimeState();
-  }
-
-  /**
-   * Feature-detects Chromium SVG feDisplacementMap edge refraction and generates
-   * a Snell's Law bevel deflection texture map for chromatic R/G/B dispersion.
-   */
-  private setupChromiumRefractionFilter(): void {
-    if (typeof navigator === 'undefined' || typeof window === 'undefined') {
-      return;
-    }
-    const ua = navigator.userAgent || '';
-    const isChromium = /Chrom(e|ium)|Edg\//.test(ua) && typeof SVGFEDisplacementMapElement !== 'undefined';
-    if (!isChromium) {
-      this.supportsSvgRefraction.set(false);
-      return;
-    }
-
-    const feImg = this.refractFeImageRef?.nativeElement;
-    if (!feImg) {
-      return;
-    }
-
-    try {
-      const mapSize = 128;
-      const mapCanvas = document.createElement('canvas');
-      mapCanvas.width = mapSize;
-      mapCanvas.height = mapSize;
-      const ctx = mapCanvas.getContext('2d');
-      if (!ctx) {
-        return;
-      }
-
-      const imgData = ctx.createImageData(mapSize, mapSize);
-      const data = imgData.data;
-      const n1 = 1.0;
-      const n2 = 1.48; // Liquid glass refractive index (1.45 - 1.50)
-
-      for (let py = 0; py < mapSize; py++) {
-        const ny = (py / (mapSize - 1)) * 2 - 1;
-        for (let px = 0; px < mapSize; px++) {
-          const nx = (px / (mapSize - 1)) * 2 - 1;
-          // Rounded-box radial distance proxy for glass bevel ramp
-          const ax = Math.max(0, Math.abs(nx) - 0.35) / 0.65;
-          const ay = Math.max(0, Math.abs(ny) - 0.35) / 0.65;
-          const bevelDist = Math.min(1, Math.hypot(ax, ay));
-          const u = bevelDist * bevelDist * (3 - 2 * bevelDist);
-
-          let offX = 0;
-          let offY = 0;
-          if (u > 0.001) {
-            // Snell's Law: sin(theta_t) = (n1 / n2) * sin(theta_i)
-            const thetaI = u * 1.12;
-            const sinT = Math.min(0.999, (n1 / n2) * Math.sin(thetaI));
-            const thetaT = Math.asin(sinT);
-            const deflectNorm = Math.tan(thetaI - thetaT) * 1.35;
-
-            const r = Math.hypot(nx, ny) || 1;
-            offX = (nx / r) * deflectNorm;
-            offY = (ny / r) * deflectNorm;
-          }
-
-          const idx = (py * mapSize + px) * 4;
-          data[idx] = Math.max(0, Math.min(255, Math.round(128 + offX * 127)));
-          data[idx + 1] = Math.max(0, Math.min(255, Math.round(128 + offY * 127)));
-          data[idx + 2] = 128;
-          data[idx + 3] = 255;
-        }
-      }
-
-      ctx.putImageData(imgData, 0, 0);
-      const dataUrl = mapCanvas.toDataURL('image/png');
-      feImg.setAttribute('href', dataUrl);
-      this.supportsSvgRefraction.set(true);
-    } catch {
-      this.supportsSvgRefraction.set(false);
-    }
   }
 
   private setupGsapGlassEffects(host: HTMLElement): void {
@@ -536,8 +663,73 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
     }
     const pctX = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
     const pctY = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
-    this.mxQuickTo?.(pctX);
-    this.myQuickTo?.(pctY);
+    if (Number.isFinite(pctX) && Number.isFinite(pctY)) {
+      this.mxQuickTo?.(pctX);
+      this.myQuickTo?.(pctY);
+      this.tiltTargetX = pctX / 50 - 1;
+      this.tiltTargetY = pctY / 50 - 1;
+    }
+  }
+
+  /** Scroll dissolve target: 0 while the hero is in place, 1 once ~80% of it has scrolled away. */
+  private updateDisperseTarget(): void {
+    const host = this.canvasHostRef?.nativeElement;
+    if (!host || this.reducedMotion()) {
+      this.disperseTarget = 0;
+      return;
+    }
+    const rect = host.getBoundingClientRect();
+    const h = Math.max(1, rect.height);
+    this.disperseTarget = Math.min(1, Math.max(0, -rect.top / (h * 0.8)));
+  }
+
+  private releasePress(fireShock: boolean): void {
+    if (!this.pressing) {
+      return;
+    }
+    const heldMs = performance.now() - this.pressStartMs;
+    this.pressing = false;
+    this.canvasHostRef?.nativeElement.classList.remove('is-pressing');
+    if (fireShock && this.pointerActive) {
+      const strength =
+        heldMs < TAP_MAX_MS ? 1 : 1 + Math.min(1, (heldMs - TAP_MAX_MS) / 900) * 1.1;
+      this.spawnShock(this.pointerX, this.pointerY, strength);
+    }
+  }
+
+  private spawnShock(x: number, y: number, strength: number): void {
+    const st = this.simState;
+    if (!st || this.reducedMotion()) {
+      return;
+    }
+    if (this.physicsWorker) {
+      this.physicsWorker.postMessage({ type: 'shock', x, y, strength });
+    } else {
+      spawnShockwave(st, x, y, strength);
+    }
+  }
+
+  /** Per-frame smoothing of parallax tilt, press-and-hold ramp and scroll dissolve. */
+  private updateDynamics(dtSec: number): void {
+    const tiltK = 1 - Math.exp(-dtSec * 6);
+    this.tiltX += (this.tiltTargetX - this.tiltX) * tiltK;
+    this.tiltY += (this.tiltTargetY - this.tiltY) * tiltK;
+
+    const heldMs = this.pressing ? performance.now() - this.pressStartMs : 0;
+    const pressTarget = this.pressing
+      ? Math.min(1, Math.max(0, (heldMs - PRESS_DELAY_MS) / PRESS_RAMP_MS))
+      : 0;
+    const pressK = 1 - Math.exp(-dtSec * (pressTarget > this.pressStrength ? 9 : 14));
+    this.pressStrength += (pressTarget - this.pressStrength) * pressK;
+    if (pressTarget === 0 && this.pressStrength < 0.002) {
+      this.pressStrength = 0;
+    }
+
+    const disperseK = 1 - Math.exp(-dtSec * 5);
+    this.disperse += (this.disperseTarget - this.disperse) * disperseK;
+    if (this.disperseTarget === 0 && this.disperse < 0.002) {
+      this.disperse = 0;
+    }
   }
 
   private measureHost(): void {
@@ -569,7 +761,8 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
     try {
       gl = canvas.getContext('webgl2', {
         alpha: true,
-        antialias: true,
+        // Dots are anti-aliased analytically in the fragment shader; MSAA would only cost fill rate.
+        antialias: false,
         depth: false,
         stencil: false,
         powerPreference: 'high-performance',
@@ -621,35 +814,41 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
 
     const vao = gl.createVertexArray();
     const vbo = gl.createBuffer();
-    if (!vao || !vbo) {
+    const cornerVbo = gl.createBuffer();
+    if (!vao || !vbo || !cornerVbo) {
       gl.deleteProgram(program);
       return false;
     }
 
     gl.bindVertexArray(vao);
+
+    // Static unit quad (triangle strip), shared by every instance.
+    gl.bindBuffer(gl.ARRAY_BUFFER, cornerVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const cornerLoc = gl.getAttribLocation(program, 'aCorner');
+    if (cornerLoc >= 0) {
+      gl.enableVertexAttribArray(cornerLoc);
+      gl.vertexAttribPointer(cornerLoc, 2, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(cornerLoc, 0);
+    }
+
+    // Per-instance particle data: [x, y, r, g, b, a, size, glow, vx, vy]
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-
     const strideBytes = VERTEX_STRIDE_FLOATS * 4;
-    const posLoc = gl.getAttribLocation(program, 'aPosition');
-    const colorLoc = gl.getAttribLocation(program, 'aColor');
-    const sizeLoc = gl.getAttribLocation(program, 'aSize');
-    const glowLoc = gl.getAttribLocation(program, 'aGlow');
-
-    if (posLoc >= 0) {
-      gl.enableVertexAttribArray(posLoc);
-      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, strideBytes, 0);
-    }
-    if (colorLoc >= 0) {
-      gl.enableVertexAttribArray(colorLoc);
-      gl.vertexAttribPointer(colorLoc, 4, gl.FLOAT, false, strideBytes, 2 * 4);
-    }
-    if (sizeLoc >= 0) {
-      gl.enableVertexAttribArray(sizeLoc);
-      gl.vertexAttribPointer(sizeLoc, 1, gl.FLOAT, false, strideBytes, 6 * 4);
-    }
-    if (glowLoc >= 0) {
-      gl.enableVertexAttribArray(glowLoc);
-      gl.vertexAttribPointer(glowLoc, 1, gl.FLOAT, false, strideBytes, 7 * 4);
+    const attribs: ReadonlyArray<readonly [string, number, number]> = [
+      ['aPosition', 2, 0],
+      ['aColor', 4, 2 * 4],
+      ['aSize', 1, 6 * 4],
+      ['aGlow', 1, 7 * 4],
+      ['aVel', 2, 8 * 4],
+    ];
+    for (const [name, size, offset] of attribs) {
+      const loc = gl.getAttribLocation(program, name);
+      if (loc >= 0) {
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, strideBytes, offset);
+        gl.vertexAttribDivisor(loc, 1);
+      }
     }
 
     gl.bindVertexArray(null);
@@ -658,8 +857,20 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
     this.glProgram = program;
     this.glVao = vao;
     this.glVbo = vbo;
-    this.uResolutionLoc = gl.getUniformLocation(program, 'uResolution');
-    this.uDprLoc = gl.getUniformLocation(program, 'uDpr');
+    this.glCornerVbo = cornerVbo;
+    this.glUniforms = {};
+    for (const name of [
+      'uResolution',
+      'uTime',
+      'uTilt',
+      'uParallax',
+      'uAccent',
+      'uDisperse',
+      'uStreak',
+      'uTintSparkles',
+    ]) {
+      this.glUniforms[name] = gl.getUniformLocation(program, name);
+    }
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -690,6 +901,10 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
     if (this.glVbo) {
       gl.deleteBuffer(this.glVbo);
       this.glVbo = null;
+    }
+    if (this.glCornerVbo) {
+      gl.deleteBuffer(this.glCornerVbo);
+      this.glCornerVbo = null;
     }
     if (this.glVao) {
       gl.deleteVertexArray(this.glVao);
@@ -953,6 +1168,10 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
           '--orb-tertiary': nextMeta.orbTertiaryHex,
         });
       }
+      const reducedAccent = hexToRgbNormalized(nextMeta.accentHex);
+      this.accentRgb.r = reducedAccent.r;
+      this.accentRgb.g = reducedAccent.g;
+      this.accentRgb.b = reducedAccent.b;
 
       if (this.fadeTimerId !== null) {
         clearTimeout(this.fadeTimerId);
@@ -992,6 +1211,13 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
         0
       );
     }
+
+    const nextAccent = hexToRgbNormalized(nextMeta.accentHex);
+    tl.to(
+      this.accentRgb,
+      { r: nextAccent.r, g: nextAccent.g, b: nextAccent.b, duration: ORB_TRANSITION_SEC, ease: 'power2.inOut' },
+      0
+    );
 
     tl.add(() => {
       this.triggerExplosionToIcon(nextMeta.id);
@@ -1232,6 +1458,7 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
         }
 
         const clampedDtSec = Math.min(0.05, Math.max(0.001, rawDtMs * 0.001));
+        this.updateDynamics(clampedDtSec);
         this.stepPhysics(clampedDtSec * 1000);
         this.renderCurrentFrame();
 
@@ -1312,6 +1539,9 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
           pointerY: this.pointerY,
           pointerVx: this.pointerVelX,
           pointerVy: this.pointerVelY,
+          pointerPress: this.pressStrength,
+          ambient: 1,
+          disperse: this.disperse,
         });
       }
       return;
@@ -1332,6 +1562,9 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
         pointerVx: this.pointerVelX,
         pointerVy: this.pointerVelY,
         enableThermal: true,
+        pointerPress: this.pressStrength,
+        ambient: 1,
+        disperse: this.disperse,
       });
       this.physicsAccumSec -= PHYSICS_FIXED_DT;
       substeps++;
@@ -1351,20 +1584,28 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
 
   private renderWebGL2(buf: Float32Array): void {
     const gl = this.gl!;
+    const u = this.glUniforms;
     const count = Math.min(this.maxParticles, Math.floor(buf.length / VERTEX_STRIDE_FLOATS));
+    const calm = this.reducedMotion();
 
     gl.viewport(0, 0, Math.round(this.width * this.dpr), Math.round(this.height * this.dpr));
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     gl.useProgram(this.glProgram);
-    gl.uniform2f(this.uResolutionLoc, this.width, this.height);
-    gl.uniform1f(this.uDprLoc, this.dpr);
+    gl.uniform2f(u['uResolution'], this.width, this.height);
+    gl.uniform1f(u['uTime'], (performance.now() * 0.001) % TWINKLE_WRAP_SEC);
+    gl.uniform2f(u['uTilt'], calm ? 0 : this.tiltX, calm ? 0 : this.tiltY);
+    gl.uniform1f(u['uParallax'], calm ? 0 : PARALLAX_PX);
+    gl.uniform3f(u['uAccent'], this.accentRgb.r, this.accentRgb.g, this.accentRgb.b);
+    gl.uniform1f(u['uDisperse'], this.disperse);
+    gl.uniform1f(u['uStreak'], calm ? 0 : 1);
+    gl.uniform1f(u['uTintSparkles'], this.lightBackground ? 1 : 0);
 
     gl.bindVertexArray(this.glVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.glVbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf);
 
-    gl.drawArrays(gl.POINTS, 0, count);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     gl.bindVertexArray(null);
   }
 
@@ -1384,9 +1625,18 @@ export class HeroParticlesComponent implements AfterViewInit, OnDestroy {
       if (a <= 0.02) {
         continue;
       }
-      const qr = Math.round(buf[base + 2] * 255);
-      const qg = Math.round(buf[base + 3] * 255);
-      const qb = Math.round(buf[base + 4] * 255);
+      let cr = buf[base + 2];
+      let cg = buf[base + 3];
+      let cb = buf[base + 4];
+      if (this.lightBackground && 0.299 * cr + 0.587 * cg + 0.114 * cb > 0.93) {
+        // Same sparkle recolour as the WebGL shader: pale accent tint instead of invisible white.
+        cr = this.accentRgb.r + (1 - this.accentRgb.r) * 0.2;
+        cg = this.accentRgb.g + (1 - this.accentRgb.g) * 0.2;
+        cb = this.accentRgb.b + (1 - this.accentRgb.b) * 0.2;
+      }
+      const qr = Math.round(cr * 255);
+      const qg = Math.round(cg * 255);
+      const qb = Math.round(cb * 255);
       const qa = Math.round(a * 4) / 4;
       const glow = buf[base + 7];
       const coreKey = `rgba(${qr},${qg},${qb},${qa})`;

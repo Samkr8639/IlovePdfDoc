@@ -1,107 +1,46 @@
 <div class="hero-particles-shell" data-testid="hero-particles">
-  <div
-    #canvasHost
-    class="particles-stage"
-    [class.is-reduced-motion]="reducedMotion()"
-    [class.is-crossfading]="isCrossfading()"
-    [class.is-interacting]="isHovering() || isTouching()"
-    [attr.data-active-icon]="activeIcon().id"
-  >
-    <!-- Hidden SVG Filter Definitions: Film Grain + Chromium Snell/Chromatic Refraction -->
+  <div #canvasHost class="particles-stage" [class.is-reduced-motion]="reducedMotion()"
+    [class.is-crossfading]="isCrossfading()" [class.is-interacting]="isHovering() || isTouching()"
+    [attr.data-active-icon]="activeIcon().id">
+    <!-- Hidden SVG filter definition: film grain (anti-banding) -->
     <svg class="glass-svg-defs" aria-hidden="true" focusable="false">
       <defs>
         <filter [attr.id]="grainFilterId" x="0%" y="0%" width="100%" height="100%">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.82"
-            numOctaves="3"
-            seed="7"
-            stitchTiles="stitch"
-          />
+          <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" seed="7" stitchTiles="stitch" />
           <feColorMatrix type="saturate" values="0" />
-        </filter>
-
-        <filter
-          [attr.id]="refractFilterId"
-          x="-6%"
-          y="-6%"
-          width="112%"
-          height="112%"
-          color-interpolation-filters="sRGB"
-        >
-          <feImage
-            #refractFeImage
-            x="0%"
-            y="0%"
-            width="100%"
-            height="100%"
-            preserveAspectRatio="none"
-            result="snellMap"
-          />
-          <feDisplacementMap
-            in="SourceGraphic"
-            in2="snellMap"
-            scale="12"
-            xChannelSelector="R"
-            yChannelSelector="G"
-            result="snellRefracted"
-          />
         </filter>
       </defs>
     </svg>
 
-    <!-- 1. Blurred Gradient Orbs Backdrop (behind glass so glass has rich liquid color to refract) -->
-    <div
-      class="glass-backdrop"
-      [style.filter]="supportsSvgRefraction() ? 'url(#' + refractFilterId + ')' : null"
-      aria-hidden="true"
-    >
+    <!-- 1. Accent-tinted aura + drifting orbs. Colours follow --accent / --orb-* (animated per slide)
+         and the aura leans toward the pointer via --mx / --my. -->
+    <div class="glass-backdrop" aria-hidden="true">
+      <div class="glass-aura"></div>
       <div class="glass-orb orb-1"></div>
       <div class="glass-orb orb-2"></div>
       <div class="glass-orb orb-3"></div>
       <div class="glass-orb orb-4"></div>
     </div>
 
-    <!-- 2. Borderless Frosted Liquid Glass Surface (backdrop-filter, rim inset light, pointer specular ::after) -->
-    <div
-      class="glass-surface"
-      [class.is-chromium-refract]="supportsSvgRefraction()"
-      aria-hidden="true"
-    ></div>
+    <!-- 2. Borderless frosted glass surface (backdrop-filter, rim inset light, pointer specular ::after) -->
+    <div class="glass-surface" aria-hidden="true"></div>
 
-    <!-- 3. Schlick Fresnel Glancing-Angle Rim Boost Layer (progressive enhancement in Chromium) -->
-    @if (supportsSvgRefraction()) {
-      <div class="glass-fresnel-edge" aria-hidden="true"></div>
-    }
+    <!-- 3. Fresnel glancing-angle rim boost -->
+    <div class="glass-fresnel-edge" aria-hidden="true"></div>
 
     <!-- 4. Anti-Banding Film-Grain / Noise Overlay (opacity ~0.05 via feTurbulence) -->
     <svg class="glass-grain-overlay" aria-hidden="true" focusable="false">
       <rect width="100%" height="100%" [attr.filter]="'url(#' + grainFilterId + ')'" />
     </svg>
 
-    <!-- 5. Interactive Particle Canvas -->
-    <canvas
-      #particleCanvas
-      class="particles-canvas"
-      role="img"
-      [attr.aria-label]="activeIcon().ariaLabel"
-      (pointerenter)="onPointerEnter($event)"
-      (pointermove)="onPointerMove($event)"
-      (pointerleave)="onPointerLeave()"
-      (touchstart)="onTouchStart($event)"
-      (touchmove)="onTouchMove($event)"
-      (touchend)="onTouchEnd()"
-      (touchcancel)="onTouchEnd()"
-    ></canvas>
+    <!-- 5. Interactive particle canvas. Pointer / touch listeners are attached natively (outside the
+         Angular zone, passive) in the component class: hover, press-and-hold vortex, click shockwave. -->
+    <canvas #particleCanvas class="particles-canvas" role="img" [attr.aria-label]="activeIcon().ariaLabel"></canvas>
   </div>
 
   <div class="particles-controls">
     <div class="particles-caption" aria-live="polite" aria-atomic="true">
-      <span
-        class="caption-accent-dot"
-        [style.backgroundColor]="activeIcon().accentHex"
-        aria-hidden="true"
-      ></span>
+      <span class="caption-accent-dot" [style.backgroundColor]="activeIcon().accentHex" aria-hidden="true"></span>
       <span class="caption-label">{{ activeIcon().label }}</span>
       <span class="caption-sep" aria-hidden="true">·</span>
       <span class="caption-action">{{ activeIcon().actionText }}</span>
@@ -109,17 +48,11 @@
 
     <div class="particles-indicators" role="group" aria-label="Interactive file icon selector">
       @for (icon of icons; track icon.id; let i = $index) {
-        <button
-          type="button"
-          class="indicator-btn"
-          [class.is-active]="i === activeIndex()"
-          [attr.aria-pressed]="i === activeIndex()"
-          [attr.aria-label]="'Show ' + icon.label + ' icon'"
-          [attr.data-icon]="icon.id"
-          (click)="selectIcon(i)"
-        >
-          <span class="indicator-dot" aria-hidden="true"></span>
-        </button>
+      <button type="button" class="indicator-btn" [class.is-active]="i === activeIndex()"
+        [attr.aria-pressed]="i === activeIndex()" [attr.aria-label]="'Show ' + icon.label + ' icon'"
+        [attr.data-icon]="icon.id" (click)="selectIcon(i)">
+        <span class="indicator-dot" aria-hidden="true"></span>
+      </button>
       }
     </div>
   </div>
