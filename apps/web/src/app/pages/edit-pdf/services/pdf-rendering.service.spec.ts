@@ -98,4 +98,39 @@ describe('PdfRenderingService', () => {
     expect(mockCtx.fillStyle).toBe('rgb(250, 204, 21)');
     expect(textEl.backgroundColor).toBe('rgb(250, 204, 21)');
   });
+
+  it('samples ink color from canvas when textEl uses default placeholder color', () => {
+    const textEl: TextEditElement = {
+      id: 'text-4',
+      pageIndex: 0,
+      type: 'text',
+      xPt: 50,
+      yPt: 100,
+      widthPt: 20,
+      heightPt: 10,
+      fontFamily: 'Arial',
+      fontSizePt: 10,
+      color: 'var(--pt-navy)',
+      backgroundColor: '#ffffff',
+      text: 'Completed'
+    };
+
+    // 4 pixels: 2 white background, 2 green ink (#16a34a -> 22, 163, 74)
+    const pixelData = new Uint8ClampedArray([
+      255, 255, 255, 255,
+      22, 163, 74, 255,
+      22, 163, 74, 255,
+      255, 255, 255, 255
+    ]);
+
+    const mockCtx = {
+      canvas: { width: 800, height: 1000 },
+      fillStyle: '',
+      fillRect: vi.fn(),
+      getImageData: vi.fn().mockReturnValue({ data: pixelData })
+    } as unknown as CanvasRenderingContext2D;
+
+    service.whiteoutOriginalText(textEl, mockCtx, mockPage, 1, 1);
+    expect(textEl.color).toBe('#16a34a');
+  });
 });

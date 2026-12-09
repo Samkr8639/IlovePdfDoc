@@ -68,6 +68,7 @@ import { PdfRenderingService } from './services/pdf-rendering.service';
 import { FreehandDrawingService, LiveHighlightRect } from './services/freehand-drawing.service';
 import { ViewportNavigationService } from './services/viewport-navigation.service';
 import { ContentEditableModelDirective } from './directives/content-editable-model.directive';
+import { normalizeSafeLinkUrl } from './utils/rich-text-sanitizer';
 import { EditPdfTopNavComponent } from './components/edit-pdf-top-nav/edit-pdf-top-nav.component';
 import { EditPdfHeroComponent } from './components/edit-pdf-hero/edit-pdf-hero.component';
 import { PdfThumbnailsPanelComponent } from './components/pdf-thumbnails-panel/pdf-thumbnails-panel.component';
@@ -329,10 +330,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   readonly isDrawingActive = signal<boolean>(false);
   readonly activeDrawingPath = signal<string>('');
 
-  // Highlight Properties
+  // Highlight & Whiteout Properties
   readonly highlightColor = signal<string>('var(--pt-amber)');
   readonly highlightOpacity = signal<number>(0.35);
-  readonly highlightCustomColor = signal<string>('#F59E0B');
+  readonly highlightCustomColor = signal<string>('#FACC15');
+  readonly whiteoutColor = signal<string>('#ffffff');
   readonly liveHighlightRect = signal<{ x: number; y: number; width: number; height: number; pageIndex: number } | null>(null);
   private isHighlighting = false;
   private highlightStartPos = { x: 0, y: 0 };
@@ -382,6 +384,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   private isDraggingElement = false;
   private dragStartMouse = { x: 0, y: 0 };
   private dragStartElementPos = { xPt: 0, yPt: 0 };
+  private dragStartDrawPoints: Array<{ xPt: number; yPt: number }> | null = null;
   private dragStartPageIndex = 0;
   private draggedElementId: string | null = null;
 
@@ -390,6 +393,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   private resizeHandle: 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | null = null;
   private resizeStartMouse = { x: 0, y: 0 };
   private resizeStartRect = { xPt: 0, yPt: 0, widthPt: 0, heightPt: 0 };
+  private resizeStartDrawPoints: Array<{ xPt: number; yPt: number }> | null = null;
   private resizingElementId: string | null = null;
 
   // Element rotation state
@@ -418,6 +422,12 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const idx = this.currentPageIndex();
     return this.elements().filter(e => e.pageIndex === idx);
   });
+
+  readonly visibleUserAnnotationCount = computed<number>(() =>
+    this.currentPageElements().filter(
+      e => !(e.type === 'text' && (e as TextEditElement).isPageTextLine && !(e as TextEditElement).isEdited)
+    ).length
+  );
 
   readonly selectedElement = computed<EditElement | null>(() => {
     const id = this.selectedElementId();
@@ -553,6 +563,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       const { width, height } = p.getSize();
       pageList.push({
         pageIndex: i,
+        sourcePageIndex: i,
         widthPt: Math.round(width),
         heightPt: Math.round(height),
         rotation: p.getRotation().angle || 0
@@ -901,6 +912,27 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
       if (overlappingHighlight) {
         textEl.backgroundColor = overlappingHighlight.color || '#fef08a';
+      } else {
+        try {
+          const sr = this.transform.pdfRectToScreenRect(
+            { xPt: textEl.xPt, yPt: textEl.yPt, widthPt: textEl.widthPt, heightPt: textEl.heightPt },
+            pageInfo,
+            this.zoom()
+          );
+          const sampleX = Math.max(0, Math.min(canvas.width - 1, Math.round(sr.x * dpr)));
+          const sampleY = Math.max(0, Math.min(canvas.height - 1, Math.round(Math.max(0, sr.y - 1) * dpr)));
+          const px = ctx.getImageData(sampleX, sampleY, 1, 1).data;
+          if (px && px[3] > 200) {
+            const hex = `#${[px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, '0')).join('')}`;
+            textEl.backgroundColor = hex;
+            const lum = (0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2]) / 255;
+            if (lum < 0.45 && (!textEl.color || textEl.color.startsWith('var('))) {
+              textEl.color = '#ffffff';
+            }
+          }
+        } catch {
+          // Ignore canvas readback failures in non-browser/tainted contexts
+        }
       }
     }
 
@@ -1237,6 +1269,12 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       case 'whiteout':
         this.addWhiteoutElement(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
         break;
+      case 'sign':
+        this.addSignatureElement(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
+        break;
+      case 'link':
+        this.addLinkElement(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
+        break;
     }
   }
 
@@ -1272,15 +1310,28 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         dxScreen,
         dyScreen,
         this.zoom(),
-        this.dragStartElementPos
+        this.dragStartElementPos,
+        page
       );
+      const dxFromStart = moved.xPt - this.dragStartElementPos.xPt;
+      const dyFromStart = moved.yPt - this.dragStartElementPos.yPt;
 
       this.elements.update(list =>
-        list.map(e =>
-          e.id === this.draggedElementId
-            ? { ...e, xPt: moved.xPt, yPt: moved.yPt }
-            : e
-        )
+        list.map(e => {
+          if (e.id !== this.draggedElementId) return e;
+          if (e.type === 'draw' && this.dragStartDrawPoints) {
+            return {
+              ...e,
+              xPt: moved.xPt,
+              yPt: moved.yPt,
+              points: this.dragStartDrawPoints.map(pt => ({
+                xPt: pt.xPt + dxFromStart,
+                yPt: pt.yPt + dyFromStart
+              }))
+            };
+          }
+          return { ...e, xPt: moved.xPt, yPt: moved.yPt };
+        })
       );
       return;
     }
@@ -1317,11 +1368,24 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       );
 
       this.elements.update(list =>
-        list.map(e =>
-          e.id === this.resizingElementId
-            ? { ...e, ...resized }
-            : e
-        )
+        list.map(e => {
+          if (e.id !== this.resizingElementId) return e;
+          if (e.type === 'draw' && this.resizeStartDrawPoints) {
+            const oldW = Math.max(1, this.resizeStartRect.widthPt);
+            const oldH = Math.max(1, this.resizeStartRect.heightPt);
+            const scaleX = resized.widthPt / oldW;
+            const scaleY = resized.heightPt / oldH;
+            return {
+              ...e,
+              ...resized,
+              points: this.resizeStartDrawPoints.map(pt => ({
+                xPt: resized.xPt + (pt.xPt - this.resizeStartRect.xPt) * scaleX,
+                yPt: resized.yPt + (pt.yPt - this.resizeStartRect.yPt) * scaleY
+              }))
+            };
+          }
+          return { ...e, ...resized };
+        })
       );
     }
   }
@@ -1335,10 +1399,12 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       const draggedId = this.draggedElementId;
       const el = this.elements().find(e => e.id === draggedId);
       const startPos = { ...this.dragStartElementPos };
+      const startDrawPts = this.dragStartDrawPoints ? this.dragStartDrawPoints.map(p => ({ ...p })) : null;
       const startPageIndex = this.dragStartPageIndex;
 
       this.isDraggingElement = false;
       this.draggedElementId = null;
+      this.dragStartDrawPoints = null;
 
       if (!el) return;
 
@@ -1348,6 +1414,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       let targetPageIndex = startPageIndex;
       let finalX = el.xPt;
       let finalY = el.yPt;
+      let finalDrawPts = el.type === 'draw' ? el.points.map(p => ({ ...p })) : null;
 
       if (typeof document !== 'undefined') {
         const originPageEl = document.getElementById(`pdf-page-${startPageIndex}`);
@@ -1393,6 +1460,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
               finalX = Math.round(newPdfRect.xPt);
               finalY = Math.round(newPdfRect.yPt);
+              if (finalDrawPts && startDrawPts) {
+                const dxCross = finalX - el.xPt;
+                const dyCross = finalY - el.yPt;
+                finalDrawPts = finalDrawPts.map(pt => ({ xPt: pt.xPt + dxCross, yPt: pt.yPt + dyCross }));
+              }
             }
           }
         }
@@ -1407,17 +1479,19 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           description,
           execute: () => {
             this.elements.update(list =>
-              list.map(e =>
-                e.id === draggedId
-                  ? {
-                    ...e,
-                    pageIndex: targetPageIndex,
-                    xPt: finalX,
-                    yPt: finalY,
-                    ...(e.type === 'text' && (e as TextEditElement).isPageTextLine ? { isEdited: true } : {})
-                  }
-                  : e
-              )
+              list.map((e): EditElement => {
+                if (e.id !== draggedId) return e;
+                if (e.type === 'draw' && finalDrawPts) {
+                  return { ...e, pageIndex: targetPageIndex, xPt: finalX, yPt: finalY, points: finalDrawPts };
+                }
+                return {
+                  ...e,
+                  pageIndex: targetPageIndex,
+                  xPt: finalX,
+                  yPt: finalY,
+                  ...(e.type === 'text' && (e as TextEditElement).isPageTextLine ? { isEdited: true } : {})
+                };
+              })
             );
             if (targetPageIndex !== this.currentPageIndex()) {
               this.currentPageIndex.set(targetPageIndex);
@@ -1425,7 +1499,13 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           },
           undo: () => {
             this.elements.update(list =>
-              list.map(e => (e.id === draggedId ? { ...e, pageIndex: startPageIndex, xPt: startPos.xPt, yPt: startPos.yPt } : e))
+              list.map((e): EditElement => {
+                if (e.id !== draggedId) return e;
+                if (e.type === 'draw' && startDrawPts) {
+                  return { ...e, pageIndex: startPageIndex, xPt: startPos.xPt, yPt: startPos.yPt, points: startDrawPts };
+                }
+                return { ...e, pageIndex: startPageIndex, xPt: startPos.xPt, yPt: startPos.yPt };
+              })
             );
             if (startPageIndex !== this.currentPageIndex()) {
               this.currentPageIndex.set(startPageIndex);
@@ -1441,10 +1521,12 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       const resizeId = this.resizingElementId;
       const el = this.elements().find(e => e.id === resizeId);
       const startRect = { ...this.resizeStartRect };
+      const startDrawPts = this.resizeStartDrawPoints ? this.resizeStartDrawPoints.map(p => ({ ...p })) : null;
 
       this.isResizingElement = false;
       this.resizeHandle = null;
       this.resizingElementId = null;
+      this.resizeStartDrawPoints = null;
 
       if (
         el &&
@@ -1459,16 +1541,29 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           widthPt: el.widthPt,
           heightPt: el.heightPt
         };
+        const finalDrawPts = el.type === 'draw' ? el.points.map(p => ({ ...p })) : null;
         const cmd: Command = {
           description: 'Resize Element',
           execute: () => {
             this.elements.update(list =>
-              list.map(e => (e.id === resizeId ? { ...e, ...finalRect } : e))
+              list.map((e): EditElement => {
+                if (e.id !== resizeId) return e;
+                if (e.type === 'draw' && finalDrawPts) {
+                  return { ...e, ...finalRect, points: finalDrawPts };
+                }
+                return { ...e, ...finalRect };
+              })
             );
           },
           undo: () => {
             this.elements.update(list =>
-              list.map(e => (e.id === resizeId ? { ...e, ...startRect } : e))
+              list.map((e): EditElement => {
+                if (e.id !== resizeId) return e;
+                if (e.type === 'draw' && startDrawPts) {
+                  return { ...e, ...startRect, points: startDrawPts };
+                }
+                return { ...e, ...startRect };
+              })
             );
           }
         };
@@ -1876,6 +1971,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.draggedElementId = el.id;
     this.dragStartMouse = { x: event.clientX, y: event.clientY };
     this.dragStartElementPos = { xPt: el.xPt, yPt: el.yPt };
+    this.dragStartDrawPoints = el.type === 'draw' ? el.points.map(p => ({ ...p })) : null;
     this.dragStartPageIndex = el.pageIndex ?? this.currentPageIndex();
   }
 
@@ -1898,6 +1994,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       widthPt: el.widthPt,
       heightPt: el.heightPt
     };
+    this.resizeStartDrawPoints = el.type === 'draw' ? el.points.map(p => ({ ...p })) : null;
   }
 
   onRotateHandleMouseDown(el: EditElement, event: MouseEvent): void {
@@ -2079,7 +2176,20 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       this.cancelPolygonShape();
     }
     this.shapeType.set(type);
-    this.updateSelectedShapeProperty('shapeType', type);
+    const sel = this.selectedElement();
+    if (sel && sel.type === 'shape' && sel.shapeType !== type) {
+      this.updateSelectedShapeProperty('shapeType', type);
+      if (type === 'polygon' && (!sel.points || sel.points.length < 3)) {
+        this.updateSelectedShapeProperty('points', [
+          { x: 50, y: 0 },
+          { x: 95, y: 25 },
+          { x: 95, y: 75 },
+          { x: 50, y: 100 },
+          { x: 5, y: 75 },
+          { x: 5, y: 25 }
+        ]);
+      }
+    }
   }
 
   setStrokeColor(color: string): void {
@@ -2385,6 +2495,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     if (!page) return;
 
     const newElement = this.elementOps.createWhiteoutElement(page, { xPt, yPt });
+    newElement.fillColor = this.whiteoutColor();
 
     const cmd: Command = {
       description: 'Add Whiteout',
@@ -2577,15 +2688,86 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.history.execute(cmd);
   }
 
+  setDrawStrokeWidth(width: number): void {
+    this.drawStrokeWidth.set(width);
+    const el = this.selectedElement();
+    if (!el || el.type !== 'draw') return;
+    const oldWidth = el.strokeWidth;
+    if (oldWidth === width) return;
+    this.history.execute({
+      description: 'Change Draw Brush Size',
+      execute: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, strokeWidth: width } : e))),
+      undo: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, strokeWidth: oldWidth } : e)))
+    });
+  }
+
+  setDrawColor(color: string): void {
+    this.drawColor.set(color);
+    const el = this.selectedElement();
+    if (!el || el.type !== 'draw') return;
+    const oldColor = el.strokeColor;
+    if (oldColor === color) return;
+    this.history.execute({
+      description: 'Change Draw Color',
+      execute: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, strokeColor: color } : e))),
+      undo: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, strokeColor: oldColor } : e)))
+    });
+  }
+
+  setWhiteoutColor(color: string): void {
+    this.whiteoutColor.set(color);
+    const el = this.selectedElement();
+    if (!el || el.type !== 'whiteout') return;
+    const oldColor = el.fillColor;
+    if (oldColor === color) return;
+    this.history.execute({
+      description: 'Change Whiteout Color',
+      execute: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, fillColor: color } : e))),
+      undo: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, fillColor: oldColor } : e)))
+    });
+  }
+
+  setLinkUrl(rawUrl: string): void {
+    this.linkUrl.set(rawUrl);
+    const el = this.selectedElement();
+    if (!el || el.type !== 'link') return;
+    const normalized = normalizeSafeLinkUrl(rawUrl);
+    if (!normalized) return;
+    const oldUrl = el.url;
+    if (oldUrl === normalized) return;
+    this.history.execute({
+      description: 'Update Link URL',
+      execute: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, url: normalized } : e))),
+      undo: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, url: oldUrl } : e)))
+    });
+  }
+
+  openSelectedLink(): void {
+    const el = this.selectedElement();
+    if (!el || el.type !== 'link') return;
+    const safeUrl = normalizeSafeLinkUrl(el.url);
+    if (safeUrl && typeof window !== 'undefined') {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    }
+  }
+
   addLinkElement(xPt = 100, yPt = 100, targetPageIndex?: number): void {
     const pageIndex = targetPageIndex !== undefined ? targetPageIndex : this.currentPageIndex();
     const page = this.pages()[pageIndex] || this.currentPage();
     if (!page) return;
 
+    const normalizedUrl = normalizeSafeLinkUrl(this.linkUrl());
+    if (!normalizedUrl) {
+      this.errorMessage.set('Please enter a valid web URL (e.g. https://example.com).');
+      return;
+    }
+    this.errorMessage.set(null);
+    this.linkUrl.set(normalizedUrl);
+
     const newElement = this.elementOps.createLinkElement(page, {
       xPt,
       yPt,
-      url: this.linkUrl()
+      url: normalizedUrl
     });
 
     const cmd: Command = {
@@ -2717,10 +2899,6 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
     if (el.type === 'text') {
       const textEl = el as TextEditElement;
-      if (textEl.isPageTextLine) {
-        textEl.isEdited = true;
-        this.whiteoutOriginalTextOnCanvas(textEl);
-      }
       this.textFont.set(textEl.fontFamily || 'Inter');
       this.textSize.set(textEl.fontSizePt || 14);
       this.textColor.set(textEl.color || 'var(--pt-navy)');
@@ -2772,6 +2950,13 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       if (hlEl.opacity !== undefined) {
         this.highlightOpacity.set(hlEl.opacity);
       }
+    } else if (el.type === 'draw') {
+      this.drawStrokeWidth.set(el.strokeWidth || 2);
+      if (el.strokeColor) this.drawColor.set(el.strokeColor);
+    } else if (el.type === 'whiteout') {
+      this.whiteoutColor.set(el.fillColor || '#ffffff');
+    } else if (el.type === 'link') {
+      this.linkUrl.set(el.url || 'https://');
     }
   }
 
@@ -2977,7 +3162,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       'var(--pt-teal-800)': '#0B5D57',
       'var(--pt-teal-600)': '#14B8A6',
       'var(--pt-coral)': '#E05D44',
-      'var(--pt-amber)': '#D97706',
+      'var(--pt-amber)': '#FACC15',
       'var(--pt-surface-white)': '#FFFFFF'
     };
     if (colorMap[colorStr]) return colorMap[colorStr];
@@ -3383,6 +3568,30 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         }
         try {
           const pageElements = await this.textExtraction.extractTextForSinglePage(this.cachedPdfDoc, page);
+          const canvas = document.getElementById(`pdf-canvas-${page.pageIndex}`) as HTMLCanvasElement | null;
+          const ctx = canvas?.getContext('2d');
+          const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+          if (ctx && canvas && canvas.width > 0 && canvas.height > 0) {
+            for (const el of pageElements) {
+              const firstLine = el.originalLines?.[0] || {
+                xPt: el.xPt,
+                yPt: el.yPt,
+                widthPt: el.widthPt,
+                heightPt: el.heightPt
+              };
+              const rect = this.transform.pdfRectToScreenRect(firstLine, page, this.zoom());
+              const cx = Math.floor(rect.x * dpr);
+              const cy = Math.floor(rect.y * dpr);
+              const cw = Math.ceil(rect.width * dpr);
+              const ch = Math.ceil(rect.height * dpr);
+              const bg = this.pdfRendering.detectBackgroundColor(ctx, cx, cy, cw, ch);
+              el.backgroundColor = bg;
+              const ink = this.pdfRendering.detectTextColor(ctx, cx, cy, cw, ch, bg);
+              if (ink) {
+                el.color = ink;
+              }
+            }
+          }
           allGeneratedElements.push(...pageElements);
         } catch (pageErr) {
           console.warn(`Could not extract text for page ${page.pageIndex + 1}:`, pageErr);
@@ -3616,6 +3825,15 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     } finally {
       this.isExporting.set(false);
     }
+  }
+
+  getPageDimensionsText(): string {
+    const pg = this.currentPage();
+    if (!pg) return '0 × 0 pt';
+    const isRotated = ((pg.rotation || 0) % 180) !== 0;
+    const w = isRotated ? pg.heightPt : pg.widthPt;
+    const h = isRotated ? pg.widthPt : pg.heightPt;
+    return `${w} × ${h} pt`;
   }
 
   // UI coordinate calculation helper for element bounding boxes on canvas

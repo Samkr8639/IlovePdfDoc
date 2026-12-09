@@ -1,5 +1,6 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import {
+  AreaDragMode,
   AreaSelectionState,
   EditElement,
   ImageEditElement,
@@ -45,6 +46,9 @@ export class AreaSelectionService {
 
   /** Internal clipboard for Copy / Cut operations */
   readonly clipboard = signal<AreaSelectionState | null>(null);
+
+  /** Default drag mode for moving an area selection ('copy' keeps source intact; 'cut' whites it out) */
+  readonly dragMode = signal<AreaDragMode>('copy');
 
   /** Computed flag indicating whether an active area selection exists */
   readonly hasSelection = computed(() => this.selection() !== null);
@@ -210,7 +214,7 @@ export class AreaSelectionService {
     const cropCanvas = document.createElement('canvas');
     cropCanvas.width = sw;
     cropCanvas.height = sh;
-    const ctx = cropCanvas.getContext('2d');
+    const ctx = cropCanvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
 
     // 1. Draw base PDF page canvas crop
@@ -243,22 +247,53 @@ export class AreaSelectionService {
     scaleY: number
   ): void {
     for (const el of elements) {
+      const relX = (el.xPt - selectionRect.xPt) * scaleX;
+      const relY = ((selectionRect.yPt + selectionRect.heightPt) - (el.yPt + el.heightPt)) * scaleY;
+      const w = el.widthPt * scaleX;
+      const h = el.heightPt * scaleY;
+      if (w <= 0 || h <= 0) continue;
+
       if (el.type === 'whiteout') {
-        const relX = (el.xPt - selectionRect.xPt) * scaleX;
-        const relY = ((selectionRect.yPt + selectionRect.heightPt) - (el.yPt + el.heightPt)) * scaleY;
-        const w = el.widthPt * scaleX;
-        const h = el.heightPt * scaleY;
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = el.fillColor && !el.fillColor.startsWith('var(') ? el.fillColor : '#ffffff';
         ctx.fillRect(relX, relY, w, h);
       } else if (el.type === 'highlight') {
-        const relX = (el.xPt - selectionRect.xPt) * scaleX;
-        const relY = ((selectionRect.yPt + selectionRect.heightPt) - (el.yPt + el.heightPt)) * scaleY;
-        const w = el.widthPt * scaleX;
-        const h = el.heightPt * scaleY;
         ctx.save();
         ctx.globalAlpha = el.opacity ?? 0.35;
-        ctx.fillStyle = el.color.startsWith('var(') ? '#fef08a' : el.color;
+        ctx.fillStyle = el.color.startsWith('var(') ? '#facc15' : el.color;
         ctx.fillRect(relX, relY, w, h);
+        ctx.restore();
+      } else if (el.type === 'shape') {
+        ctx.save();
+        ctx.strokeStyle = el.strokeColor && !el.strokeColor.startsWith('var(') ? el.strokeColor : '#14213D';
+        ctx.lineWidth = Math.max(1, (el.strokeWidth || 2) * scaleX);
+        if (el.fillColor && el.fillColor !== 'transparent' && !el.fillColor.startsWith('var(')) {
+          ctx.fillStyle = el.fillColor;
+          ctx.fillRect(relX, relY, w, h);
+        }
+        ctx.strokeRect(relX, relY, w, h);
+        ctx.restore();
+      } else if (el.type === 'draw' && el.points?.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = el.strokeColor && !el.strokeColor.startsWith('var(') ? el.strokeColor : '#0F766E';
+        ctx.lineWidth = Math.max(1, (el.strokeWidth || 2) * scaleX);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        el.points.forEach((pt, idx) => {
+          const px = (pt.xPt - selectionRect.xPt) * scaleX;
+          const py = ((selectionRect.yPt + selectionRect.heightPt) - pt.yPt) * scaleY;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.restore();
+      } else if (el.type === 'text' && el.text && (!el.isPageTextLine || el.isEdited)) {
+        ctx.save();
+        ctx.fillStyle = el.color && !el.color.startsWith('var(') ? el.color : '#14213D';
+        const fontSizePx = Math.max(8, (el.fontSizePt || 14) * scaleY);
+        ctx.font = `${el.italic ? 'italic ' : ''}${el.bold ? 'bold ' : ''}${fontSizePx}px ${el.fontFamily || 'Inter'}, sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.fillText(el.text.split('\n')[0] || '', relX, relY);
         ctx.restore();
       }
     }
@@ -443,27 +478,17 @@ export class AreaSelectionService {
     newYPt: number,
     sourcePage: PageDimensions,
     targetPage: PageDimensions,
-    onElementSelected?: (id: string) => void
+    onElementSelected?: (id: string) => void,
+    mode: AreaDragMode = this.dragMode()
   ): ImageEditElement | null {
     const current = this.selection();
     if (!current || !current.snapshotDataUrl) return null;
 
-    // If moved by less than 2 points, don't create unnecessary whiteout
+    // If moved by less than 2 points, don't create unnecessary duplicate/whiteout
     const dist = Math.hypot(newXPt - current.originalXPt, newYPt - current.originalYPt);
     if (dist < 2 && targetPageIndex === current.originalPageIndex) {
       return null;
     }
-
-    const whiteoutEl: WhiteoutEditElement = {
-      id: `wo-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      pageIndex: current.originalPageIndex,
-      type: 'whiteout',
-      xPt: current.originalXPt,
-      yPt: current.originalYPt,
-      widthPt: current.originalWidthPt,
-      heightPt: current.originalHeightPt,
-      fillColor: 'var(--pt-surface-white)'
-    };
 
     const imageEl: ImageEditElement = {
       id: `img-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -479,11 +504,39 @@ export class AreaSelectionService {
       rotation: current.rotation || 0
     };
 
+    if (mode === 'copy') {
+      const cmd: Command = {
+        description: 'Copy Area Selection',
+        execute: () => {
+          elementsSignal.update(list => [...list, imageEl]);
+          if (onElementSelected) onElementSelected(imageEl.id);
+        },
+        undo: () => {
+          elementsSignal.update(list => list.filter(e => e.id !== imageEl.id));
+        }
+      };
+
+      this.history.execute(cmd);
+      this.clearSelection();
+      return imageEl;
+    }
+
+    const whiteoutEl: WhiteoutEditElement = {
+      id: `wo-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      pageIndex: current.originalPageIndex,
+      type: 'whiteout',
+      xPt: current.originalXPt,
+      yPt: current.originalYPt,
+      widthPt: current.originalWidthPt,
+      heightPt: current.originalHeightPt,
+      fillColor: 'var(--pt-surface-white)'
+    };
+
     const capturedIds = new Set(current.capturedElementIds || []);
     let removedElements: EditElement[] = [];
 
     const cmd: Command = {
-      description: 'Move Area Selection',
+      description: 'Cut & Move Area Selection',
       execute: () => {
         elementsSignal.update(list => {
           removedElements = list.filter(e => capturedIds.has(e.id));

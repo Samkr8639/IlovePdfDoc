@@ -6,11 +6,11 @@
 
 - [Merge PDF](https://pdftailor.com/merge-pdf): Combine PDFs in the order you want with the easiest PDF merger available.
 - [Split PDF](https://pdftailor.com/split-pdf): Separate one page or a whole set for easy conversion into independent PDF files.
-- [Compress PDF](https://pdftailor.com/compress-pdf): Reduce file size while optimizing for balanced PDF quality.
-- [PDF to Word](https://pdftailor.com/pdf-to-word): Convert your PDF files into editable DOCX Word documents.
+- [Compress PDF](https://pdftailor.com/compress-pdf): Reduce file size while optimizing for maximal PDF quality.
+- [PDF to Word](https://pdftailor.com/pdf-to-word): Easily convert your PDF files into easy to edit DOC and DOCX documents. The converted WORD document is almost 100% accurate.
 - [PDF to PowerPoint](https://pdftailor.com/pdf-to-powerpoint): Turn your PDF files into easy to edit PPT and PPTX slide decks.
-- [PDF to Excel](https://pdftailor.com/pdf-to-excel): Extract tables straight from PDFs into editable Excel spreadsheets.
-- [Word to PDF](https://pdftailor.com/word-to-pdf): Convert DOC and DOCX files into PDF documents.
+- [PDF to Excel](https://pdftailor.com/pdf-to-excel): Pull data straight from PDFs into Excel spreadsheets in a few short seconds.
+- [Word to PDF](https://pdftailor.com/word-to-pdf): Make DOC and DOCX files easy to read by converting them to PDF.
 - [PowerPoint to PDF](https://pdftailor.com/powerpoint-to-pdf): Make PPT and PPTX slideshows easy to view by converting them to PDF.
 - [Excel to PDF](https://pdftailor.com/excel-to-pdf): Convert Excel spreadsheets and CSV tables to high-fidelity PDF documents.
 - [Edit PDF](https://pdftailor.com/edit-pdf): Add text, images, shapes, annotations, and make scanned text editable with OCR.

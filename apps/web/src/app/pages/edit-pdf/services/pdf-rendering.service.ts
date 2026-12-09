@@ -133,6 +133,32 @@ export class PdfRenderingService {
       );
     }
 
+    // Sample the actual PDF ink color before erasing original pixels if color is still the default placeholder
+    if (!textEl.color || textEl.color === 'var(--pt-navy)') {
+      const firstLine = linesToWhiteout[0];
+      const screenRect = this.transform.pdfRectToScreenRect(
+        {
+          xPt: Math.max(0, firstLine.xPt),
+          yPt: firstLine.yPt,
+          widthPt: firstLine.widthPt,
+          heightPt: firstLine.heightPt
+        },
+        pageInfo,
+        zoom
+      );
+      const sampled = this.detectTextColor(
+        ctx,
+        Math.floor(screenRect.x * dpr),
+        Math.floor(screenRect.y * dpr),
+        Math.ceil(screenRect.width * dpr),
+        Math.ceil(screenRect.height * dpr),
+        textEl.backgroundColor || '#ffffff'
+      );
+      if (sampled) {
+        textEl.color = sampled;
+      }
+    }
+
     ctx.fillStyle = textEl.backgroundColor || '#ffffff';
 
     for (const line of linesToWhiteout) {
@@ -240,6 +266,97 @@ export class PdfRenderingService {
       // Fallback on canvas security/context error
     }
     return '#ffffff';
+  }
+
+  /**
+   * Samples the dominant ink color of an extracted text line from the rendered PDF canvas
+   * by finding pixels inside the text box that contrast most strongly with its background.
+   */
+  detectTextColor(
+    ctx: CanvasRenderingContext2D,
+    canvasX: number,
+    canvasY: number,
+    canvasW: number,
+    canvasH: number,
+    bgColor: string
+  ): string | null {
+    try {
+      const cWidth = ctx.canvas?.width || 0;
+      const cHeight = ctx.canvas?.height || 0;
+      if (typeof ctx.getImageData !== 'function' || cWidth === 0 || cHeight === 0 || canvasW <= 0 || canvasH <= 0) {
+        return null;
+      }
+
+      const x0 = Math.max(0, Math.min(cWidth - 1, Math.floor(canvasX)));
+      const y0 = Math.max(0, Math.min(cHeight - 1, Math.floor(canvasY)));
+      const w = Math.max(1, Math.min(cWidth - x0, Math.ceil(canvasW)));
+      const h = Math.max(1, Math.min(cHeight - y0, Math.ceil(canvasH)));
+
+      const imageData = ctx.getImageData(x0, y0, w, h);
+      const data = imageData?.data;
+      if (!data || data.length < 4) return null;
+
+      const bg = this.parseRgbString(bgColor);
+      const candidates: Array<{ r: number; g: number; b: number; dist: number }> = [];
+
+      // Stride if box is large to keep sampling O(<= 2500 pixels)
+      const totalPixels = Math.floor(data.length / 4);
+      const step = Math.max(1, Math.floor(totalPixels / 2500));
+
+      for (let i = 0; i < totalPixels; i += step) {
+        const idx = i * 4;
+        const a = data[idx + 3];
+        if (a < 80) continue;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const dist = Math.abs(r - bg.r) + Math.abs(g - bg.g) + Math.abs(b - bg.b);
+        if (dist >= 40) {
+          candidates.push({ r, g, b, dist });
+        }
+      }
+
+      if (candidates.length === 0) return null;
+
+      // Sort by highest contrast against background to skip anti-aliased fringe pixels
+      candidates.sort((a, b) => b.dist - a.dist);
+      const topCount = Math.max(1, Math.ceil(candidates.length * 0.25));
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      for (let i = 0; i < topCount; i++) {
+        sumR += candidates[i].r;
+        sumG += candidates[i].g;
+        sumB += candidates[i].b;
+      }
+
+      const r = Math.round(sumR / topCount);
+      const g = Math.round(sumG / topCount);
+      const b = Math.round(sumB / topCount);
+      return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+    } catch {
+      return null;
+    }
+  }
+
+  private parseRgbString(color: string): { r: number; g: number; b: number } {
+    const rgbMatch = color.match(/rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i);
+    if (rgbMatch) {
+      return {
+        r: Number(rgbMatch[1]),
+        g: Number(rgbMatch[2]),
+        b: Number(rgbMatch[3])
+      };
+    }
+    const hex = color.replace('#', '').trim();
+    if (/^[0-9a-f]{6}$/i.test(hex)) {
+      return {
+        r: parseInt(hex.slice(0, 2), 16),
+        g: parseInt(hex.slice(2, 4), 16),
+        b: parseInt(hex.slice(4, 6), 16)
+      };
+    }
+    return { r: 255, g: 255, b: 255 };
   }
 }
 

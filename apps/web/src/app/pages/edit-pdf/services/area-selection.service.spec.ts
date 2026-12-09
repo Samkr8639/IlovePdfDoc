@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AreaSelectionService } from './area-selection.service';
 import { CoordinateTransformService } from './coordinate-transform';
@@ -156,6 +157,58 @@ describe('AreaSelectionService', () => {
     service.nudge(10, -5, mockPage);
     expect(service.selection()?.xPt).toBe(110);
     expect(service.selection()?.yPt).toBe(95);
+  });
+
+  it('defaults drag-move to non-destructive copy and only whites out source in cut mode', () => {
+    const elements = signal<any[]>([
+      { id: 'txt-1', pageIndex: 0, type: 'text', xPt: 60, yPt: 60, widthPt: 30, heightPt: 20 }
+    ]);
+
+    service.selection.set({
+      pageIndex: 0,
+      xPt: 50,
+      yPt: 50,
+      widthPt: 100,
+      heightPt: 60,
+      rotation: 0,
+      snapshotDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      originalXPt: 50,
+      originalYPt: 50,
+      originalPageIndex: 0,
+      originalWidthPt: 100,
+      originalHeightPt: 60,
+      capturedElementIds: ['txt-1']
+    });
+
+    expect(service.dragMode()).toBe('copy');
+    service.commitMove(elements, 0, 200, 300, mockPage, mockPage);
+
+    // Copy mode preserves original txt-1 and adds no whiteout
+    expect(elements().some(e => e.id === 'txt-1')).toBe(true);
+    expect(elements().some(e => e.type === 'whiteout')).toBe(false);
+    expect(elements().some(e => e.type === 'image' && e.xPt === 200 && e.yPt === 300)).toBe(true);
+
+    // Explicit cut mode whites out original and removes captured element
+    service.selection.set({
+      pageIndex: 0,
+      xPt: 50,
+      yPt: 50,
+      widthPt: 100,
+      heightPt: 60,
+      rotation: 0,
+      snapshotDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      originalXPt: 50,
+      originalYPt: 50,
+      originalPageIndex: 0,
+      originalWidthPt: 100,
+      originalHeightPt: 60,
+      capturedElementIds: ['txt-1']
+    });
+    service.dragMode.set('cut');
+    service.commitMove(elements, 0, 250, 350, mockPage, mockPage);
+
+    expect(elements().some(e => e.id === 'txt-1')).toBe(false);
+    expect(elements().some(e => e.type === 'whiteout' && e.xPt === 50 && e.yPt === 50)).toBe(true);
   });
 });
 

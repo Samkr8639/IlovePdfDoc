@@ -16,7 +16,7 @@ import { editPdfOcrRouter } from './routes/edit-pdf-ocr.route';
 import { featuresRouter } from './routes/features.route';
 import { signRouter } from './routes/sign.route';
 import { errorHandler, AppError } from './middleware/errorHandler';
-import { apiRateLimiter, conversionRateLimiter, contactRateLimiter, ocrRateLimiter } from './middleware/rateLimiter';
+import { apiRateLimiter, conversionRateLimiter, contactRateLimiter } from './middleware/rateLimiter';
 import swaggerUi from 'swagger-ui-express';
 import { openApiSpec } from './docs/openapi';
 
@@ -93,7 +93,7 @@ export function createApp(): Express {
   app.use('/api/v1/word-to-pdf', conversionRateLimiter, wordToPdfRouter);
   app.use('/api/v1/excel-to-pdf', conversionRateLimiter, excelToPdfRouter);
   app.use('/api/v1/powerpoint-to-pdf', conversionRateLimiter, powerpointToPdfRouter);
-  app.use('/api/v1/edit-pdf/ocr', ocrRateLimiter, editPdfOcrRouter);
+  app.use('/api/v1/edit-pdf/ocr', editPdfOcrRouter);
   app.use('/api/v1/features', featuresRouter);
   app.use('/api/v1/sign', signRouter);
 

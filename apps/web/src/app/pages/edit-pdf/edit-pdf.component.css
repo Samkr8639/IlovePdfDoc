@@ -987,6 +987,11 @@
   transition: all 0.15s ease;
 }
 
+.page-mini-sheet.landscape {
+  width: 110px;
+  height: 80px;
+}
+
 .page-thumb-img {
   width: 100%;
   height: 100%;
@@ -1134,15 +1139,18 @@
 .paper-canvas-container.edit-mode .text-element.is-ocr-line,
 .text-element.page-text-line.in-edit-mode,
 .text-element.is-ocr-line.in-edit-mode {
-  border: 1px dashed rgba(59, 130, 246, 0.65) !important;
+  border: none !important;
+  outline: 1px dashed rgba(59, 130, 246, 0.65) !important;
+  outline-offset: 0px;
   background: transparent;
   border-radius: 2px;
   cursor: text;
-  padding: 1px 3px;
+  padding: 0;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  transition: outline-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
   z-index: 5;
 }
 
@@ -1159,7 +1167,8 @@
 .paper-canvas-container.edit-mode .text-element.is-ocr-line:hover,
 .text-element.page-text-line.in-edit-mode:hover,
 .text-element.is-ocr-line.in-edit-mode:hover {
-  border: 1px dashed #2563eb !important;
+  border: none !important;
+  outline: 1px dashed #2563eb !important;
   background: rgba(239, 246, 255, 0.35) !important;
   z-index: 10;
 }
@@ -1173,8 +1182,9 @@
 .text-element.is-ocr-line.in-edit-mode.selected,
 .text-element.page-text-line.in-edit-mode:focus-within,
 .text-element.is-ocr-line.in-edit-mode:focus-within {
-  border: 1.5px solid var(--pt-blue-focus) !important;
-  background: transparent !important;
+  border: none !important;
+  outline: 1.5px solid var(--pt-blue-focus) !important;
+  background: transparent;
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
   z-index: 25;
 }
@@ -1182,7 +1192,8 @@
 /* User-edited blocks when unselected: subtle dashed guide box remains visible */
 .paper-canvas-container.edit-mode .text-element.page-text-line.is-user-edited:not(.selected):not(:focus-within),
 .text-element.page-text-line.is-user-edited:not(.selected):not(:focus-within) {
-  border: 1px dashed rgba(59, 130, 246, 0.65) !important;
+  border: none !important;
+  outline: 1px dashed rgba(59, 130, 246, 0.65) !important;
   box-shadow: none !important;
   background: transparent !important;
 }
@@ -1223,6 +1234,15 @@
   color: inherit;
   display: block;
   box-sizing: border-box;
+}
+
+.text-element.page-text-line .canvas-text-area,
+.text-element.is-ocr-line .canvas-text-area {
+  overflow: visible;
+  white-space: pre;
+  word-break: normal;
+  min-width: 100%;
+  width: max-content;
 }
 
 .canvas-text-input {
@@ -1386,8 +1406,13 @@
   border: 1.5px dashed var(--pt-amber);
 }
 
+.draw-element-wrap {
+  pointer-events: none;
+}
+
 .draw-element {
   pointer-events: none;
+  display: block;
 }
 
 .draw-element path {
@@ -1395,6 +1420,7 @@
   cursor: move;
 }
 
+.draw-element-wrap.selected,
 .draw-element.selected {
   outline: 1.5px dashed var(--pt-teal-700);
   pointer-events: auto;
@@ -2034,7 +2060,7 @@
 
 .size-stepper-wrap .font-size-input {
   border: none;
-  width: 44px;
+  width: 58px;
   padding: 0.45rem 0.25rem;
   font-weight: 700;
 }

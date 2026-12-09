@@ -14,7 +14,8 @@ import {
     <div class="property-panel-card text-styles-card">
       <!-- Row 1: Font Family and Size -->
       <div class="property-row font-size-row">
-        <select class="font-select" [ngModel]="textFont()" (ngModelChange)="textFontChange.emit($event)">
+        <select id="edit-text-font-select" name="textFont" aria-label="Font family"
+          class="font-select" [ngModel]="textFont()" (ngModelChange)="textFontChange.emit($event)">
           <option value="Inter">Inter</option>
           <option value="Calibri">Calibri</option>
           <option value="Roboto">Roboto</option>
@@ -25,7 +26,8 @@ import {
           <option value="Georgia">Georgia</option>
         </select>
         <div class="size-stepper-wrap">
-          <input type="number" class="font-size-input" [ngModel]="textSize()"
+          <input id="edit-text-font-size" name="textSize" type="number" step="any" aria-label="Font size in points"
+            class="font-size-input" [ngModel]="textSize()"
             (ngModelChange)="textSizeChange.emit($event)" min="6" max="120" />
           <span class="size-unit">pt</span>
         </div>
@@ -99,7 +101,8 @@ import {
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
           </svg>
-          <input type="url" class="text-link-url-input" placeholder="https://example.com"
+          <input id="edit-text-link-url" name="textLinkUrl" type="url" aria-label="Embed link URL"
+            class="text-link-url-input" placeholder="https://example.com"
             [ngModel]="textLinkUrl()" (ngModelChange)="linkUrlModel = $event"
             (keydown.enter)="applyLink.emit(linkUrlModel || textLinkUrl())"
             (keydown.escape)="closeLinkInput.emit()" />

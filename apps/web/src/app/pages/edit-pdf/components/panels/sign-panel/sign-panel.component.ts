@@ -50,8 +50,10 @@ import { EditElement } from '../../../models/document-model';
 
       <!-- 1. TYPE SIGNATURE MODE -->
       @if (signatureTab() === 'type') {
-        <label class="property-sublabel">Signer Name / Text</label>
+        <label class="property-sublabel" for="edit-sign-text-input">Signer Name / Text</label>
         <input
+          id="edit-sign-text-input"
+          name="signatureText"
           type="text"
           class="custom-range-input"
           placeholder="Enter signature name..."

@@ -12,8 +12,17 @@ export class CanvasInteractionService {
     dxScreen: number,
     dyScreen: number,
     zoom: number,
-    startPos: { xPt: number; yPt: number }
+    startPos: { xPt: number; yPt: number },
+    page?: PageDimensions
   ): { xPt: number; yPt: number } {
+    if (page && ((page.rotation || 0) % 360) !== 0) {
+      const p0 = this.transform.screenPointToPdfPoint({ x: 0, y: 0 }, page, zoom);
+      const p1 = this.transform.screenPointToPdfPoint({ x: dxScreen, y: dyScreen }, page, zoom);
+      return {
+        xPt: Math.round(startPos.xPt + (p1.xPt - p0.xPt)),
+        yPt: Math.round(startPos.yPt + (p1.yPt - p0.yPt))
+      };
+    }
     const dxPt = dxScreen / zoom;
     const dyPt = -dyScreen / zoom;
     return {

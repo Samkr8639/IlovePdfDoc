@@ -157,6 +157,25 @@ import { EditToolType } from '../../models/document-model';
           </svg>
           <span class="tool-tile-name">Link</span>
         </button>
+
+        <!-- 10. OCR (Make text editable) -->
+        <button
+          type="button"
+          class="tool-tile"
+          [class.active]="activeTool() === 'ocr'"
+          [attr.aria-pressed]="activeTool() === 'ocr'"
+          aria-label="OCR text recognition tool"
+          (click)="selectTool.emit('ocr')">
+          <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+            <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+            <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+            <path d="M7 12h10" />
+          </svg>
+          <span class="tool-tile-name">OCR</span>
+        </button>
       </div>
     </div>
   `

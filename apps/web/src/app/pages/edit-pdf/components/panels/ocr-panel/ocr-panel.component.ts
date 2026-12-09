@@ -46,6 +46,9 @@ import { TessdataLanguage } from '@paperflow/contracts';
 
         @if (pageRange() === 'custom') {
           <input
+            id="edit-ocr-custom-range"
+            name="ocrCustomRange"
+            aria-label="Custom page range"
             type="text"
             class="custom-range-input"
             placeholder="e.g. 1-3, 5"

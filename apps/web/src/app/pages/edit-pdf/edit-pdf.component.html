@@ -241,9 +241,14 @@
                 @if (editorMode() === 'edit' || !el.isPageTextLine || el.isEdited) {
                 <div class="canvas-element text-element" [class.selected]="selectedElementId() === el.id"
                   [class.page-text-line]="el.isPageTextLine" [class.is-ocr-line]="el.isOcrLine"
+                  [class.single-line]="!(el.originalText || el.text || '').includes('\n')"
                   [class.in-edit-mode]="editorMode() === 'edit'" [class.is-user-edited]="el.isEdited"
                   [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
-                  [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
+                  [style.width]="el.isPageTextLine ? 'auto' : getElementScreenRect(el).width"
+                  [style.min-width]="el.isPageTextLine ? getElementScreenRect(el).width : null"
+                  [style.height]="el.isPageTextLine ? 'auto' : getElementScreenRect(el).height"
+                  [style.min-height]="el.isPageTextLine ? getElementScreenRect(el).height : null"
+                  [style.background-color]="(el.isPageTextLine && !el.isEdited && selectedElementId() === el.id) ? (el.backgroundColor || '#ffffff') : null"
                   [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
                   (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
                   <div [id]="'text-editable-' + el.id"
@@ -258,7 +263,8 @@
                     [style.font-size.px]="(el.fontSizePt || 14) * zoom()" [style.color]="el.color || 'var(--pt-navy)'"
                     [style.font-weight]="el.bold ? '700' : '400'" [style.font-style]="el.italic ? 'italic' : 'normal'"
                     [style.text-decoration]="(el.underline && el.strikeout) ? 'underline line-through' : (el.underline ? 'underline' : (el.strikeout ? 'line-through' : 'none'))"
-                    [style.text-align]="el.align || 'left'" [style.line-height]="1.35"
+                    [style.text-align]="el.align || 'left'" [style.line-height]="el.isPageTextLine ? 1.05 : 1.35"
+                    [style.letter-spacing.px]="el.letterSpacingPt ? el.letterSpacingPt * zoom() : null"
                     (focus)="selectElement(el, $event)" (mousedown)="onTextareaMouseDown($event, el)"
                     (click)="$event.stopPropagation()"></div>
                   <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
@@ -313,10 +319,11 @@
                     [attr.stroke-width]="el.strokeWidth || 2" [attr.marker-end]="'url(#arrhead-' + el.id + ')'" />
                 </svg>
                 } @else if (el.shapeType === 'star') {
-                <svg width="100%" height="100%" viewBox="0 0 24 24">
+                <svg width="100%" height="100%" viewBox="0 0 24 24" preserveAspectRatio="none" style="overflow: visible;">
                   <polygon
                     points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
-                    [attr.stroke]="el.strokeColor || 'var(--pt-navy)'" [attr.stroke-width]="el.strokeWidth || 2"
+                    [attr.stroke]="el.strokeColor || 'var(--pt-navy)'" [attr.stroke-width]="(el.strokeWidth || 2) * zoom()"
+                    vector-effect="non-scaling-stroke"
                     [attr.fill]="el.fillColor || 'transparent'" />
                 </svg>
                 } @else if (el.shapeType === 'polygon') {
@@ -338,23 +345,26 @@
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                [style.background-color]="el.color || 'var(--pt-amber)'" [style.opacity]="el.opacity || 0.35"
+                [style.background-color]="resolveColorToCss(el.color || 'var(--pt-amber)')" [style.opacity]="el.opacity || 0.35"
                 (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
                 <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
               </div>
               }
 
               @if (el.type === 'draw') {
-              <svg class="canvas-element draw-element" [class.selected]="selectedElementId() === el.id"
+              <div class="canvas-element draw-element-wrap" [class.selected]="selectedElementId() === el.id"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                [attr.viewBox]="'0 0 ' + el.widthPt + ' ' + el.heightPt" (mousedown)="onElementMouseDown(el, $event)"
-                (click)="selectElement(el, $event)">
-                <path [attr.d]="getDrawPath(el)" [attr.stroke]="el.strokeColor || 'var(--pt-teal-700)'"
-                  [attr.stroke-width]="el.strokeWidth || 2" fill="none" stroke-linecap="round"
-                  stroke-linejoin="round" />
-              </svg>
+                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
+                <svg class="draw-element" width="100%" height="100%"
+                  [attr.viewBox]="'0 0 ' + el.widthPt + ' ' + el.heightPt">
+                  <path [attr.d]="getDrawPath(el)" [attr.stroke]="el.strokeColor || 'var(--pt-teal-700)'"
+                    [attr.stroke-width]="el.strokeWidth || 2" fill="none" stroke-linecap="round"
+                    stroke-linejoin="round" />
+                </svg>
+                <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
+              </div>
               }
 
               @if (el.type === 'sign') {
@@ -393,7 +403,7 @@
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
                 (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
                 <a [href]="el.url" target="_blank" rel="noopener noreferrer" class="link-anchor"
-                  (click)="$event.stopPropagation()">
+                  (click)="$event.preventDefault(); selectElement(el, $event)">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
                     <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
@@ -518,12 +528,16 @@
             (removeLink)="removeTextLink()"
             (closeLinkInput)="closeTextLinkInput()"
             (addTextElement)="addTextElement()" />
-        } @else if (activeTool() === 'draw') {
+        } @else if (activeTool() === 'draw' || (selectedElement() && selectedElement()?.type === 'draw')) {
           <app-draw-panel
             [strokeWidth]="drawStrokeWidth()"
             [color]="drawColor()"
-            (strokeWidthChange)="drawStrokeWidth.set($event)"
-            (colorChange)="drawColor.set($event)" />
+            [isElementSelected]="!!(selectedElement() && selectedElement()?.type === 'draw')"
+            (strokeWidthChange)="setDrawStrokeWidth($event)"
+            (colorChange)="setDrawColor($event)"
+            (duplicate)="duplicateSelectedElement()"
+            (bringForward)="bringToFront()"
+            (delete)="deleteSelectedElement()" />
         } @else if (activeTool() === 'highlight' || (selectedElement() && selectedElement()?.type === 'highlight')) {
           <app-highlight-panel
             [color]="highlightColor()"
@@ -535,8 +549,15 @@
             (duplicate)="duplicateSelectedElement()"
             (bringForward)="bringToFront()"
             (delete)="deleteSelectedElement()" />
-        } @else if (activeTool() === 'whiteout') {
-          <app-whiteout-panel (placeBlock)="addWhiteoutElement(100, 100)" />
+        } @else if (activeTool() === 'whiteout' || (selectedElement() && selectedElement()?.type === 'whiteout')) {
+          <app-whiteout-panel
+            [fillColor]="whiteoutColor()"
+            [isElementSelected]="!!(selectedElement() && selectedElement()?.type === 'whiteout')"
+            (fillColorChange)="setWhiteoutColor($event)"
+            (placeBlock)="addWhiteoutElement(100, 100)"
+            (duplicate)="duplicateSelectedElement()"
+            (bringForward)="bringToFront()"
+            (delete)="deleteSelectedElement()" />
         } @else if (activeTool() === 'image') {
           <app-image-panel (chooseImage)="fileInputImage.click()" />
         } @else if (activeTool() === 'sign' || (selectedElement() && selectedElement()?.type === 'sign')) {
@@ -558,11 +579,16 @@
             (duplicate)="duplicateSelectedElement()"
             (bringForward)="bringToFront()"
             (delete)="deleteSelectedElement()" />
-        } @else if (activeTool() === 'link') {
+        } @else if (activeTool() === 'link' || (selectedElement() && selectedElement()?.type === 'link')) {
           <app-link-panel
             [linkUrl]="linkUrl()"
-            (linkUrlChange)="linkUrl.set($event)"
-            (placeLink)="addLinkElement(100, 100)" />
+            [isElementSelected]="!!(selectedElement() && selectedElement()?.type === 'link')"
+            (linkUrlChange)="setLinkUrl($event)"
+            (placeLink)="addLinkElement(100, 100)"
+            (openLink)="openSelectedLink()"
+            (duplicate)="duplicateSelectedElement()"
+            (bringForward)="bringToFront()"
+            (delete)="deleteSelectedElement()" />
         } @else if (activeTool() === 'ocr') {
           <app-ocr-panel
             [pageRange]="ocrPageRange()"
@@ -588,6 +614,8 @@
           <app-selection-panel
             [selection]="areaSelectionService.selection()"
             [canPaste]="areaSelectionService.canPaste()"
+            [dragMode]="areaSelectionService.dragMode()"
+            (dragModeChange)="areaSelectionService.dragMode.set($event)"
             (copy)="copyAreaSelection()"
             (paste)="pasteAreaSelection()"
             (cut)="cutAreaSelection()"
@@ -599,9 +627,9 @@
             [selectedElement]="selectedElement()"
             [currentPageIndex]="currentPageIndex()"
             [totalPages]="pages().length"
-            [elementsOnPage]="currentPageElements().length"
+            [elementsOnPage]="visibleUserAnnotationCount()"
             [zoom]="zoom()"
-            [pageDimensionsText]="(currentPage()?.widthPt || 0) + ' × ' + (currentPage()?.heightPt || 0) + ' pt'"
+            [pageDimensionsText]="getPageDimensionsText()"
             (duplicate)="duplicateSelectedElement()"
             (bringForward)="bringToFront()"
             (delete)="deleteSelectedElement()" />

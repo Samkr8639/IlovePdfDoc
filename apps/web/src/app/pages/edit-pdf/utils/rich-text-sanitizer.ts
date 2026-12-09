@@ -183,3 +183,24 @@ export function unwrapAnchorTags(rawHtml: string): string {
   wrapper.appendChild(tpl.content);
   return sanitizeRichTextHtml(wrapper.innerHTML);
 }
+
+/**
+ * Normalizes a user-entered link URL, auto-prepending `https://` for bare domains
+ * while rejecting unsafe schemes (javascript:, data:, vbscript:, etc.).
+ */
+export function normalizeSafeLinkUrl(rawUrl: string): string | null {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return null;
+
+  if (/^(https?:\/\/|mailto:|tel:)/i.test(trimmed)) {
+    if (/^https?:\/\/$/i.test(trimmed)) return null;
+    return trimmed;
+  }
+
+  // Reject any explicit non-allowlisted scheme (e.g. javascript:, data:, file:)
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    return null;
+  }
+
+  return `https://${trimmed}`;
+}

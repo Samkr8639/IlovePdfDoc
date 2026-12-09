@@ -122,6 +122,7 @@ export class OcrService {
       let delayMs = 600;
       const maxPollAttempts = 150; // ~3-4 minutes max
       let attempts = 0;
+      let rateLimitRetries = 0;
       let isDone = false;
 
       while (attempts < maxPollAttempts) {
@@ -137,9 +138,21 @@ export class OcrService {
           signal: abortController.signal
         });
 
+        if (statusResponse.status === 429 && rateLimitRetries < 5) {
+          rateLimitRetries++;
+          const retryAfterHeader = Number(statusResponse.headers.get('Retry-After'));
+          const backoffMs =
+            Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+              ? Math.min(15000, retryAfterHeader * 1000)
+              : Math.min(10000, delayMs * 2);
+          delayMs = backoffMs;
+          continue;
+        }
+
         if (!statusResponse.ok) {
           throw new Error(`Failed to check OCR job progress (status ${statusResponse.status})`);
         }
+        rateLimitRetries = 0;
 
         const statusData = (await statusResponse.json()) as ApiResponse<EditPdfOcrJobStatus>;
         const jobStatus = statusData.data;

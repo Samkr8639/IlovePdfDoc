@@ -9,6 +9,7 @@ import {
   ApiResponse
 } from '@paperflow/contracts';
 import { AppError } from '../middleware/errorHandler';
+import { ocrRateLimiter } from '../middleware/rateLimiter';
 import { hasValidPremiumOcrToken } from '../middleware/premiumOcrGate';
 import { BoundedJobStore } from '../utils/job-store';
 import {
@@ -132,6 +133,7 @@ editPdfOcrRouter.get('/languages', (_req: Request, res: Response) => {
  */
 editPdfOcrRouter.post(
   '/',
+  ocrRateLimiter,
   upload.single('file'),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

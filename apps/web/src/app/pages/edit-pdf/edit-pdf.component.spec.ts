@@ -1242,4 +1242,82 @@ describe('EditPdfComponent Integration Tests', () => {
       expect(component.showTextLinkInput()).toBe(false);
     });
   });
+
+  describe('Edit PDF tool consistency fixes', () => {
+    it('renders OCR tool button in ToolsGrid and activates ocr panel when clicked', () => {
+      component.viewMode.set('editor');
+      fixture.detectChanges();
+
+      const ocrBtn = fixture.nativeElement.querySelector('button[aria-label="OCR text recognition tool"]');
+      expect(ocrBtn).toBeTruthy();
+      ocrBtn.click();
+      fixture.detectChanges();
+
+      expect(component.activeTool()).toBe('ocr');
+      expect(fixture.nativeElement.querySelector('app-ocr-panel')).toBeTruthy();
+    });
+
+    it('does not mark extracted page text line as edited or paint whiteout merely on selectElement()', () => {
+      component.viewMode.set('editor');
+      component.editorMode.set('edit');
+      const lineEl = {
+        id: 'line-1',
+        pageIndex: 0,
+        type: 'text',
+        xPt: 50,
+        yPt: 700,
+        widthPt: 120,
+        heightPt: 16,
+        text: 'SUMMARY',
+        fontFamily: 'Inter',
+        fontSizePt: 10.5,
+        color: 'var(--pt-navy)',
+        isPageTextLine: true,
+        isEdited: false
+      } as any;
+      component.elements.set([lineEl]);
+      const whiteoutSpy = vi.spyOn(component, 'whiteoutOriginalTextOnCanvas');
+
+      component.selectElement(lineEl);
+
+      expect(lineEl.isEdited).toBe(false);
+      expect(whiteoutSpy).not.toHaveBeenCalled();
+      expect(component.visibleUserAnnotationCount()).toBe(0);
+    });
+
+    it('normalizes bare domains for Link elements, blocks unsafe schemes, and updates Draw points on drag', () => {
+      component.pages.set([{ pageIndex: 0, sourcePageIndex: 0, widthPt: 595, heightPt: 842, rotation: 0 }]);
+      component.linkUrl.set('example.com');
+      component.addLinkElement(80, 120, 0);
+      expect((component.elements()[0] as any).url).toBe('https://example.com');
+
+      component.linkUrl.set('javascript:alert(1)');
+      component.addLinkElement(80, 140, 0);
+      expect(component.errorMessage()).toContain('valid web URL');
+
+      // Dragging Draw element shifts points in sync
+      const drawEl = {
+        id: 'draw-move-1',
+        pageIndex: 0,
+        type: 'draw',
+        xPt: 10,
+        yPt: 20,
+        widthPt: 40,
+        heightPt: 30,
+        points: [{ xPt: 10, yPt: 20 }, { xPt: 50, yPt: 50 }],
+        strokeColor: 'var(--pt-teal-700)',
+        strokeWidth: 2
+      } as any;
+      component.elements.set([drawEl]);
+      component.activeTool.set('select');
+      component.onElementMouseDown(drawEl, { clientX: 0, clientY: 0, stopPropagation: vi.fn() } as any);
+      component.onWindowMouseMove({ clientX: 20 * component.zoom(), clientY: -10 * component.zoom() } as any);
+      component.onWindowMouseUp();
+
+      const moved = component.elements().find(e => e.id === 'draw-move-1') as any;
+      expect(moved.xPt).toBe(30);
+      expect(moved.yPt).toBe(30);
+      expect(moved.points).toEqual([{ xPt: 30, yPt: 30 }, { xPt: 70, yPt: 60 }]);
+    });
+  });
 });

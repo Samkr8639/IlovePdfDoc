@@ -143,5 +143,26 @@ describe('Edit PDF OCR - Engine & Route Tests', () => {
       expect(res.status).toBe(404);
       expect(res.body.error.code).toBe('JOB_NOT_FOUND');
     });
+
+    it('ocrRateLimiter applies to POST / but does not block GET /jobs/:id polling', async () => {
+      // First POST consumes the x-test-rate-limit=1 quota; second POST gets 429
+      await request(app)
+        .post('/api/v1/edit-pdf/ocr')
+        .set('x-test-rate-limit', '1');
+      const blockedPost = await request(app)
+        .post('/api/v1/edit-pdf/ocr')
+        .set('x-test-rate-limit', '1');
+      expect(blockedPost.status).toBe(429);
+
+      // Polling GET /jobs/:id with the same header must NOT be blocked by ocrRateLimiter
+      const poll1 = await request(app)
+        .get('/api/v1/edit-pdf/ocr/jobs/non-existent-id')
+        .set('x-test-rate-limit', '1');
+      const poll2 = await request(app)
+        .get('/api/v1/edit-pdf/ocr/jobs/non-existent-id')
+        .set('x-test-rate-limit', '1');
+      expect(poll1.status).toBe(404);
+      expect(poll2.status).toBe(404);
+    });
   });
 });

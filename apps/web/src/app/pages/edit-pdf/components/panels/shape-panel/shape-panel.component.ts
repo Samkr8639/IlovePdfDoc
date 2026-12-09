@@ -69,7 +69,7 @@ import { Component, input, output } from '@angular/core';
         <div class="custom-shape-guide-box">
           @if (draftPolygonPointCount() > 0) {
             <div class="guide-text">
-              <strong>{{ draftPolygonPointCount() }} points plotted.</strong> Click the start point or double-click to close shape.
+              <strong>{{ draftPolygonPointCount() }} {{ draftPolygonPointCount() === 1 ? 'point' : 'points' }} plotted.</strong> Click the start point or double-click to close shape.
             </div>
             <div class="draft-action-btns">
               <button type="button" class="btn-sm-finish" (click)="completeCustomShape.emit()" [disabled]="draftPolygonPointCount() < 3">
@@ -160,7 +160,7 @@ import { Component, input, output } from '@angular/core';
             </button>
           </div>
         </div>
-      } @else {
+      } @else if (shapeType() !== 'polygon') {
         <button type="button" class="btn-action-primary" (click)="addShape.emit()">
           <span>+ Place Shape on Page</span>
         </button>

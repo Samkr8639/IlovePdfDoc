@@ -71,7 +71,8 @@ import { PageDimensions } from '../../models/document-model';
             </div>
 
             <!-- Page Preview Mini Sheet -->
-            <div class="page-mini-sheet">
+            <div class="page-mini-sheet"
+              [class.landscape]="((page.rotation || 0) % 180 !== 0 ? page.heightPt > page.widthPt : page.widthPt > page.heightPt)">
               @if (pageThumbnails().has(i)) {
                 <img [src]="pageThumbnails().get(i)" alt="Page {{ i + 1 }}" class="page-thumb-img" />
               } @else {

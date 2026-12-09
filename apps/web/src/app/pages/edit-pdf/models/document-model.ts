@@ -10,8 +10,11 @@ export type EditToolType =
   | 'link'
   | 'ocr';
 
+export type AreaDragMode = 'copy' | 'cut';
+
 export interface PageDimensions {
   pageIndex: number;
+  sourcePageIndex?: number;
   widthPt: number;
   heightPt: number;
   rotation: number; // 0, 90, 180, 270
@@ -70,6 +73,7 @@ export interface TextEditElement extends BaseEditElement {
   underline?: boolean;
   strikeout?: boolean;
   align?: 'left' | 'center' | 'right';
+  letterSpacingPt?: number;
   baselineY?: number;
   isOcrLine?: boolean;
   isPageTextLine?: boolean;

@@ -1,6 +1,6 @@
 import { Component, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { AreaSelectionState } from '../../../models/document-model';
+import { AreaDragMode, AreaSelectionState } from '../../../models/document-model';
 
 @Component({
   selector: 'app-selection-panel',
@@ -20,6 +20,26 @@ import { AreaSelectionState } from '../../../models/document-model';
         <div class="selection-dimensions-info" style="display: flex; justify-content: space-between; font-size: 11.5px; font-family: var(--font-geist-mono, monospace); color: var(--color-graphite, #44403b); margin-bottom: 14px; padding: 6px 10px; background: var(--color-eggshell, #fdfcfc); border-radius: 10px; border: 1px solid var(--color-stone, #ebe8e4);">
           <span>Size: {{ Math.round(sel.widthPt) }} × {{ Math.round(sel.heightPt) }} pt</span>
           <span>Pos: {{ Math.round(sel.xPt) }}, {{ Math.round(sel.yPt) }}</span>
+        </div>
+
+        <label class="property-sublabel">Drag Action</label>
+        <div class="thickness-btn-group" style="margin-bottom: 12px;" role="group" aria-label="Area drag behavior">
+          <button
+            type="button"
+            class="thickness-btn"
+            [class.active]="dragMode() === 'copy'"
+            (click)="dragModeChange.emit('copy')"
+            title="Keep original intact and place a copy where dragged">
+            Copy
+          </button>
+          <button
+            type="button"
+            class="thickness-btn"
+            [class.active]="dragMode() === 'cut'"
+            (click)="dragModeChange.emit('cut')"
+            title="Whiteout original and move area where dragged">
+            Cut
+          </button>
         </div>
 
         <!-- 6 PRIMARY ACTION BUTTONS: COPY, PASTE, CUT, DUPLICATE, FORWARD, DELETE -->
@@ -133,7 +153,9 @@ import { AreaSelectionState } from '../../../models/document-model';
 export class SelectionPanelComponent {
   readonly selection = input<AreaSelectionState | null>(null);
   readonly canPaste = input<boolean>(false);
+  readonly dragMode = input<AreaDragMode>('copy');
 
+  readonly dragModeChange = output<AreaDragMode>();
   readonly copy = output<void>();
   readonly paste = output<void>();
   readonly cut = output<void>();

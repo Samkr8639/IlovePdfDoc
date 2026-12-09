@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { PDFDocument, rgb, StandardFonts, PDFPage, Color, PDFString, degrees } from 'pdf-lib';
+import { normalizeSafeLinkUrl } from '../utils/rich-text-sanitizer';
 import {
   EditElement,
   PageDimensions,
@@ -26,11 +27,31 @@ export class PdfExportService {
     pageDimensions: PageDimensions[],
     elements: EditElement[]
   ): Promise<Blob> {
-    const pdfDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
+    const srcDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
+
+    let pdfDoc = srcDoc;
+    if (pageDimensions && pageDimensions.length > 0) {
+      const origCount = srcDoc.getPageCount();
+      const targetSourceIndices = pageDimensions.map((pd) => pd.sourcePageIndex ?? pd.pageIndex);
+      const isIdentityOrder =
+        targetSourceIndices.length === origCount &&
+        targetSourceIndices.every((srcIdx, idx) => srcIdx === idx);
+
+      if (!isIdentityOrder) {
+        pdfDoc = await PDFDocument.create();
+        const validIndices = targetSourceIndices.filter((idx) => idx >= 0 && idx < origCount);
+        const copiedPages = await pdfDoc.copyPages(srcDoc, validIndices);
+        for (const p of copiedPages) {
+          pdfDoc.addPage(p);
+        }
+      }
+    }
+
     const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
     const fontItalic = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
     const fontBoldItalic = await pdfDoc.embedFont(StandardFonts.HelveticaBoldOblique);
+    const extraFontCache = new Map<string, { regular: any; bold: any; italic: any; boldItalic: any }>();
 
     const pages = pdfDoc.getPages();
 
@@ -44,6 +65,10 @@ export class PdfExportService {
 
     for (let i = 0; i < pages.length; i++) {
       const page = pages[i];
+      const pageDim = pageDimensions[i];
+      if (pageDim && typeof pageDim.rotation === 'number') {
+        page.setRotation(degrees(((pageDim.rotation % 360) + 360) % 360));
+      }
       const pageElements = elementsByPage.get(i) || [];
 
       // 1. Erase original text for any edited page text lines first, preserving background color
@@ -91,7 +116,8 @@ export class PdfExportService {
                 fontRegular,
                 fontBold,
                 fontItalic,
-                fontBoldItalic
+                fontBoldItalic,
+                extraFontCache
               );
               break;
             }
@@ -260,10 +286,29 @@ export class PdfExportService {
     };
   }
 
+  private rotatePointAroundCenter(
+    px: number,
+    py: number,
+    cx: number,
+    cy: number,
+    rotationDeg = 0
+  ): { x: number; y: number } {
+    if (!rotationDeg) return { x: px, y: py };
+    const rad = (-rotationDeg * Math.PI) / 180;
+    const dx = px - cx;
+    const dy = py - cy;
+    return {
+      x: cx + dx * Math.cos(rad) - dy * Math.sin(rad),
+      y: cy + dx * Math.sin(rad) + dy * Math.cos(rad)
+    };
+  }
+
   private renderShape(page: PDFPage, el: ShapeEditElement): void {
     const strokeColor = el.strokeColor ? (this.parseColor(el.strokeColor) || rgb(0, 0, 0)) : undefined;
     const fillColor = this.parseColor(el.fillColor);
     const borderWidth = el.strokeWidth || 1;
+    const cx = el.xPt + el.widthPt / 2;
+    const cy = el.yPt + el.heightPt / 2;
 
     if (el.shapeType === 'rectangle') {
       const pos = this.getRotatedBottomLeft(el.xPt, el.yPt, el.widthPt, el.heightPt, el.rotation);
@@ -278,66 +323,105 @@ export class PdfExportService {
         rotate: el.rotation ? degrees(-el.rotation) : undefined
       });
     } else if (el.shapeType === 'circle') {
-      const radius = Math.min(el.widthPt, el.heightPt) / 2;
-      page.drawCircle({
-        x: el.xPt + radius,
-        y: el.yPt + radius,
-        size: radius,
+      page.drawEllipse({
+        x: cx,
+        y: cy,
+        xScale: el.widthPt / 2,
+        yScale: el.heightPt / 2,
         borderColor: strokeColor,
         borderWidth,
-        color: fillColor
+        color: fillColor,
+        rotate: el.rotation ? degrees(-el.rotation) : undefined
       });
     } else if (el.shapeType === 'line') {
+      const start = this.rotatePointAroundCenter(el.xPt, el.yPt, cx, cy, el.rotation);
+      const end = this.rotatePointAroundCenter(el.xPt + el.widthPt, el.yPt + el.heightPt, cx, cy, el.rotation);
       page.drawLine({
-        start: { x: el.xPt, y: el.yPt },
-        end: { x: el.xPt + el.widthPt, y: el.yPt + el.heightPt },
+        start,
+        end,
         color: strokeColor || rgb(0, 0, 0),
         thickness: borderWidth
       });
     } else if (el.shapeType === 'arrow') {
-      const startX = el.xPt;
-      const startY = el.yPt;
-      const endX = el.xPt + el.widthPt;
-      const endY = el.yPt + el.heightPt;
+      const start = this.rotatePointAroundCenter(el.xPt, el.yPt, cx, cy, el.rotation);
+      const end = this.rotatePointAroundCenter(el.xPt + el.widthPt, el.yPt + el.heightPt, cx, cy, el.rotation);
       const arrowColor = strokeColor || rgb(0, 0, 0);
 
       page.drawLine({
-        start: { x: startX, y: startY },
-        end: { x: endX, y: endY },
+        start,
+        end,
         color: arrowColor,
         thickness: borderWidth
       });
 
-      const angle = Math.atan2(endY - startY, endX - startX);
+      const angle = Math.atan2(end.y - start.y, end.x - start.x);
       const headLen = Math.max(8, borderWidth * 3);
       page.drawLine({
-        start: { x: endX, y: endY },
+        start: end,
         end: {
-          x: endX - headLen * Math.cos(angle - Math.PI / 6),
-          y: endY - headLen * Math.sin(angle - Math.PI / 6)
+          x: end.x - headLen * Math.cos(angle - Math.PI / 6),
+          y: end.y - headLen * Math.sin(angle - Math.PI / 6)
         },
         color: arrowColor,
         thickness: borderWidth
       });
       page.drawLine({
-        start: { x: endX, y: endY },
+        start: end,
         end: {
-          x: endX - headLen * Math.cos(angle + Math.PI / 6),
-          y: endY - headLen * Math.sin(angle + Math.PI / 6)
+          x: end.x - headLen * Math.cos(angle + Math.PI / 6),
+          y: end.y - headLen * Math.sin(angle + Math.PI / 6)
         },
         color: arrowColor,
         thickness: borderWidth
       });
     } else if (el.shapeType === 'star') {
-      page.drawRectangle({
-        x: el.xPt,
-        y: el.yPt,
-        width: el.widthPt,
-        height: el.heightPt,
-        borderColor: strokeColor,
-        borderWidth,
-        color: fillColor
-      });
+      // 5-point star normalized from 24x24 viewBox to el.widthPt x el.heightPt
+      const starPts = [
+        { x: 12 / 24, y: 2 / 24 },
+        { x: 15.09 / 24, y: 8.26 / 24 },
+        { x: 22 / 24, y: 9.27 / 24 },
+        { x: 17 / 24, y: 14.14 / 24 },
+        { x: 18.18 / 24, y: 21.02 / 24 },
+        { x: 12 / 24, y: 17.77 / 24 },
+        { x: 5.82 / 24, y: 21.02 / 24 },
+        { x: 7 / 24, y: 14.14 / 24 },
+        { x: 2 / 24, y: 9.27 / 24 },
+        { x: 8.91 / 24, y: 8.26 / 24 }
+      ];
+      const svgPath = starPts
+        .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${(p.x * el.widthPt).toFixed(2)} ${(p.y * el.heightPt).toFixed(2)}`)
+        .join(' ') + ' Z';
+      const pos = this.getRotatedTopLeft(el.xPt, el.yPt, el.widthPt, el.heightPt, el.rotation);
+      try {
+        page.drawSvgPath(svgPath, {
+          x: pos.x,
+          y: pos.y,
+          borderColor: strokeColor || undefined,
+          borderWidth,
+          color: fillColor || undefined,
+          rotate: el.rotation ? degrees(-el.rotation) : undefined
+        });
+      } catch {
+        for (let i = 0; i < starPts.length; i++) {
+          const p1 = starPts[i];
+          const p2 = starPts[(i + 1) % starPts.length];
+          const s = this.rotatePointAroundCenter(
+            el.xPt + p1.x * el.widthPt,
+            (el.yPt + el.heightPt) - p1.y * el.heightPt,
+            cx,
+            cy,
+            el.rotation
+          );
+          const e = this.rotatePointAroundCenter(
+            el.xPt + p2.x * el.widthPt,
+            (el.yPt + el.heightPt) - p2.y * el.heightPt,
+            cx,
+            cy,
+            el.rotation
+          );
+          page.drawLine({ start: s, end: e, color: strokeColor || rgb(0, 0, 0), thickness: borderWidth });
+        }
+      }
     } else if (el.shapeType === 'polygon') {
       const pts = (el.points && el.points.length >= 3)
         ? el.points
@@ -724,6 +808,41 @@ export class PdfExportService {
     }
   }
 
+  private async getFontSetForFamily(
+    pdfDoc: PDFDocument,
+    family: string | undefined,
+    defaultSet: { regular: any; bold: any; italic: any; boldItalic: any },
+    cache?: Map<string, { regular: any; bold: any; italic: any; boldItalic: any }>
+  ): Promise<{ regular: any; bold: any; italic: any; boldItalic: any }> {
+    const f = (family || '').toLowerCase();
+    let key: 'times' | 'courier' | 'helvetica' = 'helvetica';
+    if (f.includes('times') || f.includes('georgia') || f.includes('serif')) {
+      key = 'times';
+    } else if (f.includes('courier') || f.includes('mono')) {
+      key = 'courier';
+    }
+    if (key === 'helvetica') return defaultSet;
+    const cached = cache?.get(key);
+    if (cached) return cached;
+
+    const fontSet =
+      key === 'times'
+        ? {
+            regular: await pdfDoc.embedFont(StandardFonts.TimesRoman),
+            bold: await pdfDoc.embedFont(StandardFonts.TimesRomanBold),
+            italic: await pdfDoc.embedFont(StandardFonts.TimesRomanItalic),
+            boldItalic: await pdfDoc.embedFont(StandardFonts.TimesRomanBoldItalic)
+          }
+        : {
+            regular: await pdfDoc.embedFont(StandardFonts.Courier),
+            bold: await pdfDoc.embedFont(StandardFonts.CourierBold),
+            italic: await pdfDoc.embedFont(StandardFonts.CourierOblique),
+            boldItalic: await pdfDoc.embedFont(StandardFonts.CourierBoldOblique)
+          };
+    cache?.set(key, fontSet);
+    return fontSet;
+  }
+
   private async renderText(
     pdfDoc: PDFDocument,
     page: PDFPage,
@@ -731,11 +850,18 @@ export class PdfExportService {
     regularFont: any,
     boldFont: any,
     italicFont: any,
-    boldItalicFont: any
+    boldItalicFont: any,
+    extraFontCache?: Map<string, { regular: any; bold: any; italic: any; boldItalic: any }>
   ): Promise<void> {
+    const familyFonts = await this.getFontSetForFamily(
+      pdfDoc,
+      el.fontFamily,
+      { regular: regularFont, bold: boldFont, italic: italicFont, boldItalic: boldItalicFont },
+      extraFontCache
+    );
     const baseColor = this.parseColor(el.color || '#14213D') || rgb(0.08, 0.13, 0.24);
     const size = el.fontSizePt || 14;
-    const lineHeight = size * 1.35;
+    const lineHeight = size * (el.isPageTextLine ? 1.05 : 1.35);
     const startY = el.baselineY !== undefined ? el.baselineY : (el.yPt + el.heightPt - size);
     const lineSpansList = this.parseRichTextToLines(el, baseColor);
 
@@ -747,13 +873,13 @@ export class PdfExportService {
       for (const span of lineObj.spans) {
         if (!span.text) continue;
 
-        let font = regularFont;
+        let font = familyFonts.regular;
         if (span.bold && span.italic) {
-          font = boldItalicFont;
+          font = familyFonts.boldItalic;
         } else if (span.bold) {
-          font = boldFont;
+          font = familyFonts.bold;
         } else if (span.italic) {
-          font = italicFont;
+          font = familyFonts.italic;
         }
 
         const spanColor = span.color || baseColor;
@@ -856,8 +982,8 @@ export class PdfExportService {
     height: number
   ): void {
     try {
-      const cleanUrl = (url || '').trim();
-      if (!/^(https?:\/\/|mailto:|tel:)/i.test(cleanUrl)) {
+      const cleanUrl = normalizeSafeLinkUrl(url);
+      if (!cleanUrl) {
         return;
       }
       const doc = page.doc;

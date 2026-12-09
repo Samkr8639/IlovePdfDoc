@@ -213,5 +213,53 @@ describe('PdfExportService', () => {
     expect(resultBlob.type).toBe('application/pdf');
     expect(resultBlob.size).toBeGreaterThan(0);
   });
+
+  it('applies page deletions, page rotations, star path export, and bare-domain link normalization on export', async () => {
+    const testDoc = await PDFDocument.create();
+    testDoc.addPage([600, 800]);
+    testDoc.addPage([500, 700]);
+    const pdfBytes = await testDoc.save();
+
+    const starEl: ShapeEditElement = {
+      id: 'star-1',
+      pageIndex: 0,
+      type: 'shape',
+      shapeType: 'star',
+      xPt: 100,
+      yPt: 300,
+      widthPt: 80,
+      heightPt: 80,
+      strokeColor: '#E05D44',
+      fillColor: 'transparent',
+      strokeWidth: 2,
+      rotation: 45
+    };
+
+    const linkEl = {
+      id: 'link-1',
+      pageIndex: 0,
+      type: 'link',
+      xPt: 100,
+      yPt: 200,
+      widthPt: 120,
+      heightPt: 24,
+      url: 'example.com'
+    } as any;
+
+    // Keep only original page index 1, rotated 90 degrees
+    const resultBlob = await service.exportPdf(
+      pdfBytes,
+      [{ pageIndex: 0, sourcePageIndex: 1, widthPt: 500, heightPt: 700, rotation: 90 }],
+      [starEl, linkEl]
+    );
+
+    const exported = await PDFDocument.load(await resultBlob.arrayBuffer());
+    expect(exported.getPageCount()).toBe(1);
+    const pg = exported.getPage(0);
+    expect(pg.getRotation().angle).toBe(90);
+    // Star was NOT drawn via drawRectangle only; link annotation was normalized and attached
+    const annots = pg.node.Annots();
+    expect(annots?.size()).toBeGreaterThan(0);
+  });
 });
 

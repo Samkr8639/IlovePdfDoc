@@ -32,7 +32,7 @@
 - **Accepted File Types**: .pdf, application/pdf
 - **Max Files Allowed**: 20
 - **Max File Size**: 100 MB
-- **Description**: Shrink oversized PDF documents for email attachments and web upload limits using structural stream optimization.
+- **Description**: Shrink oversized PDF documents for email attachments and web upload limits using intelligent stream optimization.
 
 ### PDF to Word
 - **URL**: https://pdftailor.com/pdf-to-word
@@ -42,7 +42,7 @@
 - **Accepted File Types**: .pdf, application/pdf
 - **Max Files Allowed**: 5
 - **Max File Size**: 50 MB
-- **Description**: Transform PDF documents into editable Microsoft Word files with preserved paragraphs, headings, tables, and layout structure.
+- **Description**: Transform PDF documents into editable Microsoft Word files with preserved typography, formatting, and layout structure.
 
 ### PDF to PowerPoint
 - **URL**: https://pdftailor.com/pdf-to-powerpoint
@@ -72,7 +72,7 @@
 - **Accepted File Types**: .doc, .docx
 - **Max Files Allowed**: 10
 - **Max File Size**: 50 MB
-- **Description**: Convert Microsoft Word files into standardized, read-only PDF documents that display consistently across screens.
+- **Description**: Convert Microsoft Word files into standardized, read-only PDF documents that display identically on every screen.
 
 ### PowerPoint to PDF
 - **URL**: https://pdftailor.com/powerpoint-to-pdf
