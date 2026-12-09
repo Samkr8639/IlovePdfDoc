@@ -1,19 +1,21 @@
 /**
  * Real-time particle physics solver for HeroParticlesComponent.
  *
- * Implements:
- * - Fixed timestep accumulator (dt = 1/120 s, clamped max 5 substeps/frame)
- * - Semi-implicit (symplectic) Euler integration with per-particle mass (1 ± 10%)
- * - Softened Coulomb / Rutherford repulsion: F = k*Q / (r^2 + eps^2) * r_hat (r < R_cut)
- * - Gaussian pointer momentum transfer (wind): dv = alpha * v_pointer * exp(-r^2 / 2*sigma^2)
- * - Underdamped restoring spring (zeta ~ 0.44, attenuated to 15% inside R_cut)
- * - Stokes + quadratic fluid drag
- * - Langevin thermal Brownian jitter boosted when scattered
- * - Boundary restitution (e = 0.5) & Rayleigh velocity-scattering blue/cyan shift
- * - Ambient divergence-free "breathing" flow so the resting icon is never dead still
- * - Press-and-hold vortex (pull + swirl + soft core push) around the pointer
- * - Travelling click/tap shockwave rings (up to 4 concurrent)
- * - Scroll dissolve: weaker springs + lift/drift as the hero scrolls out of view
+ * Main-thread and Web Worker implementations intentionally use the same:
+ * - softened Plummer repulsion with a smooth radial cutoff;
+ * - fixed-step semi-implicit Euler integration;
+ * - smooth cursor-dependent spring attenuation;
+ * - ambient divergence-free stream-function flow;
+ * - deterministic xorshift-based thermal noise;
+ * - shockwave, vortex, transition, drag and boundary equations.
+ *
+ * Worker protocol (backwards-compatible additions):
+ * - init: send the existing typed arrays, plus optional rngState/time/transition* /shocks.
+ * - step: send dtSec and the existing pointer fields. Optional physics overrides can be
+ *   supplied directly on the message or inside `physics`; `enableThermal` defaults to true.
+ * - frame: receives { type: 'frame', buffer }. After the renderer has consumed the buffer,
+ *   return it with worker.postMessage({ type: 'recycle', buffer }, [buffer]).
+ * - resize/explode/shock retain their existing message names and payloads.
  */
 
 export const PHYSICS_FIXED_DT = 1 / 120;
@@ -43,10 +45,10 @@ export const TRANSITION_EXPLOSION_SPEED = 420;
 export const TRANSITION_APPEARANCE_SEC = 0.48;
 
 export const RAYLEIGH_V_MAX = 650;
-/** [x, y, r, g, b, alpha, size, glow, vx, vy] — velocity feeds the streak shader. */
+/** [x, y, r, g, b, alpha, size, glow, vx, vy]. */
 export const VERTEX_STRIDE_FLOATS = 10;
 
-/** Ambient breathing flow: stream-function force field sampled at each particle's home. */
+/** Ambient breathing flow: a divergence-free stream-function field. */
 export const PHYSICS_AMBIENT_FORCE = 85;
 export const PHYSICS_AMBIENT_KX = (Math.PI * 2) / 260;
 export const PHYSICS_AMBIENT_KY = (Math.PI * 2) / 210;
@@ -76,8 +78,8 @@ export const PHYSICS_DISPERSE_LIFT = 600;
 export const PHYSICS_DISPERSE_DRIFT = 340;
 export const PHYSICS_DISPERSE_SPRING_LOSS = 0.82;
 
-/** Worker offload threshold per specification ("If N > 20k, move the update to a Web Worker"). */
-export const WORKER_PARTICLE_THRESHOLD = 20000;
+/** Worker offload threshold per specification. */
+export const WORKER_PARTICLE_THRESHOLD = 20_000;
 
 export interface ParticleSimulationBuffers {
   count: number;
@@ -114,9 +116,9 @@ export interface ParticleSimulationBuffers {
   transitionElapsed: number;
   transitionActive: boolean;
   rngState: number;
-  /** Simulation clock in seconds (drives the ambient flow). Optional for back-compat. */
+  /** Simulation clock in seconds (drives ambient flow). */
   time?: number;
-  /** Shock wave slots, 4 floats each: [x, y, age, strength]. strength <= 0 means free. */
+  /** Shock slots, 4 floats each: [x, y, age, strength]. strength <= 0 means free. */
   shocks?: Float32Array;
 }
 
@@ -143,9 +145,71 @@ export interface PhysicsStepInput {
   quadDrag?: number;
 }
 
+export interface ParticleWorkerStepMessage {
+  type: 'step';
+  dtSec: number;
+  pointerActive: boolean;
+  pointerX: number;
+  pointerY: number;
+  pointerVx: number;
+  pointerVy: number;
+  pointerPress?: number;
+  ambient?: number;
+  disperse?: number;
+  enableThermal?: boolean;
+  /** Optional PhysicsStepInput overrides. */
+  physics?: Partial<Omit<PhysicsStepInput,
+    'dt' | 'pointerActive' | 'pointerX' | 'pointerY' | 'pointerVx' | 'pointerVy'>>;
+  /** The same optional overrides can also be sent at the top level for compatibility. */
+  rCut?: number;
+  plummerEps?: number;
+  coulombKQ?: number;
+  springKs?: number;
+  dampingRatio?: number;
+  stokesGamma?: number;
+  quadDrag?: number;
+}
+
+const SHOCK_SCRATCH = new Float64Array(PHYSICS_SHOCK_SLOTS * 6);
+
+function finiteOr(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function clamp01(value: number | undefined): number {
+  return clamp(finiteOr(value, 0), 0, 1);
+}
+
+function xorshift32(value: number): number {
+  let x = value >>> 0;
+  x ^= x << 13;
+  x ^= x >>> 17;
+  x ^= x << 5;
+  return x >>> 0;
+}
+
+function smoothstep01(value: number): number {
+  const t = clamp(value, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** Smoothly fades force over the outer 20% of the cutoff radius. */
+function radialFalloff(distance: number, radius: number): number {
+  if (!(radius > 0) || distance >= radius) return 0;
+  const fadeStart = radius * 0.8;
+  if (distance <= fadeStart) return 1;
+  return 1 - smoothstep01((distance - fadeStart) / (radius - fadeStart));
+}
+
 /**
- * Pure Rutherford hyperbolic deflection prediction helper:
- *   b0 = (k * Q * q) / (m * v^2),   tan(theta / 2) = b0 / b  =>  theta = 2 * atan(b0 / b)
+ * Pure ideal (unsoftened) Rutherford deflection prediction:
+ * b0 = (k * Q * q) / (m * v^2), theta = 2 * atan(b0 / b).
+ * This is an analytical reference, not an exact prediction for the softened,
+ * cutoff force used by the visual simulation.
  */
 export function computeExpectedRutherfordDeflection(
   coulombKQ: number,
@@ -154,14 +218,18 @@ export function computeExpectedRutherfordDeflection(
   speed: number,
   impactParameterB: number
 ): number {
-  const safeDenom = Math.max(1e-9, mass * speed * speed);
-  const b0 = (coulombKQ * chargeQ) / safeDenom;
-  return 2 * Math.atan2(b0, Math.max(1e-9, impactParameterB));
+  const safeMass = Math.max(1e-9, Math.abs(finiteOr(mass, 1)));
+  const safeSpeed = Math.max(1e-9, Math.abs(finiteOr(speed, 0)));
+  const safeB = Math.max(1e-9, Math.abs(finiteOr(impactParameterB, 0)));
+  const b0 = finiteOr(coulombKQ, 0) * finiteOr(chargeQ, 0) /
+    (safeMass * safeSpeed * safeSpeed);
+  return 2 * Math.atan2(b0, safeB);
 }
 
 /**
- * Integrates one isolated softened-Coulomb scattering event with the exact
- * fixed-timestep symplectic Euler kernel for Rutherford trajectory verification.
+ * Integrates an isolated softened-Plummer scattering event with symplectic Euler.
+ * No cutoff, drag, spring or thermal noise is applied, so it is useful for testing
+ * the softened central-force integrator in isolation.
  */
 export function simulateIsolatedCoulombScattering(params: {
   startX: number;
@@ -173,12 +241,18 @@ export function simulateIsolatedCoulombScattering(params: {
   dt?: number;
   steps?: number;
 }): { finalVx: number; finalVy: number; deflectionAngleRad: number } {
-  const m = params.mass ?? 1.0;
+  const m = Math.max(1e-9, finiteOr(params.mass, 1));
   const invM = 1 / m;
-  const kQ = params.coulombKQ ?? PHYSICS_COULOMB_KQ;
-  const epsSq = (params.plummerEps ?? PHYSICS_PLUMMER_EPS_PX) ** 2;
-  const dt = params.dt ?? PHYSICS_FIXED_DT;
-  const totalSteps = params.steps ?? 900;
+  const kQ = finiteOr(params.coulombKQ, PHYSICS_COULOMB_KQ);
+  const eps = Math.max(0, finiteOr(params.plummerEps, PHYSICS_PLUMMER_EPS_PX));
+  const epsSq = eps * eps;
+  const dt = finiteOr(params.dt, PHYSICS_FIXED_DT);
+  const totalSteps = Math.floor(clamp(finiteOr(params.steps, 900), 0, 10_000_000));
+
+  if (!(dt > 0) || !Number.isFinite(params.startX) ||
+    !Number.isFinite(params.impactB) || !Number.isFinite(params.speedVx)) {
+    return { finalVx: finiteOr(params.speedVx, 0), finalVy: 0, deflectionAngleRad: 0 };
+  }
 
   let x = params.startX;
   let y = params.impactB;
@@ -187,12 +261,10 @@ export function simulateIsolatedCoulombScattering(params: {
 
   for (let s = 0; s < totalSteps; s++) {
     const distSq = x * x + y * y;
-    const denom = distSq + epsSq;
-    const r = Math.sqrt(distSq);
-    const invR = r > 1e-6 ? 1 / r : 0;
-    const fMag = kQ / denom;
-    const ax = fMag * (x * invR) * invM;
-    const ay = fMag * (y * invR) * invM;
+    const denom = Math.max(1e-12, distSq + epsSq);
+    const invDenomCube = 1 / (denom * Math.sqrt(denom));
+    const ax = kQ * x * invDenomCube * invM;
+    const ay = kQ * y * invDenomCube * invM;
 
     vx += ax * dt;
     vy += ay * dt;
@@ -207,23 +279,23 @@ export function simulateIsolatedCoulombScattering(params: {
   };
 }
 
-const SHOCK_SCRATCH = new Float64Array(PHYSICS_SHOCK_SLOTS * 6);
-
-/**
- * Launches a travelling shock ring from (x, y) plus a small radial kick to nearby dots.
- * `strength` scales both (1 = tap, ~2 = release burst after a long hold).
- */
+/** Launches a travelling shock ring and gives nearby particles an initial radial kick. */
 export function spawnShockwave(
   state: ParticleSimulationBuffers,
   x: number,
   y: number,
   strength = 1
 ): void {
-  if (!state.shocks) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const safeStrength = clamp(finiteOr(strength, 1), 0, 4);
+  if (safeStrength <= 0) return;
+
+  if (!state.shocks || state.shocks.length < PHYSICS_SHOCK_SLOTS * 4) {
     state.shocks = new Float32Array(PHYSICS_SHOCK_SLOTS * 4);
   }
+
   const shocks = state.shocks;
-  let slot = 0;
+  let slot = -1;
   let oldestAge = -1;
   for (let k = 0; k < PHYSICS_SHOCK_SLOTS; k++) {
     const b = k * 4;
@@ -236,11 +308,13 @@ export function spawnShockwave(
       slot = k;
     }
   }
+  if (slot < 0) return;
+
   const sb = slot * 4;
   shocks[sb] = x;
   shocks[sb + 1] = y;
   shocks[sb + 2] = 0;
-  shocks[sb + 3] = strength;
+  shocks[sb + 3] = safeStrength;
 
   const kickR = PHYSICS_SHOCK_KICK_RADIUS_PX;
   const kickRangeSq = kickR * kickR * 16;
@@ -248,9 +322,8 @@ export function spawnShockwave(
     const dx = state.x[i] - x;
     const dy = state.y[i] - y;
     const distSq = dx * dx + dy * dy;
-    if (distSq > kickRangeSq) {
-      continue;
-    }
+    if (distSq > kickRangeSq) continue;
+
     const dist = Math.sqrt(distSq);
     let ux: number;
     let uy: number;
@@ -261,53 +334,58 @@ export function spawnShockwave(
       ux = Math.cos(state.phase[i]);
       uy = Math.sin(state.phase[i]);
     }
-    const kick = PHYSICS_SHOCK_KICK_SPEED * strength * Math.exp(-dist / kickR) * Math.sqrt(state.invMass[i]);
+    const kick = PHYSICS_SHOCK_KICK_SPEED * safeStrength *
+      Math.exp(-dist / kickR) * Math.sqrt(Math.max(0, state.invMass[i]));
     state.vx[i] += ux * kick;
     state.vy[i] += uy * kick;
   }
 }
 
-/**
- * Runs one fixed-timestep (dt) semi-implicit Euler physics substep over the flat buffers.
- */
+/** Runs one semi-implicit Euler substep over the flat particle buffers. */
 export function stepParticlePhysicsSubstep(
   state: ParticleSimulationBuffers,
   input: PhysicsStepInput
 ): void {
-  const count = state.count;
   const dt = input.dt;
-  const width = state.width;
-  const height = state.height;
+  if (!(Number.isFinite(dt) && dt > 0)) return;
 
-  const rCut = input.rCut ?? PHYSICS_REPULSION_RADIUS_PX;
+  const count = Math.max(0, Math.floor(state.count));
+  const width = Math.max(0, finiteOr(state.width, 0));
+  const height = Math.max(0, finiteOr(state.height, 0));
+
+  const rCut = Math.max(1, finiteOr(input.rCut, PHYSICS_REPULSION_RADIUS_PX));
   const rCutSq = rCut * rCut;
-  const epsSq = (input.plummerEps ?? PHYSICS_PLUMMER_EPS_PX) ** 2;
-  const kQ = input.coulombKQ ?? PHYSICS_COULOMB_KQ;
-  const baseKs = input.springKs ?? PHYSICS_SPRING_KS;
-  const zeta = input.dampingRatio ?? PHYSICS_DAMPING_RATIO;
-  const gamma = input.stokesGamma ?? PHYSICS_STOKES_GAMMA;
-  const quadCoeff = input.quadDrag ?? PHYSICS_QUAD_DRAG;
+  const eps = Math.max(0, finiteOr(input.plummerEps, PHYSICS_PLUMMER_EPS_PX));
+  const epsSq = eps * eps;
+  const kQ = finiteOr(input.coulombKQ, PHYSICS_COULOMB_KQ);
+  const baseKs = Math.max(0, finiteOr(input.springKs, PHYSICS_SPRING_KS));
+  const zeta = Math.max(0, finiteOr(input.dampingRatio, PHYSICS_DAMPING_RATIO));
+  const gamma = Math.max(0, finiteOr(input.stokesGamma, PHYSICS_STOKES_GAMMA));
+  const quadCoeff = Math.max(0, finiteOr(input.quadDrag, PHYSICS_QUAD_DRAG));
 
-  const pActive = input.pointerActive;
-  const px = input.pointerX;
-  const py = input.pointerY;
-  const pVx = input.pointerVx;
-  const pVy = input.pointerVy;
+  const pActive = input.pointerActive &&
+    Number.isFinite(input.pointerX) && Number.isFinite(input.pointerY);
+  const px = finiteOr(input.pointerX, 0);
+  const py = finiteOr(input.pointerY, 0);
+  const pVx = finiteOr(input.pointerVx, 0);
+  const pVy = finiteOr(input.pointerVy, 0);
   const invTwoSigmaSq = 1 / (2 * PHYSICS_WIND_SIGMA_PX * PHYSICS_WIND_SIGMA_PX);
   const windStepFactor = Math.min(0.45, PHYSICS_WIND_RATE * dt);
+  const thermalIdleSigma = input.enableThermal
+    ? Math.sqrt(2 * PHYSICS_THERMAL_DIFFUSION * dt)
+    : 0;
 
-  const thermalIdleSigma = input.enableThermal ? Math.sqrt(2 * PHYSICS_THERMAL_DIFFUSION * dt) : 0;
   const margin = PHYSICS_BOUNDARY_MARGIN_PX;
   const maxX = Math.max(margin + 1, width - margin);
   const maxY = Math.max(margin + 1, height - margin);
-  const e = PHYSICS_BOUNDARY_RESTITUTION;
+  const restitution = PHYSICS_BOUNDARY_RESTITUTION;
 
-  const press = input.pointerPress ?? 0;
+  const press = clamp01(input.pointerPress);
   const pressing = press > 0.001;
-  const disperse = input.disperse ?? 0;
+  const disperse = clamp01(input.disperse);
   const dispersing = disperse > 0.001;
-  const ambientAmp = (input.ambient ?? 0) * PHYSICS_AMBIENT_FORCE;
-  const time = (state.time ?? 0) + dt;
+  const ambientAmp = clamp01(input.ambient) * PHYSICS_AMBIENT_FORCE;
+  const time = finiteOr(state.time, 0) + dt;
   state.time = time;
   const ambPhaseX = PHYSICS_AMBIENT_WX * time;
   const ambPhaseY = PHYSICS_AMBIENT_WY * time;
@@ -315,20 +393,21 @@ export function stepParticlePhysicsSubstep(
   const cursorRangeSq = pressing
     ? Math.max(rCutSq, PHYSICS_VORTEX_RANGE_PX * PHYSICS_VORTEX_RANGE_PX)
     : rCutSq;
-  const invTwoVortexSigmaSq = 1 / (2 * PHYSICS_VORTEX_SIGMA_PX * PHYSICS_VORTEX_SIGMA_PX);
-  const invTwoCoreSigmaSq = 1 / (2 * PHYSICS_VORTEX_CORE_SIGMA_PX * PHYSICS_VORTEX_CORE_SIGMA_PX);
+  const invTwoVortexSigmaSq = 1 /
+    (2 * PHYSICS_VORTEX_SIGMA_PX * PHYSICS_VORTEX_SIGMA_PX);
+  const invTwoCoreSigmaSq = 1 /
+    (2 * PHYSICS_VORTEX_CORE_SIGMA_PX * PHYSICS_VORTEX_CORE_SIGMA_PX);
 
-  // Advance shock rings and cache the active ones: [x, y, radius, force, loSq, hiSq]
+  // Advance shock rings and cache active bands: [x, y, radius, force, loSq, hiSq].
   let nWaves = 0;
   const shocks = state.shocks;
-  if (shocks) {
+  if (shocks && shocks.length >= PHYSICS_SHOCK_SLOTS * 4) {
     const shockBand = PHYSICS_SHOCK_WIDTH_PX * 2.4;
     for (let k = 0; k < PHYSICS_SHOCK_SLOTS; k++) {
       const b = k * 4;
       const strength = shocks[b + 3];
-      if (strength <= 0) {
-        continue;
-      }
+      if (strength <= 0) continue;
+
       const age = shocks[b + 2] + dt;
       shocks[b + 2] = age;
       const radius = PHYSICS_SHOCK_SPEED * age;
@@ -336,25 +415,26 @@ export function stepParticlePhysicsSubstep(
         shocks[b + 3] = 0;
         continue;
       }
+
       const o = nWaves * 6;
       const lo = Math.max(0, radius - shockBand);
       const hi = radius + shockBand;
       SHOCK_SCRATCH[o] = shocks[b];
       SHOCK_SCRATCH[o + 1] = shocks[b + 1];
       SHOCK_SCRATCH[o + 2] = radius;
-      SHOCK_SCRATCH[o + 3] = strength * PHYSICS_SHOCK_FORCE * Math.exp(-radius / PHYSICS_SHOCK_DECAY_PX);
+      SHOCK_SCRATCH[o + 3] = strength * PHYSICS_SHOCK_FORCE *
+        Math.exp(-radius / PHYSICS_SHOCK_DECAY_PX);
       SHOCK_SCRATCH[o + 4] = lo * lo;
       SHOCK_SCRATCH[o + 5] = hi * hi;
       nWaves++;
     }
   }
 
-  // Advance slide transition staggered home assignments & color interpolation
+  // Advance staggered home assignments and color/size/alpha interpolation.
   if (state.transitionActive) {
     state.transitionElapsed += dt;
     const elapsed = state.transitionElapsed;
     const appearT = Math.min(1, elapsed / TRANSITION_APPEARANCE_SEC);
-    // Cubic ease-out for crisp dot tint & opacity settling
     const appearEase = 1 - Math.pow(1 - appearT, 3);
     let anyPending = appearT < 1;
 
@@ -373,12 +453,11 @@ export function stepParticlePhysicsSubstep(
       state.curG[i] = state.fromG[i] + (state.toG[i] - state.fromG[i]) * appearEase;
       state.curB[i] = state.fromB[i] + (state.toB[i] - state.fromB[i]) * appearEase;
       state.curSize[i] = state.fromSize[i] + (state.toSize[i] - state.fromSize[i]) * appearEase;
-      state.curAlpha[i] = state.fromAlpha[i] + (state.toAlpha[i] - state.fromAlpha[i]) * appearEase;
+      state.curAlpha[i] = state.fromAlpha[i] +
+        (state.toAlpha[i] - state.fromAlpha[i]) * appearEase;
     }
 
-    if (!anyPending) {
-      state.transitionActive = false;
-    }
+    if (!anyPending) state.transitionActive = false;
   }
 
   let rng = state.rngState >>> 0 || 2463534242;
@@ -388,22 +467,21 @@ export function stepParticlePhysicsSubstep(
     let curY = state.y[i];
     let curVx = state.vx[i];
     let curVy = state.vy[i];
-    const m = state.mass[i];
-    const invM = state.invMass[i];
+    const mass = Math.max(1e-9, finiteOr(state.mass[i], 1));
+    const invMass = Math.max(0, finiteOr(state.invMass[i], 1 / mass));
 
     let fx = 0;
     let fy = 0;
-    let inCursorCut = false;
+    let cursorInfluence = 0;
 
-    // (a) Softened Coulomb / Rutherford cursor repulsion (or press-and-hold vortex)
-    // + (b) Gaussian swipe momentum wind
+    // Cursor repulsion / vortex and Gaussian pointer momentum transfer.
     if (pActive) {
       const dx = curX - px;
       const dy = curY - py;
       const distSq = dx * dx + dy * dy;
+      const dist = Math.sqrt(distSq);
 
       if (distSq < cursorRangeSq) {
-        const dist = Math.sqrt(distSq);
         let rHatX: number;
         let rHatY: number;
         if (dist > 0.05) {
@@ -411,141 +489,145 @@ export function stepParticlePhysicsSubstep(
           rHatX = dx * invD;
           rHatY = dy * invD;
         } else {
-          const ang = state.phase[i];
-          rHatX = Math.cos(ang);
-          rHatY = Math.sin(ang);
+          const angle = state.phase[i];
+          rHatX = Math.cos(angle);
+          rHatY = Math.sin(angle);
         }
 
         if (distSq < rCutSq) {
-          inCursorCut = true;
-          const fRep = (kQ / (distSq + epsSq)) * (1 - press);
-          fx += fRep * rHatX;
-          fy += fRep * rHatY;
+          const falloff = radialFalloff(dist, rCut);
+          cursorInfluence = Math.max(cursorInfluence, falloff);
+          // Standard Plummer-softened repulsion: F = kQ * r / (r² + eps²)^(3/2).
+          const denom = Math.max(1e-12, distSq + epsSq);
+          const forceScale = kQ * falloff * (1 - press) /
+            (denom * Math.sqrt(denom));
+          fx += forceScale * dx;
+          fy += forceScale * dy;
         }
 
         if (pressing) {
-          const g = Math.exp(-distSq * invTwoVortexSigmaSq);
-          const pull = PHYSICS_VORTEX_PULL * press * g;
-          const swirl = PHYSICS_VORTEX_SWIRL * press * g;
-          const core = PHYSICS_VORTEX_CORE_PUSH * press * Math.exp(-distSq * invTwoCoreSigmaSq);
+          const gaussian = Math.exp(-distSq * invTwoVortexSigmaSq);
+          const pull = PHYSICS_VORTEX_PULL * press * gaussian;
+          const swirl = PHYSICS_VORTEX_SWIRL * press * gaussian;
+          const core = PHYSICS_VORTEX_CORE_PUSH * press *
+            Math.exp(-distSq * invTwoCoreSigmaSq);
           fx += -rHatX * pull - rHatY * swirl + rHatX * core;
           fy += -rHatY * pull + rHatX * swirl + rHatY * core;
-          if (g > 0.25) {
-            inCursorCut = true;
-          }
+          cursorInfluence = Math.max(cursorInfluence, gaussian);
         }
       }
 
       if (distSq < 9 * PHYSICS_WIND_SIGMA_PX * PHYSICS_WIND_SIGMA_PX) {
-        const gauss = Math.exp(-distSq * invTwoSigmaSq);
-        const dvScale = windStepFactor * gauss;
-        curVx += pVx * dvScale * invM;
-        curVy += pVy * dvScale * invM;
+        const gaussian = Math.exp(-distSq * invTwoSigmaSq);
+        const dvScale = windStepFactor * gaussian;
+        curVx += pVx * dvScale * invMass;
+        curVy += pVy * dvScale * invMass;
       }
     }
 
-    // (b2) Travelling shock rings
+    // Travelling shockwave rings.
     for (let w = 0; w < nWaves; w++) {
       const o = w * 6;
       const sdx = curX - SHOCK_SCRATCH[o];
       const sdy = curY - SHOCK_SCRATCH[o + 1];
       const sDistSq = sdx * sdx + sdy * sdy;
-      if (sDistSq >= SHOCK_SCRATCH[o + 4] && sDistSq <= SHOCK_SCRATCH[o + 5]) {
-        const sDist = Math.sqrt(sDistSq);
-        const band = (sDist - SHOCK_SCRATCH[o + 2]) / PHYSICS_SHOCK_WIDTH_PX;
-        const amp = SHOCK_SCRATCH[o + 3] * Math.exp(-band * band);
-        if (sDist > 0.05) {
-          const invS = 1 / sDist;
-          fx += sdx * invS * amp;
-          fy += sdy * invS * amp;
-        } else {
-          fx += Math.cos(state.phase[i]) * amp;
-          fy += Math.sin(state.phase[i]) * amp;
-        }
+      if (sDistSq < SHOCK_SCRATCH[o + 4] || sDistSq > SHOCK_SCRATCH[o + 5]) continue;
+
+      const sDist = Math.sqrt(sDistSq);
+      const band = (sDist - SHOCK_SCRATCH[o + 2]) / PHYSICS_SHOCK_WIDTH_PX;
+      const amp = SHOCK_SCRATCH[o + 3] * Math.exp(-band * band);
+      if (sDist > 0.05) {
+        const invS = 1 / sDist;
+        fx += sdx * invS * amp;
+        fy += sdy * invS * amp;
+      } else {
+        fx += Math.cos(state.phase[i]) * amp;
+        fy += Math.sin(state.phase[i]) * amp;
       }
     }
 
-    // (b3) Ambient breathing flow (divergence-free, sampled at the dot's home position)
+    // Divergence-free ambient flow. The ky/kx factor is required because wave
+    // numbers differ: dFx/dx + dFy/dy = 0.
     if (ambientAmp > 0) {
       const aa = PHYSICS_AMBIENT_KX * state.homeX[i] + ambPhaseX;
       const bb = PHYSICS_AMBIENT_KY * state.homeY[i] + ambPhaseY;
       fx += ambientAmp * Math.sin(aa) * Math.cos(bb);
-      fy -= ambientAmp * Math.cos(aa) * Math.sin(bb);
+      fy -= ambientAmp * (PHYSICS_AMBIENT_KX / PHYSICS_AMBIENT_KY) *
+        Math.cos(aa) * Math.sin(bb);
     }
 
-    // (b4) Scroll dissolve: lift + sideways drift, weighted per dot by its phase
+    // Scroll dissolve: lift and sideways drift weighted by particle phase.
     if (dispersing) {
-      const ph = state.phase[i];
-      fy -= disperse * PHYSICS_DISPERSE_LIFT * (0.5 + 0.5 * Math.sin(ph * 3));
-      fx += disperse * PHYSICS_DISPERSE_DRIFT * Math.cos(ph);
+      const phase = state.phase[i];
+      fy -= disperse * PHYSICS_DISPERSE_LIFT * (0.5 + 0.5 * Math.sin(phase * 3));
+      fx += disperse * PHYSICS_DISPERSE_DRIFT * Math.cos(phase);
     }
 
-    // (c) Underdamped restoring spring to home (scaled to 15% inside R_cut so dots scatter cleanly first)
+    // Smoothly attenuate the spring around the cursor instead of switching abruptly.
     const dispX = curX - state.homeX[i];
     const dispY = curY - state.homeY[i];
-    const effectiveKs =
-      (inCursorCut ? baseKs * PHYSICS_SPRING_ACTIVE_CURSOR_SCALE : baseKs) * springScale;
-    const omega0 = Math.sqrt(effectiveKs * invM);
-    const dampCoeff = 2 * zeta * m * omega0;
-
+    const influence = clamp(cursorInfluence, 0, 1);
+    const cursorSpringScale = 1 -
+      (1 - PHYSICS_SPRING_ACTIVE_CURSOR_SCALE) * influence;
+    const effectiveKs = baseKs * cursorSpringScale * springScale;
+    const omega0 = Math.sqrt(effectiveKs * invMass);
+    const dampCoeff = 2 * zeta * mass * omega0;
     fx += -effectiveKs * dispX - dampCoeff * curVx;
     fy += -effectiveKs * dispY - dampCoeff * curVy;
 
-    // (d) Stokes linear drag + quadratic high-speed fluid drag
+    // Stokes linear drag plus quadratic high-speed fluid drag.
     const speed = Math.hypot(curVx, curVy);
     const dragFactor = gamma + quadCoeff * speed;
     fx += -dragFactor * curVx;
     fy += -dragFactor * curVy;
 
-    // Semi-implicit Euler velocity update
-    curVx += fx * invM * dt;
-    curVy += fy * invM * dt;
+    // Semi-implicit Euler velocity update.
+    curVx += fx * invMass * dt;
+    curVy += fy * invMass * dt;
 
-    // (e) Langevin Brownian thermal jitter (0.1–0.3 px idle, boosted 2.5x while scattered)
-    let jx = 0;
-    let jy = 0;
+    // Langevin-style Brownian jitter. Three centered uniforms give unit variance.
+    let jitterX = 0;
+    let jitterY = 0;
     if (thermalIdleSigma > 0) {
-      // Fast inline XORshift32 Gaussian approx (sum of 3 centered uniforms -> unit variance)
-      rng ^= rng << 13;
-      rng ^= rng >>> 17;
-      rng ^= rng << 5;
-      const u1 = ((rng >>> 0) & 0xffff) / 65536;
-      const u2 = ((rng >>> 16) & 0xffff) / 65536;
-      rng ^= rng << 13;
-      rng ^= rng >>> 17;
-      rng ^= rng << 5;
-      const u3 = ((rng >>> 0) & 0xffff) / 65536;
-      const u4 = ((rng >>> 16) & 0xffff) / 65536;
+      rng = xorshift32(rng);
+      const u1 = (rng & 0xffff) / 65536;
+      const u2 = (rng >>> 16) / 65536;
+      rng = xorshift32(rng);
+      const u3 = (rng & 0xffff) / 65536;
+      const u4 = (rng >>> 16) / 65536;
+      rng = xorshift32(rng);
+      const u5 = (rng & 0xffff) / 65536;
+      const u6 = (rng >>> 16) / 65536;
 
-      // Irwin-Hall fast normal approximations (~mean 0, std ~1)
-      const nX = (u1 + u2 - 1) * 2.4495;
-      const nY = (u3 + u4 - 1) * 2.4495;
-
+      const normalX = (u1 + u2 + u3 - 1.5) * 2;
+      const normalY = (u4 + u5 + u6 - 1.5) * 2;
       const scattered = dispX * dispX + dispY * dispY > 25 || speed > 85;
-      const sigma = scattered ? thermalIdleSigma * PHYSICS_SCATTER_THERMAL_BOOST : thermalIdleSigma;
-      jx = sigma * nX;
-      jy = sigma * nY;
+      const sigma = scattered
+        ? thermalIdleSigma * PHYSICS_SCATTER_THERMAL_BOOST
+        : thermalIdleSigma;
+      jitterX = sigma * normalX;
+      jitterY = sigma * normalY;
     }
 
-    // Position step
-    curX += curVx * dt + jx;
-    curY += curVy * dt + jy;
+    // Position update.
+    curX += curVx * dt + jitterX;
+    curY += curVy * dt + jitterY;
 
-    // (f) Glass card boundary reflections (restitution e = 0.5)
+    // Boundary reflections.
     if (curX < margin) {
       curX = margin;
-      if (curVx < 0) curVx = -e * curVx;
+      if (curVx < 0) curVx = -restitution * curVx;
     } else if (curX > maxX) {
       curX = maxX;
-      if (curVx > 0) curVx = -e * curVx;
+      if (curVx > 0) curVx = -restitution * curVx;
     }
 
     if (curY < margin) {
       curY = margin;
-      if (curVy < 0) curVy = -e * curVy;
+      if (curVy < 0) curVy = -restitution * curVy;
     } else if (curY > maxY) {
       curY = maxY;
-      if (curVy > 0) curVy = -e * curVy;
+      if (curVy > 0) curVy = -restitution * curVy;
     }
 
     state.x[i] = curX;
@@ -557,10 +639,7 @@ export function stepParticlePhysicsSubstep(
   state.rngState = rng;
 }
 
-/**
- * Triggers the slide transition explosion impulse (v0 proportional to 1 / sqrt(m))
- * and schedules staggered radial wave assignment of the next icon's home positions.
- */
+/** Triggers a slide explosion and schedules staggered radial home assignment. */
 export function triggerSlidePhysicsExplosion(
   state: ParticleSimulationBuffers,
   nextTargetX: Float32Array,
@@ -572,6 +651,14 @@ export function triggerSlidePhysicsExplosion(
   nextAlpha: Float32Array,
   nextGeomCount: number
 ): void {
+  if (!Number.isInteger(nextGeomCount) || nextGeomCount <= 0 ||
+    nextTargetX.length < nextGeomCount || nextTargetY.length < nextGeomCount ||
+    nextR.length < nextGeomCount || nextG.length < nextGeomCount ||
+    nextB.length < nextGeomCount || nextSize.length < nextGeomCount ||
+    nextAlpha.length < nextGeomCount) {
+    return;
+  }
+
   const count = state.count;
   const cx = state.width * 0.5;
   const cy = state.height * 0.5;
@@ -604,13 +691,11 @@ export function triggerSlidePhysicsExplosion(
     state.toSize[i] = nextSize[targetIdx];
     state.toAlpha[i] = isVisibleInNext ? nextAlpha[targetIdx] : 0;
 
-    // Outward radial explosion velocity: v0 scaled by 1 / sqrt(m)
-    rng ^= rng << 13;
-    rng ^= rng >>> 17;
-    rng ^= rng << 5;
-    const jitterRand = ((rng >>> 0) & 0xffff) / 65536;
-    const invSqrtM = Math.sqrt(state.invMass[i]);
-    const burstMag = TRANSITION_EXPLOSION_SPEED * (0.55 + 0.7 * jitterRand) * invSqrtM;
+    rng = xorshift32(rng);
+    const jitterRand = (rng & 0xffff) / 65536;
+    const invSqrtMass = Math.sqrt(Math.max(0, state.invMass[i]));
+    const burstMag = TRANSITION_EXPLOSION_SPEED *
+      (0.55 + 0.7 * jitterRand) * invSqrtMass;
 
     let ux: number;
     let uy: number;
@@ -618,12 +703,11 @@ export function triggerSlidePhysicsExplosion(
       ux = dx / dist;
       uy = dy / dist;
     } else {
-      const ang = state.phase[i];
-      ux = Math.cos(ang);
-      uy = Math.sin(ang);
+      const angle = state.phase[i];
+      ux = Math.cos(angle);
+      uy = Math.sin(angle);
     }
 
-    // Subtle tangential swirl blended into outward radial vector for liquid flow
     const spin = (i & 1) === 0 ? 0.22 : -0.22;
     state.vx[i] += (ux - uy * spin) * burstMag;
     state.vy[i] += (uy + ux * spin) * burstMag;
@@ -634,17 +718,16 @@ export function triggerSlidePhysicsExplosion(
   state.transitionActive = true;
 }
 
-/**
- * Packs simulation state into interleaved GPU buffer
- * `[x, y, r, g, b, alpha, size, glow, vx, vy]`.
- *
- * Fast dots shift toward a saturated electric blue (not a lighter cyan: brightening toward white
- * makes dots vanish on a light page) and gain halo energy up to 1.6x.
- */
+/** Packs simulation state into [x,y,r,g,b,alpha,size,glow,vx,vy] GPU staging. */
 export function packRenderVertexStaging(
   state: ParticleSimulationBuffers,
   outStaging: Float32Array
 ): void {
+  const requiredLength = state.count * VERTEX_STRIDE_FLOATS;
+  if (outStaging.length < requiredLength) {
+    throw new RangeError(`Render staging buffer requires ${requiredLength} floats.`);
+  }
+
   const count = state.count;
   const invVMax = 1 / RAYLEIGH_V_MAX;
 
@@ -656,13 +739,13 @@ export function packRenderVertexStaging(
     let r = state.curR[i];
     let g = state.curG[i];
     let b = state.curB[i];
-    let glow = 1.0;
+    let glow = 1;
 
     if (s > 0.01) {
       const tintMix = s * 0.55;
-      r = r + (0.08 - r) * tintMix;
-      g = g + (0.5 - g) * tintMix;
-      b = b + (1.0 - b) * tintMix;
+      r += (0.08 - r) * tintMix;
+      g += (0.5 - g) * tintMix;
+      b += (1 - b) * tintMix;
       glow = 1 + 0.6 * s;
     }
 
@@ -680,77 +763,131 @@ export function packRenderVertexStaging(
 }
 
 /**
- * Generates an inline Web Worker script implementing the identical physics formulas
- * using pure self-contained JS (safe under production bundler minification)
- * so scenes with N > 20,000 particles execute physics simulation off the main thread.
+ * Generates a self-contained worker. Its equations and random-number sequence mirror
+ * stepParticlePhysicsSubstep(), triggerSlidePhysicsExplosion() and packRenderVertexStaging().
  */
 export function createParticlePhysicsWorkerSource(): string {
+  const constants = {
+    fixedDt: PHYSICS_FIXED_DT,
+    maxSteps: PHYSICS_MAX_STEPS,
+    rCut: PHYSICS_REPULSION_RADIUS_PX,
+    eps: PHYSICS_PLUMMER_EPS_PX,
+    kQ: PHYSICS_COULOMB_KQ,
+    windSigma: PHYSICS_WIND_SIGMA_PX,
+    windRate: PHYSICS_WIND_RATE,
+    springKs: PHYSICS_SPRING_KS,
+    cursorSpringScale: PHYSICS_SPRING_ACTIVE_CURSOR_SCALE,
+    dampingRatio: PHYSICS_DAMPING_RATIO,
+    stokesGamma: PHYSICS_STOKES_GAMMA,
+    quadDrag: PHYSICS_QUAD_DRAG,
+    thermalDiffusion: PHYSICS_THERMAL_DIFFUSION,
+    scatterBoost: PHYSICS_SCATTER_THERMAL_BOOST,
+    restitution: PHYSICS_BOUNDARY_RESTITUTION,
+    margin: PHYSICS_BOUNDARY_MARGIN_PX,
+    radialStagger: TRANSITION_RADIAL_STAGGER_SEC,
+    explosionSpeed: TRANSITION_EXPLOSION_SPEED,
+    appearanceSec: TRANSITION_APPEARANCE_SEC,
+    rayleighVMax: RAYLEIGH_V_MAX,
+    stride: VERTEX_STRIDE_FLOATS,
+    ambientForce: PHYSICS_AMBIENT_FORCE,
+    ambientKx: PHYSICS_AMBIENT_KX,
+    ambientKy: PHYSICS_AMBIENT_KY,
+    ambientWx: PHYSICS_AMBIENT_WX,
+    ambientWy: PHYSICS_AMBIENT_WY,
+    vortexSigma: PHYSICS_VORTEX_SIGMA_PX,
+    vortexRange: PHYSICS_VORTEX_RANGE_PX,
+    vortexPull: PHYSICS_VORTEX_PULL,
+    vortexSwirl: PHYSICS_VORTEX_SWIRL,
+    vortexCorePush: PHYSICS_VORTEX_CORE_PUSH,
+    vortexCoreSigma: PHYSICS_VORTEX_CORE_SIGMA_PX,
+    shockSlots: PHYSICS_SHOCK_SLOTS,
+    shockSpeed: PHYSICS_SHOCK_SPEED,
+    shockWidth: PHYSICS_SHOCK_WIDTH_PX,
+    shockForce: PHYSICS_SHOCK_FORCE,
+    shockDecay: PHYSICS_SHOCK_DECAY_PX,
+    shockMaxRadius: PHYSICS_SHOCK_MAX_RADIUS_PX,
+    shockKickSpeed: PHYSICS_SHOCK_KICK_SPEED,
+    shockKickRadius: PHYSICS_SHOCK_KICK_RADIUS_PX,
+    disperseLift: PHYSICS_DISPERSE_LIFT,
+    disperseDrift: PHYSICS_DISPERSE_DRIFT,
+    disperseSpringLoss: PHYSICS_DISPERSE_SPRING_LOSS,
+  };
+
   return `
+    'use strict';
+    var C = ${JSON.stringify(constants)};
     var st = null;
     var staging = null;
     var accum = 0;
+    var outputPool = [];
+    var shockScratch = new Float64Array(C.shockSlots * 6);
+    var invTwoWindSigmaSq = 1 / (2 * C.windSigma * C.windSigma);
+    var invTwoVortexSigmaSq = 1 / (2 * C.vortexSigma * C.vortexSigma);
+    var invTwoCoreSigmaSq = 1 / (2 * C.vortexCoreSigma * C.vortexCoreSigma);
 
-    var FIXED_DT = ${PHYSICS_FIXED_DT};
-    var MAX_STEPS = ${PHYSICS_MAX_STEPS};
-    var R_CUT = ${PHYSICS_REPULSION_RADIUS_PX};
-    var R_CUT_SQ = R_CUT * R_CUT;
-    var EPS_SQ = ${PHYSICS_PLUMMER_EPS_PX * PHYSICS_PLUMMER_EPS_PX};
-    var KQ = ${PHYSICS_COULOMB_KQ};
-    var INV_TWO_SIGMA_SQ = ${1 / (2 * PHYSICS_WIND_SIGMA_PX * PHYSICS_WIND_SIGMA_PX)};
-    var WIND_RANGE_SQ = ${9 * PHYSICS_WIND_SIGMA_PX * PHYSICS_WIND_SIGMA_PX};
-    var WIND_RATE = ${PHYSICS_WIND_RATE};
-    var BASE_KS = ${PHYSICS_SPRING_KS};
-    var CURSOR_KS_SCALE = ${PHYSICS_SPRING_ACTIVE_CURSOR_SCALE};
-    var ZETA = ${PHYSICS_DAMPING_RATIO};
-    var GAMMA = ${PHYSICS_STOKES_GAMMA};
-    var QUAD_COEFF = ${PHYSICS_QUAD_DRAG};
-    var THERMAL_DIFFUSION = ${PHYSICS_THERMAL_DIFFUSION};
-    var SCATTER_THERMAL_BOOST = ${PHYSICS_SCATTER_THERMAL_BOOST};
-    var RESTITUTION = ${PHYSICS_BOUNDARY_RESTITUTION};
-    var MARGIN = ${PHYSICS_BOUNDARY_MARGIN_PX};
-    var RADIAL_STAGGER_SEC = ${TRANSITION_RADIAL_STAGGER_SEC};
-    var EXPLOSION_SPEED = ${TRANSITION_EXPLOSION_SPEED};
-    var APPEAR_SEC = ${TRANSITION_APPEARANCE_SEC};
-    var INV_V_MAX = ${1 / RAYLEIGH_V_MAX};
-    var STRIDE = ${VERTEX_STRIDE_FLOATS};
-    var AMB_FORCE = ${PHYSICS_AMBIENT_FORCE};
-    var AMB_KX = ${PHYSICS_AMBIENT_KX};
-    var AMB_KY = ${PHYSICS_AMBIENT_KY};
-    var AMB_WX = ${PHYSICS_AMBIENT_WX};
-    var AMB_WY = ${PHYSICS_AMBIENT_WY};
-    var VORTEX_RANGE_SQ = ${PHYSICS_VORTEX_RANGE_PX * PHYSICS_VORTEX_RANGE_PX};
-    var INV_TWO_VORTEX_SIGMA_SQ = ${1 / (2 * PHYSICS_VORTEX_SIGMA_PX * PHYSICS_VORTEX_SIGMA_PX)};
-    var INV_TWO_CORE_SIGMA_SQ = ${1 / (2 * PHYSICS_VORTEX_CORE_SIGMA_PX * PHYSICS_VORTEX_CORE_SIGMA_PX)};
-    var VORTEX_PULL = ${PHYSICS_VORTEX_PULL};
-    var VORTEX_SWIRL = ${PHYSICS_VORTEX_SWIRL};
-    var VORTEX_CORE_PUSH = ${PHYSICS_VORTEX_CORE_PUSH};
-    var SHOCK_SLOTS = ${PHYSICS_SHOCK_SLOTS};
-    var SHOCK_SPEED = ${PHYSICS_SHOCK_SPEED};
-    var SHOCK_WIDTH = ${PHYSICS_SHOCK_WIDTH_PX};
-    var SHOCK_FORCE = ${PHYSICS_SHOCK_FORCE};
-    var SHOCK_DECAY = ${PHYSICS_SHOCK_DECAY_PX};
-    var SHOCK_MAX_R = ${PHYSICS_SHOCK_MAX_RADIUS_PX};
-    var SHOCK_KICK_SPEED = ${PHYSICS_SHOCK_KICK_SPEED};
-    var SHOCK_KICK_R = ${PHYSICS_SHOCK_KICK_RADIUS_PX};
-    var DISPERSE_LIFT = ${PHYSICS_DISPERSE_LIFT};
-    var DISPERSE_DRIFT = ${PHYSICS_DISPERSE_DRIFT};
-    var DISPERSE_SPRING_LOSS = ${PHYSICS_DISPERSE_SPRING_LOSS};
-    var SHOCK_SCRATCH = new Float64Array(SHOCK_SLOTS * 6);
+    function finiteOr(v, fallback) {
+      return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+    }
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+    function clamp01(v) { return clamp(finiteOr(v, 0), 0, 1); }
+    function xorshift32(value) {
+      var x = value >>> 0;
+      x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+      return x >>> 0;
+    }
+    function smoothstep01(value) {
+      var t = clamp(value, 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+    function radialFalloff(distance, radius) {
+      if (!(radius > 0) || distance >= radius) return 0;
+      var fadeStart = radius * 0.8;
+      if (distance <= fadeStart) return 1;
+      return 1 - smoothstep01((distance - fadeStart) / (radius - fadeStart));
+    }
+    function makeArray(Type, source, length) {
+      var sourceArray = null;
+      if (source instanceof ArrayBuffer) {
+        sourceArray = new Type(source);
+      } else if (ArrayBuffer.isView(source)) {
+        sourceArray = new Type(source.buffer, source.byteOffset,
+          Math.floor(source.byteLength / Type.BYTES_PER_ELEMENT));
+      } else if (source && typeof source.length === 'number') {
+        sourceArray = new Type(source);
+      }
+      var result = new Type(length);
+      if (sourceArray) result.set(sourceArray.subarray(0, length));
+      return result;
+    }
+    function asFloat32(source) {
+      if (source instanceof ArrayBuffer) return new Float32Array(source);
+      if (ArrayBuffer.isView(source)) {
+        return new Float32Array(source.buffer, source.byteOffset,
+          Math.floor(source.byteLength / Float32Array.BYTES_PER_ELEMENT));
+      }
+      return source ? new Float32Array(source) : new Float32Array(0);
+    }
 
     function spawnShock(x, y, strength) {
-      if (!st.shocks) st.shocks = new Float32Array(SHOCK_SLOTS * 4);
+      if (!st || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      strength = clamp(finiteOr(strength, 1), 0, 4);
+      if (strength <= 0) return;
+      if (!st.shocks || st.shocks.length < C.shockSlots * 4) {
+        st.shocks = new Float32Array(C.shockSlots * 4);
+      }
       var shocks = st.shocks;
-      var slot = 0;
+      var slot = -1;
       var oldestAge = -1;
-      for (var k = 0; k < SHOCK_SLOTS; k++) {
+      for (var k = 0; k < C.shockSlots; k++) {
         var b = k * 4;
         if (shocks[b + 3] <= 0) { slot = k; break; }
         if (shocks[b + 2] > oldestAge) { oldestAge = shocks[b + 2]; slot = k; }
       }
+      if (slot < 0) return;
       var sb = slot * 4;
       shocks[sb] = x; shocks[sb + 1] = y; shocks[sb + 2] = 0; shocks[sb + 3] = strength;
 
-      var kickRangeSq = SHOCK_KICK_R * SHOCK_KICK_R * 16;
+      var kickRangeSq = C.shockKickRadius * C.shockKickRadius * 16;
       for (var i = 0; i < st.count; i++) {
         var dx = st.x[i] - x;
         var dy = st.y[i] - y;
@@ -760,50 +897,69 @@ export function createParticlePhysicsWorkerSource(): string {
         var ux, uy;
         if (dist > 0.05) { ux = dx / dist; uy = dy / dist; }
         else { ux = Math.cos(st.phase[i]); uy = Math.sin(st.phase[i]); }
-        var kick = SHOCK_KICK_SPEED * strength * Math.exp(-dist / SHOCK_KICK_R) * Math.sqrt(st.invMass[i]);
+        var kick = C.shockKickSpeed * strength * Math.exp(-dist / C.shockKickRadius) *
+          Math.sqrt(Math.max(0, st.invMass[i]));
         st.vx[i] += ux * kick;
         st.vy[i] += uy * kick;
       }
     }
 
-    function stepSub(dt, pActive, px, py, pVx, pVy, press, ambient, disperse) {
+    function stepSub(dt, msg, cfg) {
       var count = st.count;
-      var maxX = Math.max(MARGIN + 1, st.width - MARGIN);
-      var maxY = Math.max(MARGIN + 1, st.height - MARGIN);
-      var windStepFactor = Math.min(0.45, WIND_RATE * dt);
-      var thermalIdleSigma = Math.sqrt(2 * THERMAL_DIFFUSION * dt);
-
+      var width = Math.max(0, finiteOr(st.width, 0));
+      var height = Math.max(0, finiteOr(st.height, 0));
+      var rCut = Math.max(1, finiteOr(cfg.rCut, C.rCut));
+      var rCutSq = rCut * rCut;
+      var eps = Math.max(0, finiteOr(cfg.plummerEps, C.eps));
+      var epsSq = eps * eps;
+      var kQ = finiteOr(cfg.coulombKQ, C.kQ);
+      var baseKs = Math.max(0, finiteOr(cfg.springKs, C.springKs));
+      var zeta = Math.max(0, finiteOr(cfg.dampingRatio, C.dampingRatio));
+      var gamma = Math.max(0, finiteOr(cfg.stokesGamma, C.stokesGamma));
+      var quadCoeff = Math.max(0, finiteOr(cfg.quadDrag, C.quadDrag));
+      var pActive = !!msg.pointerActive && Number.isFinite(msg.pointerX) && Number.isFinite(msg.pointerY);
+      var px = finiteOr(msg.pointerX, 0);
+      var py = finiteOr(msg.pointerY, 0);
+      var pVx = finiteOr(msg.pointerVx, 0);
+      var pVy = finiteOr(msg.pointerVy, 0);
+      var windStepFactor = Math.min(0.45, C.windRate * dt);
+      var thermalIdleSigma = msg.enableThermal === false
+        ? 0 : Math.sqrt(2 * C.thermalDiffusion * dt);
+      var maxX = Math.max(C.margin + 1, width - C.margin);
+      var maxY = Math.max(C.margin + 1, height - C.margin);
+      var press = clamp01(msg.pointerPress);
       var pressing = press > 0.001;
+      var disperse = clamp01(msg.disperse);
       var dispersing = disperse > 0.001;
-      var ambientAmp = ambient * AMB_FORCE;
-      var time = (st.time || 0) + dt;
+      var ambientAmp = clamp01(msg.ambient) * C.ambientForce;
+      var time = finiteOr(st.time, 0) + dt;
       st.time = time;
-      var ambPhaseX = AMB_WX * time;
-      var ambPhaseY = AMB_WY * time;
-      var springScale = 1 - DISPERSE_SPRING_LOSS * disperse;
-      var cursorRangeSq = pressing ? Math.max(R_CUT_SQ, VORTEX_RANGE_SQ) : R_CUT_SQ;
+      var ambPhaseX = C.ambientWx * time;
+      var ambPhaseY = C.ambientWy * time;
+      var springScale = 1 - C.disperseSpringLoss * disperse;
+      var cursorRangeSq = pressing ? Math.max(rCutSq, C.vortexRange * C.vortexRange) : rCutSq;
 
       var nWaves = 0;
       var shocks = st.shocks;
-      if (shocks) {
-        var shockBand = SHOCK_WIDTH * 2.4;
-        for (var k = 0; k < SHOCK_SLOTS; k++) {
-          var sb = k * 4;
+      if (shocks && shocks.length >= C.shockSlots * 4) {
+        var shockBand = C.shockWidth * 2.4;
+        for (var sk = 0; sk < C.shockSlots; sk++) {
+          var sb = sk * 4;
           var strength = shocks[sb + 3];
           if (strength <= 0) continue;
           var age = shocks[sb + 2] + dt;
           shocks[sb + 2] = age;
-          var radius = SHOCK_SPEED * age;
-          if (radius > SHOCK_MAX_R) { shocks[sb + 3] = 0; continue; }
+          var radius = C.shockSpeed * age;
+          if (radius > C.shockMaxRadius) { shocks[sb + 3] = 0; continue; }
           var so = nWaves * 6;
           var lo = Math.max(0, radius - shockBand);
           var hi = radius + shockBand;
-          SHOCK_SCRATCH[so] = shocks[sb];
-          SHOCK_SCRATCH[so + 1] = shocks[sb + 1];
-          SHOCK_SCRATCH[so + 2] = radius;
-          SHOCK_SCRATCH[so + 3] = strength * SHOCK_FORCE * Math.exp(-radius / SHOCK_DECAY);
-          SHOCK_SCRATCH[so + 4] = lo * lo;
-          SHOCK_SCRATCH[so + 5] = hi * hi;
+          shockScratch[so] = shocks[sb];
+          shockScratch[so + 1] = shocks[sb + 1];
+          shockScratch[so + 2] = radius;
+          shockScratch[so + 3] = strength * C.shockForce * Math.exp(-radius / C.shockDecay);
+          shockScratch[so + 4] = lo * lo;
+          shockScratch[so + 5] = hi * hi;
           nWaves++;
         }
       }
@@ -811,178 +967,167 @@ export function createParticlePhysicsWorkerSource(): string {
       if (st.transitionActive) {
         st.transitionElapsed += dt;
         var elapsed = st.transitionElapsed;
-        var appearT = Math.min(1, elapsed / APPEAR_SEC);
+        var appearT = Math.min(1, elapsed / C.appearanceSec);
         var appearEase = 1 - Math.pow(1 - appearT, 3);
         var anyPending = appearT < 1;
-
-        for (var i = 0; i < count; i++) {
-          if (st.homeAssigned[i] === 0) {
-            if (elapsed >= st.assignDelay[i]) {
-              st.homeX[i] = st.pendingHomeX[i];
-              st.homeY[i] = st.pendingHomeY[i];
-              st.homeAssigned[i] = 1;
+        for (var ti = 0; ti < count; ti++) {
+          if (st.homeAssigned[ti] === 0) {
+            if (elapsed >= st.assignDelay[ti]) {
+              st.homeX[ti] = st.pendingHomeX[ti];
+              st.homeY[ti] = st.pendingHomeY[ti];
+              st.homeAssigned[ti] = 1;
             } else {
               anyPending = true;
             }
           }
-          st.curR[i] = st.fromR[i] + (st.toR[i] - st.fromR[i]) * appearEase;
-          st.curG[i] = st.fromG[i] + (st.toG[i] - st.fromG[i]) * appearEase;
-          st.curB[i] = st.fromB[i] + (st.toB[i] - st.fromB[i]) * appearEase;
-          st.curSize[i] = st.fromSize[i] + (st.toSize[i] - st.fromSize[i]) * appearEase;
-          st.curAlpha[i] = st.fromAlpha[i] + (st.toAlpha[i] - st.fromAlpha[i]) * appearEase;
+          st.curR[ti] = st.fromR[ti] + (st.toR[ti] - st.fromR[ti]) * appearEase;
+          st.curG[ti] = st.fromG[ti] + (st.toG[ti] - st.fromG[ti]) * appearEase;
+          st.curB[ti] = st.fromB[ti] + (st.toB[ti] - st.fromB[ti]) * appearEase;
+          st.curSize[ti] = st.fromSize[ti] + (st.toSize[ti] - st.fromSize[ti]) * appearEase;
+          st.curAlpha[ti] = st.fromAlpha[ti] + (st.toAlpha[ti] - st.fromAlpha[ti]) * appearEase;
         }
-        if (!anyPending) {
-          st.transitionActive = false;
-        }
+        if (!anyPending) st.transitionActive = false;
       }
 
       var rng = (st.rngState >>> 0) || 2463534242;
-
       for (var i = 0; i < count; i++) {
         var curX = st.x[i];
         var curY = st.y[i];
         var curVx = st.vx[i];
         var curVy = st.vy[i];
-        var m = st.mass[i];
-        var invM = st.invMass[i];
-
+        var mass = Math.max(1e-9, finiteOr(st.mass[i], 1));
+        var invMass = Math.max(0, finiteOr(st.invMass[i], 1 / mass));
         var fx = 0;
         var fy = 0;
-        var inCursorCut = false;
+        var cursorInfluence = 0;
 
         if (pActive) {
           var dx = curX - px;
           var dy = curY - py;
           var distSq = dx * dx + dy * dy;
-
+          var dist = Math.sqrt(distSq);
           if (distSq < cursorRangeSq) {
-            var dist = Math.sqrt(distSq);
             var rHatX, rHatY;
-            if (dist > 0.05) {
-              var invD = 1 / dist;
-              rHatX = dx * invD;
-              rHatY = dy * invD;
-            } else {
-              var ang = st.phase[i];
-              rHatX = Math.cos(ang);
-              rHatY = Math.sin(ang);
-            }
+            if (dist > 0.05) { var invD = 1 / dist; rHatX = dx * invD; rHatY = dy * invD; }
+            else { var angle = st.phase[i]; rHatX = Math.cos(angle); rHatY = Math.sin(angle); }
 
-            if (distSq < R_CUT_SQ) {
-              inCursorCut = true;
-              var fRep = (KQ / (distSq + EPS_SQ)) * (1 - press);
-              fx += fRep * rHatX;
-              fy += fRep * rHatY;
+            if (distSq < rCutSq) {
+              var falloff = radialFalloff(dist, rCut);
+              cursorInfluence = Math.max(cursorInfluence, falloff);
+              var denom = Math.max(1e-12, distSq + epsSq);
+              var forceScale = kQ * falloff * (1 - press) / (denom * Math.sqrt(denom));
+              fx += forceScale * dx;
+              fy += forceScale * dy;
             }
 
             if (pressing) {
-              var g = Math.exp(-distSq * INV_TWO_VORTEX_SIGMA_SQ);
-              var pull = VORTEX_PULL * press * g;
-              var swirl = VORTEX_SWIRL * press * g;
-              var core = VORTEX_CORE_PUSH * press * Math.exp(-distSq * INV_TWO_CORE_SIGMA_SQ);
+              var gaussian = Math.exp(-distSq * invTwoVortexSigmaSq);
+              var pull = C.vortexPull * press * gaussian;
+              var swirl = C.vortexSwirl * press * gaussian;
+              var core = C.vortexCorePush * press * Math.exp(-distSq * invTwoCoreSigmaSq);
               fx += -rHatX * pull - rHatY * swirl + rHatX * core;
               fy += -rHatY * pull + rHatX * swirl + rHatY * core;
-              if (g > 0.25) inCursorCut = true;
+              cursorInfluence = Math.max(cursorInfluence, gaussian);
             }
           }
-
-          if (distSq < WIND_RANGE_SQ) {
-            var gauss = Math.exp(-distSq * INV_TWO_SIGMA_SQ);
-            var dvScale = windStepFactor * gauss;
-            curVx += pVx * dvScale * invM;
-            curVy += pVy * dvScale * invM;
+          if (distSq < 9 * C.windSigma * C.windSigma) {
+            var windGaussian = Math.exp(-distSq * invTwoWindSigmaSq);
+            var dvScale = windStepFactor * windGaussian;
+            curVx += pVx * dvScale * invMass;
+            curVy += pVy * dvScale * invMass;
           }
         }
 
         for (var w = 0; w < nWaves; w++) {
           var wo = w * 6;
-          var sdx = curX - SHOCK_SCRATCH[wo];
-          var sdy = curY - SHOCK_SCRATCH[wo + 1];
+          var sdx = curX - shockScratch[wo];
+          var sdy = curY - shockScratch[wo + 1];
           var sDistSq = sdx * sdx + sdy * sdy;
-          if (sDistSq >= SHOCK_SCRATCH[wo + 4] && sDistSq <= SHOCK_SCRATCH[wo + 5]) {
-            var sDist = Math.sqrt(sDistSq);
-            var band = (sDist - SHOCK_SCRATCH[wo + 2]) / SHOCK_WIDTH;
-            var samp = SHOCK_SCRATCH[wo + 3] * Math.exp(-band * band);
-            if (sDist > 0.05) {
-              var invS = 1 / sDist;
-              fx += sdx * invS * samp;
-              fy += sdy * invS * samp;
-            } else {
-              fx += Math.cos(st.phase[i]) * samp;
-              fy += Math.sin(st.phase[i]) * samp;
-            }
-          }
+          if (sDistSq < shockScratch[wo + 4] || sDistSq > shockScratch[wo + 5]) continue;
+          var sDist = Math.sqrt(sDistSq);
+          var band = (sDist - shockScratch[wo + 2]) / C.shockWidth;
+          var amp = shockScratch[wo + 3] * Math.exp(-band * band);
+          if (sDist > 0.05) { var invS = 1 / sDist; fx += sdx * invS * amp; fy += sdy * invS * amp; }
+          else { fx += Math.cos(st.phase[i]) * amp; fy += Math.sin(st.phase[i]) * amp; }
         }
 
         if (ambientAmp > 0) {
-          var aa = AMB_KX * st.homeX[i] + ambPhaseX;
-          var bb = AMB_KY * st.homeY[i] + ambPhaseY;
+          var aa = C.ambientKx * st.homeX[i] + ambPhaseX;
+          var bb = C.ambientKy * st.homeY[i] + ambPhaseY;
           fx += ambientAmp * Math.sin(aa) * Math.cos(bb);
-          fy -= ambientAmp * Math.cos(aa) * Math.sin(bb);
+          fy -= ambientAmp * (C.ambientKx / C.ambientKy) * Math.cos(aa) * Math.sin(bb);
         }
 
         if (dispersing) {
-          var ph = st.phase[i];
-          fy -= disperse * DISPERSE_LIFT * (0.5 + 0.5 * Math.sin(ph * 3));
-          fx += disperse * DISPERSE_DRIFT * Math.cos(ph);
+          var phase = st.phase[i];
+          fy -= disperse * C.disperseLift * (0.5 + 0.5 * Math.sin(phase * 3));
+          fx += disperse * C.disperseDrift * Math.cos(phase);
         }
 
         var dispX = curX - st.homeX[i];
         var dispY = curY - st.homeY[i];
-        var effKs = (inCursorCut ? BASE_KS * CURSOR_KS_SCALE : BASE_KS) * springScale;
-        var omega0 = Math.sqrt(effKs * invM);
-        var dampCoeff = 2 * ZETA * m * omega0;
-
-        fx += -effKs * dispX - dampCoeff * curVx;
-        fy += -effKs * dispY - dampCoeff * curVy;
+        var influence = clamp(cursorInfluence, 0, 1);
+        var cursorSpringScale = 1 - (1 - C.cursorSpringScale) * influence;
+        var effectiveKs = baseKs * cursorSpringScale * springScale;
+        var omega0 = Math.sqrt(effectiveKs * invMass);
+        var dampCoeff = 2 * zeta * mass * omega0;
+        fx += -effectiveKs * dispX - dampCoeff * curVx;
+        fy += -effectiveKs * dispY - dampCoeff * curVy;
 
         var speed = Math.hypot(curVx, curVy);
-        var dragFactor = GAMMA + QUAD_COEFF * speed;
+        var dragFactor = gamma + quadCoeff * speed;
         fx += -dragFactor * curVx;
         fy += -dragFactor * curVy;
+        curVx += fx * invMass * dt;
+        curVy += fy * invMass * dt;
 
-        curVx += fx * invM * dt;
-        curVy += fy * invM * dt;
-
-        rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
-        var u1 = ((rng >>> 0) & 0xffff) / 65536;
-        var u2 = ((rng >>> 16) & 0xffff) / 65536;
-        rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
-        var u3 = ((rng >>> 0) & 0xffff) / 65536;
-        var u4 = ((rng >>> 16) & 0xffff) / 65536;
-
-        var nX = (u1 + u2 - 1) * 2.4495;
-        var nY = (u3 + u4 - 1) * 2.4495;
-        var scattered = dispX * dispX + dispY * dispY > 25 || speed > 85;
-        var sigma = scattered ? thermalIdleSigma * SCATTER_THERMAL_BOOST : thermalIdleSigma;
-
-        curX += curVx * dt + sigma * nX;
-        curY += curVy * dt + sigma * nY;
-
-        if (curX < MARGIN) {
-          curX = MARGIN;
-          if (curVx < 0) curVx = -RESTITUTION * curVx;
-        } else if (curX > maxX) {
-          curX = maxX;
-          if (curVx > 0) curVx = -RESTITUTION * curVx;
-        }
-        if (curY < MARGIN) {
-          curY = MARGIN;
-          if (curVy < 0) curVy = -RESTITUTION * curVy;
-        } else if (curY > maxY) {
-          curY = maxY;
-          if (curVy > 0) curVy = -RESTITUTION * curVy;
+        var jitterX = 0;
+        var jitterY = 0;
+        if (thermalIdleSigma > 0) {
+          rng = xorshift32(rng);
+          var u1 = (rng & 0xffff) / 65536;
+          var u2 = (rng >>> 16) / 65536;
+          rng = xorshift32(rng);
+          var u3 = (rng & 0xffff) / 65536;
+          var u4 = (rng >>> 16) / 65536;
+          rng = xorshift32(rng);
+          var u5 = (rng & 0xffff) / 65536;
+          var u6 = (rng >>> 16) / 65536;
+          var normalX = (u1 + u2 + u3 - 1.5) * 2;
+          var normalY = (u4 + u5 + u6 - 1.5) * 2;
+          var scattered = dispX * dispX + dispY * dispY > 25 || speed > 85;
+          var sigma = scattered ? thermalIdleSigma * C.scatterBoost : thermalIdleSigma;
+          jitterX = sigma * normalX;
+          jitterY = sigma * normalY;
         }
 
-        st.x[i] = curX;
-        st.y[i] = curY;
-        st.vx[i] = curVx;
-        st.vy[i] = curVy;
+        curX += curVx * dt + jitterX;
+        curY += curVy * dt + jitterY;
+        if (curX < C.margin) { curX = C.margin; if (curVx < 0) curVx = -C.restitution * curVx; }
+        else if (curX > maxX) { curX = maxX; if (curVx > 0) curVx = -C.restitution * curVx; }
+        if (curY < C.margin) { curY = C.margin; if (curVy < 0) curVy = -C.restitution * curVy; }
+        else if (curY > maxY) { curY = maxY; if (curVy > 0) curVy = -C.restitution * curVy; }
+
+        st.x[i] = curX; st.y[i] = curY; st.vx[i] = curVx; st.vy[i] = curVy;
       }
       st.rngState = rng;
     }
 
-    function triggerExp(toX, toY, toR, toG, toB, toSize, toAlpha, geomCount) {
+    function triggerExp(msg) {
+      var geomCount = msg.geomCount;
+      if (!Number.isInteger(geomCount) || geomCount <= 0 ||
+          !msg.toX || !msg.toY || !msg.toR || !msg.toG || !msg.toB || !msg.toSize || !msg.toAlpha ||
+          msg.toX.length < geomCount || msg.toY.length < geomCount || msg.toR.length < geomCount ||
+          msg.toG.length < geomCount || msg.toB.length < geomCount || msg.toSize.length < geomCount ||
+          msg.toAlpha.length < geomCount) return;
+
+      var toX = asFloat32(msg.toX); var toY = asFloat32(msg.toY);
+      var toR = asFloat32(msg.toR); var toG = asFloat32(msg.toG);
+      var toB = asFloat32(msg.toB); var toSize = asFloat32(msg.toSize);
+      var toAlpha = asFloat32(msg.toAlpha);
+      if (toX.length < geomCount || toY.length < geomCount || toR.length < geomCount ||
+          toG.length < geomCount || toB.length < geomCount || toSize.length < geomCount ||
+          toAlpha.length < geomCount) return;
       var count = st.count;
       var cx = st.width * 0.5;
       var cy = st.height * 0.5;
@@ -991,43 +1136,23 @@ export function createParticlePhysicsWorkerSource(): string {
 
       for (var i = 0; i < count; i++) {
         var targetIdx = i % geomCount;
-        var isVisible = i < geomCount;
         st.pendingHomeX[i] = toX[targetIdx];
         st.pendingHomeY[i] = toY[targetIdx];
         st.homeAssigned[i] = 0;
-
         var dx = st.x[i] - cx;
         var dy = st.y[i] - cy;
         var dist = Math.hypot(dx, dy);
-        var normDist = Math.min(1, dist / maxRadius);
-        st.assignDelay[i] = normDist * RADIAL_STAGGER_SEC;
-
-        st.fromR[i] = st.curR[i];
-        st.fromG[i] = st.curG[i];
-        st.fromB[i] = st.curB[i];
-        st.fromSize[i] = st.curSize[i];
-        st.fromAlpha[i] = st.curAlpha[i];
-
-        st.toR[i] = toR[targetIdx];
-        st.toG[i] = toG[targetIdx];
-        st.toB[i] = toB[targetIdx];
-        st.toSize[i] = toSize[targetIdx];
-        st.toAlpha[i] = isVisible ? toAlpha[targetIdx] : 0;
-
-        rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
-        var jr = ((rng >>> 0) & 0xffff) / 65536;
-        var invSqrtM = Math.sqrt(st.invMass[i]);
-        var burstMag = EXPLOSION_SPEED * (0.55 + 0.7 * jr) * invSqrtM;
-
+        st.assignDelay[i] = Math.min(1, dist / maxRadius) * C.radialStagger;
+        st.fromR[i] = st.curR[i]; st.fromG[i] = st.curG[i]; st.fromB[i] = st.curB[i];
+        st.fromSize[i] = st.curSize[i]; st.fromAlpha[i] = st.curAlpha[i];
+        st.toR[i] = toR[targetIdx]; st.toG[i] = toG[targetIdx]; st.toB[i] = toB[targetIdx];
+        st.toSize[i] = toSize[targetIdx]; st.toAlpha[i] = i < geomCount ? toAlpha[targetIdx] : 0;
+        rng = xorshift32(rng);
+        var jr = (rng & 0xffff) / 65536;
+        var burstMag = C.explosionSpeed * (0.55 + 0.7 * jr) * Math.sqrt(Math.max(0, st.invMass[i]));
         var ux, uy;
-        if (dist > 1) {
-          ux = dx / dist;
-          uy = dy / dist;
-        } else {
-          var ang = st.phase[i];
-          ux = Math.cos(ang);
-          uy = Math.sin(ang);
-        }
+        if (dist > 1) { ux = dx / dist; uy = dy / dist; }
+        else { var angle = st.phase[i]; ux = Math.cos(angle); uy = Math.sin(angle); }
         var spin = (i & 1) === 0 ? 0.22 : -0.22;
         st.vx[i] += (ux - uy * spin) * burstMag;
         st.vy[i] += (uy + ux * spin) * burstMag;
@@ -1038,128 +1163,118 @@ export function createParticlePhysicsWorkerSource(): string {
     }
 
     function packVertex() {
-      var count = st.count;
-      for (var i = 0; i < count; i++) {
-        var base = i * STRIDE;
+      for (var i = 0; i < st.count; i++) {
+        var base = i * C.stride;
         var speed = Math.hypot(st.vx[i], st.vy[i]);
-        var s = speed > 18 ? Math.min(1, speed * INV_V_MAX) : 0;
-        var r = st.curR[i];
-        var g = st.curG[i];
-        var b = st.curB[i];
-        var glow = 1.0;
-
+        var s = speed > 18 ? Math.min(1, speed / C.rayleighVMax) : 0;
+        var r = st.curR[i]; var g = st.curG[i]; var b = st.curB[i]; var glow = 1;
         if (s > 0.01) {
           var tintMix = s * 0.55;
-          r = r + (0.08 - r) * tintMix;
-          g = g + (0.5 - g) * tintMix;
-          b = b + (1.0 - b) * tintMix;
+          r += (0.08 - r) * tintMix;
+          g += (0.5 - g) * tintMix;
+          b += (1 - b) * tintMix;
           glow = 1 + 0.6 * s;
         }
-
-        staging[base] = st.x[i];
-        staging[base + 1] = st.y[i];
-        staging[base + 2] = r;
-        staging[base + 3] = g;
-        staging[base + 4] = b;
-        staging[base + 5] = st.curAlpha[i];
-        staging[base + 6] = st.curSize[i];
-        staging[base + 7] = glow;
-        staging[base + 8] = st.vx[i];
-        staging[base + 9] = st.vy[i];
+        staging[base] = st.x[i]; staging[base + 1] = st.y[i];
+        staging[base + 2] = r; staging[base + 3] = g; staging[base + 4] = b;
+        staging[base + 5] = st.curAlpha[i]; staging[base + 6] = st.curSize[i];
+        staging[base + 7] = glow; staging[base + 8] = st.vx[i]; staging[base + 9] = st.vy[i];
       }
     }
 
-    self.onmessage = function(e) {
-      var msg = e.data;
+    function emitFrame() {
+      var byteLength = staging.byteLength;
+      var buffer = null;
+      while (outputPool.length && !buffer) {
+        var candidate = outputPool.pop();
+        if (candidate && candidate.byteLength === byteLength) buffer = candidate;
+      }
+      if (!buffer) buffer = new ArrayBuffer(byteLength);
+      new Float32Array(buffer).set(staging);
+      self.postMessage({ type: 'frame', buffer: buffer }, [buffer]);
+    }
+
+    self.onmessage = function(event) {
+      var msg = event.data || {};
       if (msg.type === 'init') {
-        var c = msg.count;
+        var c = Math.max(0, Math.floor(finiteOr(msg.count, 0)));
         st = {
           count: c,
-          width: msg.width,
-          height: msg.height,
-          x: new Float32Array(msg.x),
-          y: new Float32Array(msg.y),
-          vx: new Float32Array(msg.vx),
-          vy: new Float32Array(msg.vy),
-          mass: new Float32Array(msg.mass),
-          invMass: new Float32Array(msg.invMass),
-          homeX: new Float32Array(msg.homeX),
-          homeY: new Float32Array(msg.homeY),
-          pendingHomeX: new Float32Array(msg.pendingHomeX),
-          pendingHomeY: new Float32Array(msg.pendingHomeY),
-          homeAssigned: new Uint8Array(msg.homeAssigned),
-          assignDelay: new Float32Array(msg.assignDelay),
-          phase: new Float32Array(msg.phase),
-          fromR: new Float32Array(msg.fromR),
-          fromG: new Float32Array(msg.fromG),
-          fromB: new Float32Array(msg.fromB),
-          toR: new Float32Array(msg.toR),
-          toG: new Float32Array(msg.toG),
-          toB: new Float32Array(msg.toB),
-          curR: new Float32Array(msg.curR),
-          curG: new Float32Array(msg.curG),
-          curB: new Float32Array(msg.curB),
-          fromSize: new Float32Array(msg.fromSize),
-          toSize: new Float32Array(msg.toSize),
-          curSize: new Float32Array(msg.curSize),
-          fromAlpha: new Float32Array(msg.fromAlpha),
-          toAlpha: new Float32Array(msg.toAlpha),
-          curAlpha: new Float32Array(msg.curAlpha),
-          transitionElapsed: 0,
-          transitionActive: false,
-          rngState: 987654321,
-          time: 0,
-          shocks: new Float32Array(SHOCK_SLOTS * 4)
+          width: finiteOr(msg.width, 0), height: finiteOr(msg.height, 0),
+          x: makeArray(Float32Array, msg.x, c), y: makeArray(Float32Array, msg.y, c),
+          vx: makeArray(Float32Array, msg.vx, c), vy: makeArray(Float32Array, msg.vy, c),
+          mass: makeArray(Float32Array, msg.mass, c), invMass: makeArray(Float32Array, msg.invMass, c),
+          homeX: makeArray(Float32Array, msg.homeX, c), homeY: makeArray(Float32Array, msg.homeY, c),
+          pendingHomeX: makeArray(Float32Array, msg.pendingHomeX, c),
+          pendingHomeY: makeArray(Float32Array, msg.pendingHomeY, c),
+          homeAssigned: makeArray(Uint8Array, msg.homeAssigned, c),
+          assignDelay: makeArray(Float32Array, msg.assignDelay, c),
+          phase: makeArray(Float32Array, msg.phase, c),
+          fromR: makeArray(Float32Array, msg.fromR, c), fromG: makeArray(Float32Array, msg.fromG, c),
+          fromB: makeArray(Float32Array, msg.fromB, c), toR: makeArray(Float32Array, msg.toR, c),
+          toG: makeArray(Float32Array, msg.toG, c), toB: makeArray(Float32Array, msg.toB, c),
+          curR: makeArray(Float32Array, msg.curR, c), curG: makeArray(Float32Array, msg.curG, c),
+          curB: makeArray(Float32Array, msg.curB, c), fromSize: makeArray(Float32Array, msg.fromSize, c),
+          toSize: makeArray(Float32Array, msg.toSize, c), curSize: makeArray(Float32Array, msg.curSize, c),
+          fromAlpha: makeArray(Float32Array, msg.fromAlpha, c), toAlpha: makeArray(Float32Array, msg.toAlpha, c),
+          curAlpha: makeArray(Float32Array, msg.curAlpha, c),
+          transitionElapsed: Math.max(0, finiteOr(msg.transitionElapsed, 0)),
+          transitionActive: !!msg.transitionActive,
+          rngState: (finiteOr(msg.rngState, 987654321) >>> 0) || 987654321,
+          time: finiteOr(msg.time, 0),
+          shocks: msg.shocks && msg.shocks.length >= C.shockSlots * 4
+            ? new Float32Array(msg.shocks) : new Float32Array(C.shockSlots * 4)
         };
-        staging = new Float32Array(c * STRIDE);
+        staging = new Float32Array(c * C.stride);
         accum = 0;
+        outputPool.length = 0;
         packVertex();
-        var copy = new Float32Array(staging);
-        self.postMessage({ type: 'frame', buffer: copy.buffer }, [copy.buffer]);
+        emitFrame();
+      } else if (msg.type === 'recycle' && msg.buffer instanceof ArrayBuffer && staging) {
+        if (msg.buffer.byteLength === staging.byteLength && outputPool.length < 3) {
+          outputPool.push(msg.buffer);
+        }
       } else if (msg.type === 'explode' && st) {
-        triggerExp(
-          new Float32Array(msg.toX),
-          new Float32Array(msg.toY),
-          new Float32Array(msg.toR),
-          new Float32Array(msg.toG),
-          new Float32Array(msg.toB),
-          new Float32Array(msg.toSize),
-          new Float32Array(msg.toAlpha),
-          msg.geomCount
-        );
+        triggerExp(msg);
       } else if (msg.type === 'shock' && st) {
         spawnShock(msg.x, msg.y, msg.strength);
       } else if (msg.type === 'resize' && st) {
-        var scaleX = st.width > 0 ? msg.width / st.width : 1;
-        var scaleY = st.height > 0 ? msg.height / st.height : 1;
-        st.width = msg.width;
-        st.height = msg.height;
-        var hx = new Float32Array(msg.homeX);
-        var hy = new Float32Array(msg.homeY);
-        var ha = new Float32Array(msg.toAlpha);
+        var newWidth = Math.max(0, finiteOr(msg.width, st.width));
+        var newHeight = Math.max(0, finiteOr(msg.height, st.height));
+        var scaleX = st.width > 0 ? newWidth / st.width : 1;
+        var scaleY = st.height > 0 ? newHeight / st.height : 1;
+        var hx = new Float32Array(msg.homeX || st.homeX);
+        var hy = new Float32Array(msg.homeY || st.homeY);
+        var ha = new Float32Array(msg.toAlpha || st.toAlpha);
+        if (hx.length < st.count || hy.length < st.count || ha.length < st.count) return;
+        st.width = newWidth; st.height = newHeight;
         for (var i = 0; i < st.count; i++) {
-          st.x[i] *= scaleX;
-          st.y[i] *= scaleY;
-          st.homeX[i] = hx[i];
-          st.homeY[i] = hy[i];
-          st.pendingHomeX[i] = hx[i];
-          st.pendingHomeY[i] = hy[i];
-          st.homeAssigned[i] = 1;
-          st.toAlpha[i] = ha[i];
-          st.curAlpha[i] = ha[i];
+          st.x[i] *= scaleX; st.y[i] *= scaleY;
+          st.homeX[i] = hx[i]; st.homeY[i] = hy[i];
+          st.pendingHomeX[i] = hx[i]; st.pendingHomeY[i] = hy[i];
+          st.homeAssigned[i] = 1; st.assignDelay[i] = 0;
+          if (st.transitionActive) {
+            // Restart the active visual interpolation from its current appearance.
+            st.fromR[i] = st.curR[i]; st.fromG[i] = st.curG[i]; st.fromB[i] = st.curB[i];
+            st.fromSize[i] = st.curSize[i]; st.fromAlpha[i] = st.curAlpha[i];
+            st.toAlpha[i] = ha[i];
+          } else {
+            st.fromAlpha[i] = ha[i]; st.toAlpha[i] = ha[i]; st.curAlpha[i] = ha[i];
+          }
         }
+        if (st.transitionActive) st.transitionElapsed = 0;
       } else if (msg.type === 'step' && st) {
-        accum = Math.min(accum + msg.dtSec, FIXED_DT * MAX_STEPS);
+        var frameDt = Number.isFinite(msg.dtSec) ? Math.max(0, msg.dtSec) : 0;
+        accum = Math.min(accum + frameDt, C.fixedDt * C.maxSteps);
+        var cfg = msg.physics || msg;
         var steps = 0;
-        while (accum >= FIXED_DT && steps < MAX_STEPS) {
-          stepSub(FIXED_DT, msg.pointerActive, msg.pointerX, msg.pointerY, msg.pointerVx, msg.pointerVy,
-                  msg.pointerPress || 0, msg.ambient || 0, msg.disperse || 0);
-          accum -= FIXED_DT;
+        while (accum >= C.fixedDt && steps < C.maxSteps) {
+          stepSub(C.fixedDt, msg, cfg);
+          accum -= C.fixedDt;
           steps++;
         }
         packVertex();
-        var out = new Float32Array(staging);
-        self.postMessage({ type: 'frame', buffer: out.buffer }, [out.buffer]);
+        emitFrame();
       }
     };
   `;
