@@ -82,6 +82,7 @@ import { WhiteoutPanelComponent } from './components/panels/whiteout-panel/white
 import { RedactPanelComponent } from './components/panels/redact-panel/redact-panel.component';
 import { PdfSourceStyleService } from './services/pdf-source-style.service';
 import { textLineHeightRatio } from './utils/text-layout';
+import { PageVisibilityTracker, VisibilityChange } from './services/page-visibility-tracker';
 import { ImagePanelComponent } from './components/panels/image-panel/image-panel.component';
 import { SignPanelComponent } from './components/panels/sign-panel/sign-panel.component';
 import { LinkPanelComponent } from './components/panels/link-panel/link-panel.component';
@@ -142,6 +143,22 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   private exportService = inject(PdfExportService);
   private ocrService = inject(OcrService);
   private textExtraction = inject(PdfTextExtractionService);
+
+  /** Documents with more pages than this make text editable progressively while scrolling. */
+  private static readonly LAZY_EDIT_PAGE_THRESHOLD = 6;
+  /** Bumped whenever page pixels may need to change (zoom, edits, selection, page ops…). */
+  private renderGeneration = 0;
+  /** Per page: the generation/zoom/dpr its canvas was last rendered with. */
+  private readonly renderedKeys = new Map<number, string>();
+  private readonly visibility = new PageVisibilityTracker((change) => this.onPageVisibilityChange(change));
+  private thumbnailRun = 0;
+
+  /** Low-res placeholder shown behind a page canvas until the full render is ready. */
+  pagePlaceholder(page: PageDimensions, index: number): string | null {
+    if (page.rotation || (page.sourcePageIndex ?? page.pageIndex) !== index) return null;
+    const thumb = this.pageThumbnails().get(index);
+    return thumb ? `url("${thumb}")` : null;
+  }
   private sourceStyles = inject(PdfSourceStyleService);
 
   /** Line-height ratio shared with export so on-screen layout matches the downloaded file. */
@@ -388,6 +405,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   readonly isSidePanelOpenMobile = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
   readonly isExporting = signal<boolean>(false);
+  /** Export progress 0–100 while saving. */
+  readonly exportProgress = signal<number>(0);
   readonly uploadLimits = getToolUploadLimits('edit-pdf');
 
   // Element dragging state
@@ -468,6 +487,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.clearEditorTimers();
     void this.ocrService.cancel();
     this.pdfRendering.cancelAll();
+    this.visibility.disconnect();
     if (this.cachedPdfDoc && typeof this.cachedPdfDoc.destroy === 'function') {
       void Promise.resolve(this.cachedPdfDoc.destroy()).catch(() => undefined);
     }
@@ -598,6 +618,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.elements.set([]);
     this.history.clear();
     this.pageThumbnails.set(new Map());
+    this.renderedKeys.clear();
+    this.visibility.reset();
     this.areaSelectionService.clearSelection();
     this.ocrSummaryToast.set(null);
     this.lowConfidenceReviewWords.set([]);
@@ -643,10 +665,21 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * Builds thumbnails progressively in the background (yielding between pages) and publishes
+   * them in batches, so large documents stay responsive and thumbnails appear as they're ready.
+   */
   private async generateThumbnails(loadSeq = this.pdfLoadSeq): Promise<void> {
     if (!this.cachedPdfDoc) return;
-    const thumbs = await this.pdfRendering.generateThumbnails(this.cachedPdfDoc);
-    if (loadSeq === this.pdfLoadSeq) {
+    const run = ++this.thumbnailRun;
+    const stale = () => loadSeq !== this.pdfLoadSeq || run !== this.thumbnailRun;
+    const thumbs = await this.pdfRendering.generateThumbnails(this.cachedPdfDoc, {
+      shouldAbort: stale,
+      onBatch: (partial) => {
+        if (!stale()) this.pageThumbnails.set(partial);
+      }
+    });
+    if (!stale()) {
       this.pageThumbnails.set(thumbs);
     }
   }
@@ -831,7 +864,31 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * Invalidates every page and re-renders the ones near the viewport. Pages further away are
+   * rendered lazily when they scroll into view (see onPageVisibilityChange).
+   */
   async renderAllPages(): Promise<void> {
+    this.renderGeneration++;
+    await this.renderVisiblePages();
+  }
+
+  private onPageVisibilityChange(change: VisibilityChange): void {
+    if (change.entered.length) {
+      void this.renderVisiblePages();
+      if (this.editorMode() === 'edit') void this.extractTextLazily(change.entered);
+    }
+    for (const i of change.released) {
+      // Keep the current page alive even if the observer reports it (e.g. extreme zoom).
+      if (i === this.currentPageIndex()) continue;
+      const canvas = document.getElementById(`pdf-canvas-${i}`) as HTMLCanvasElement | null;
+      if (canvas) this.pdfRendering.releaseCanvas(canvas);
+      this.renderedKeys.delete(i);
+    }
+  }
+
+  /** Renders near-viewport pages (nearest first) whose pixels are out of date. */
+  private async renderVisiblePages(): Promise<void> {
     if (!this.cachedPdfDoc) {
       const bytes = this.currentPdfBytes();
       if (bytes) {
@@ -845,9 +902,24 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     if (!this.cachedPdfDoc) return;
 
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const viewport = this.canvasViewportRef?.nativeElement;
+    this.visibility.attach(viewport);
+    this.visibility.observePages(viewport);
+    // On first load, wait for the browser's initial visibility report instead of rendering all.
+    await this.visibility.whenReady();
 
-    for (let i = 0; i < this.pages().length; i++) {
+    const generation = this.renderGeneration;
+    const order = this.visibility.pagesToRender(this.pages().length, this.currentPageIndex());
+
+    for (const i of order) {
+      // A newer invalidation started its own pass; let that one do the work.
+      if (generation !== this.renderGeneration) return;
+      // Skip pages that scrolled away while earlier pages in this pass were rendering.
+      if (!this.visibility.isStillNear(i, this.currentPageIndex())) continue;
       const pageInfo = this.pages()[i];
+      if (!pageInfo) continue;
+      const key = `${generation}|${this.zoom()}|${dpr}`;
+      if (this.renderedKeys.get(i) === key) continue;
       const canvas = document.getElementById(`pdf-canvas-${i}`) as HTMLCanvasElement | null;
       if (!canvas) continue;
 
@@ -870,6 +942,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
               }
             }
           }
+          this.renderedKeys.set(i, key);
         }
       } catch (err: any) {
         if (err?.name !== 'RenderingCancelledException') {
@@ -3570,13 +3643,94 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Extracts editable text blocks for one page with background, colour and original font. */
+  private async extractPageElements(page: PageDimensions): Promise<TextEditElement[]> {
+    const pageElements = await this.textExtraction.extractTextForSinglePage(this.cachedPdfDoc, page);
+    const canvas = document.getElementById(`pdf-canvas-${page.pageIndex}`) as HTMLCanvasElement | null;
+    const ctx = canvas?.getContext('2d');
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    if (ctx && canvas && canvas.width > 0 && canvas.height > 0) {
+      for (const el of pageElements) {
+        const firstLine = el.originalLines?.[0] || {
+          xPt: el.xPt,
+          yPt: el.yPt,
+          widthPt: el.widthPt,
+          heightPt: el.heightPt
+        };
+        const rect = this.transform.pdfRectToScreenRect(firstLine, page, this.zoom());
+        const cx = Math.floor(rect.x * dpr);
+        const cy = Math.floor(rect.y * dpr);
+        const cw = Math.ceil(rect.width * dpr);
+        const ch = Math.ceil(rect.height * dpr);
+        const bg = this.pdfRendering.detectBackgroundColor(ctx, cx, cy, cw, ch);
+        el.backgroundColor = bg;
+        const ink = this.pdfRendering.detectTextColor(ctx, cx, cy, cw, ch, bg);
+        if (ink) {
+          el.color = ink;
+        }
+      }
+    }
+    // Exact original font + colour from the content stream (overrides the canvas estimate).
+    await this.sourceStyles.applySourceStyles(
+      this.currentPdfBytes(),
+      page.sourcePageIndex ?? page.pageIndex,
+      pageElements
+    );
+    return pageElements;
+  }
+
+  /** Pages currently being extracted in the background (edit mode on large documents). */
+  private readonly lazyExtracting = new Set<number>();
+
+  private hasExtractedText(pageIndex: number): boolean {
+    return this.elements().some(e => e.pageIndex === pageIndex && (e as TextEditElement).isPageTextLine);
+  }
+
+  /**
+   * In edit mode on large documents, text is extracted only for pages the user scrolls to.
+   * These are not user edits, so they are added without an undo entry.
+   */
+  private async extractTextLazily(pageIndexes: number[]): Promise<void> {
+    if (this.editorMode() !== 'edit' || !this.cachedPdfDoc) return;
+    const loadSeq = this.pdfLoadSeq;
+    for (const idx of pageIndexes) {
+      const page = this.pages()[idx];
+      if (!page || this.lazyExtracting.has(idx) || this.hasExtractedText(idx)) continue;
+      // Skip pages flung past while earlier ones were extracting; they re-queue when revisited.
+      if (!this.visibility.isStillNear(idx, this.currentPageIndex())) continue;
+      this.lazyExtracting.add(idx);
+      try {
+        const els = await this.extractPageElements(page);
+        if (loadSeq !== this.pdfLoadSeq || this.editorMode() !== 'edit') return;
+        if (els.length && !this.hasExtractedText(idx)) {
+          this.elements.update(list => [...list, ...els]);
+        }
+      } catch (err) {
+        console.warn(`Could not extract text for page ${idx + 1}:`, err);
+      } finally {
+        this.lazyExtracting.delete(idx);
+      }
+    }
+  }
+
   async makePageTextEditable(targetPageIndex?: number, requireEditMode = false): Promise<void> {
     if (!this.cachedPdfDoc) return;
     const loadSeq = this.pdfLoadSeq;
 
+    // Large documents: extract the pages around the reader now, the rest as they scroll into view.
+    const lazy =
+      targetPageIndex === undefined &&
+      this.pages().length > EditPdfComponent.LAZY_EDIT_PAGE_THRESHOLD &&
+      this.visibility.supported;
     const pagesToProcess = targetPageIndex !== undefined
       ? this.pages().filter(p => p.pageIndex === targetPageIndex)
-      : this.pages();
+      : lazy
+        ? this.visibility
+            .pagesToRender(this.pages().length, this.currentPageIndex())
+            .slice(0, 3)
+            .map(i => this.pages()[i])
+            .filter((p): p is PageDimensions => !!p)
+        : this.pages();
 
     if (pagesToProcess.length === 0) return;
 
@@ -3607,38 +3761,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           return;
         }
         try {
-          const pageElements = await this.textExtraction.extractTextForSinglePage(this.cachedPdfDoc, page);
-          const canvas = document.getElementById(`pdf-canvas-${page.pageIndex}`) as HTMLCanvasElement | null;
-          const ctx = canvas?.getContext('2d');
-          const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-          if (ctx && canvas && canvas.width > 0 && canvas.height > 0) {
-            for (const el of pageElements) {
-              const firstLine = el.originalLines?.[0] || {
-                xPt: el.xPt,
-                yPt: el.yPt,
-                widthPt: el.widthPt,
-                heightPt: el.heightPt
-              };
-              const rect = this.transform.pdfRectToScreenRect(firstLine, page, this.zoom());
-              const cx = Math.floor(rect.x * dpr);
-              const cy = Math.floor(rect.y * dpr);
-              const cw = Math.ceil(rect.width * dpr);
-              const ch = Math.ceil(rect.height * dpr);
-              const bg = this.pdfRendering.detectBackgroundColor(ctx, cx, cy, cw, ch);
-              el.backgroundColor = bg;
-              const ink = this.pdfRendering.detectTextColor(ctx, cx, cy, cw, ch, bg);
-              if (ink) {
-                el.color = ink;
-              }
-            }
-          }
-          // Exact original font + colour from the content stream (overrides the canvas estimate).
-          await this.sourceStyles.applySourceStyles(
-            this.currentPdfBytes(),
-            page.sourcePageIndex ?? page.pageIndex,
-            pageElements
-          );
-          allGeneratedElements.push(...pageElements);
+          allGeneratedElements.push(...(await this.extractPageElements(page)));
         } catch (pageErr) {
           console.warn(`Could not extract text for page ${page.pageIndex + 1}:`, pageErr);
         }
@@ -3649,6 +3772,13 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       }
 
       if (allGeneratedElements.length === 0) {
+        if (lazy) {
+          // Nearby pages may be scans while later pages have text: stay in edit mode and keep
+          // extracting as the user scrolls instead of jumping straight to OCR.
+          this.activeTool.set('select');
+          void this.extractTextLazily(this.visibility.pagesToRender(this.pages().length, this.currentPageIndex()));
+          return;
+        }
         const anyExisting = this.elements().some(e => (e as TextEditElement).isPageTextLine);
         if (!anyExisting) {
           this.editorMode.set('annotate');
@@ -3663,7 +3793,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       const cmd: Command = {
         description: targetPageIndex !== undefined
           ? `Make Page ${targetPageIndex + 1} Text Editable`
-          : 'Make All Pages Text Editable',
+          : lazy ? 'Make Text Editable' : 'Make All Pages Text Editable',
         execute: () => {
           this.elements.update(list => [...list, ...allGeneratedElements]);
           this.editorMode.set('edit');
@@ -3678,6 +3808,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       };
 
       this.history.execute(cmd);
+      if (lazy) {
+        void this.extractTextLazily(this.visibility.pagesToRender(this.pages().length, this.currentPageIndex()));
+      }
     } catch (err) {
       if (loadSeq === this.pdfLoadSeq) {
         console.error('Failed to extract text from pages:', err);
@@ -3857,11 +3990,10 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.errorMessage.set(null);
 
     try {
-      const exportedBlob = await this.exportService.exportPdf(
-        bytes,
-        this.pages(),
-        this.elements()
-      );
+      this.exportProgress.set(0);
+      const exportedBlob = await this.exportService.exportPdf(bytes, this.pages(), this.elements(), {
+        onProgress: (done, total) => this.exportProgress.set(Math.round((done / Math.max(1, total)) * 100))
+      });
 
       const baseName = this.currentFileName().replace(/\.pdf$/i, '');
       await this.fileDownload.saveFile(exportedBlob, `${baseName}_edited.pdf`, 'application/pdf');

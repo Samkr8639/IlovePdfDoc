@@ -133,4 +133,43 @@ describe('PdfRenderingService', () => {
     service.whiteoutOriginalText(textEl, mockCtx, mockPage, 1, 1);
     expect(textEl.color).toBe('#16a34a');
   });
+
+  describe('progressive thumbnails', () => {
+    const fakeDoc = (numPages: number) => ({
+      numPages,
+      getPage: async () => ({
+        getViewport: () => ({ width: 100, height: 140 }),
+        render: () => ({ promise: Promise.resolve() }),
+        cleanup: () => undefined
+      })
+    });
+
+    it('publishes batches as pages complete', async () => {
+      const batches: number[] = [];
+      await service.generateThumbnails(fakeDoc(10), { batchSize: 4, onBatch: (m) => batches.push(m.size) });
+      // jsdom has no 2D canvas, so maps stay empty — but a batch is emitted every 4 pages and at the end.
+      expect(batches.length).toBe(3);
+    });
+
+    it('stops early when aborted', async () => {
+      let calls = 0;
+      const doc = fakeDoc(50);
+      const origGetPage = doc.getPage;
+      doc.getPage = async () => {
+        calls++;
+        return origGetPage();
+      };
+      await service.generateThumbnails(doc, { shouldAbort: () => calls >= 3 });
+      expect(calls).toBe(3);
+    });
+  });
+
+  it('releaseCanvas frees the bitmap', () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 600;
+    service.releaseCanvas(canvas);
+    expect(canvas.width).toBe(0);
+    expect(canvas.height).toBe(0);
+  });
 });

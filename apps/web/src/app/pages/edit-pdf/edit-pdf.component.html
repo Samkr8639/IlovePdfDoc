@@ -106,6 +106,7 @@
               [class.edit-mode]="editorMode() === 'edit'"
               [class.custom-shape-mode]="activeTool() === 'shapes' && shapeType() === 'polygon'"
               [style.width.px]="getPageDisplaySize(page).width" [style.height.px]="getPageDisplaySize(page).height"
+              [style.background-image]="pagePlaceholder(page, i)"
               (click)="onPageClick(i, $event)" (dblclick)="onPageDblClick(i, $event)"
               (mouseleave)="draftPolygonCursor.set(null)" (mousedown)="onPageMouseDown(i, $event)"
               (mousemove)="onPageMouseMove(i, $event)" (mouseup)="onCanvasMouseUp()"
@@ -646,7 +647,7 @@
       <div class="sidebar-footer-area">
         <button type="button" class="btn-save-download" [disabled]="isExporting()" (click)="saveAndDownload()">
           @if (isExporting()) {
-          <span>Saving PDF...</span>
+          <span>Saving PDF… {{ exportProgress() }}%</span>
           } @else {
           <span>Save & Download</span>
           <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"

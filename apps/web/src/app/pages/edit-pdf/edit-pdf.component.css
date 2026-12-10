@@ -1055,7 +1055,10 @@
 .paper-canvas-container {
   margin: auto;
   position: relative;
-  background: #ffffff;
+  background-color: #ffffff;
+  /* Low-res thumbnail placeholder (set inline) until the page canvas is rendered */
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
   box-shadow: var(--shadow-subtle);
   border-radius: 2px;
   user-select: none;
@@ -3022,7 +3025,7 @@
 .paper-canvas-container {
   margin: 0 auto;
   position: relative;
-  background: #ffffff;
+  background-color: #ffffff;
   border: 1px solid var(--color-stone, #ebe8e4);
   box-shadow: var(--shadow-subtle);
   border-radius: 3px;

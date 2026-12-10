@@ -21,12 +21,41 @@ export class PdfRenderingService {
     this.activeRenderTasks.clear();
   }
 
-  async generateThumbnails(pdfDoc: any): Promise<Map<number, string>> {
+  /** Cancels any in-flight render and frees the canvas bitmap memory (page scrolled far away). */
+  releaseCanvas(canvas: HTMLCanvasElement): void {
+    const task = this.activeRenderTasks.get(canvas);
+    if (task) {
+      try {
+        task.cancel();
+      } catch {
+        // ignore
+      }
+      this.activeRenderTasks.delete(canvas);
+    }
+    // A 0×0 backing store releases the GPU/CPU memory; CSS size keeps the layout stable.
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+
+  /**
+   * Renders small thumbnails for every page, yielding to the browser between pages so the
+   * editor stays responsive. `onBatch` receives the thumbnails produced so far every few pages.
+   */
+  async generateThumbnails(
+    pdfDoc: any,
+    options: { onBatch?: (partial: Map<number, string>) => void; shouldAbort?: () => boolean; batchSize?: number } = {}
+  ): Promise<Map<number, string>> {
     const thumbs = new Map<number, string>();
     if (!pdfDoc) return thumbs;
+    const batchSize = options.batchSize ?? 4;
 
     const total = pdfDoc.numPages;
     for (let i = 1; i <= total; i++) {
+      if (options.shouldAbort?.()) return thumbs;
+      if (i > 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (options.shouldAbort?.()) return thumbs;
+      }
       try {
         const page = await pdfDoc.getPage(i);
         const viewport = page.getViewport({ scale: 0.18 });
@@ -38,8 +67,12 @@ export class PdfRenderingService {
           await page.render({ canvasContext: ctx, viewport }).promise;
           thumbs.set(i - 1, offscreen.toDataURL('image/jpeg', 0.8));
         }
+        page.cleanup?.();
       } catch {
         // Fallback to CSS doc lines for thumbnail
+      }
+      if (options.onBatch && (i % batchSize === 0 || i === total)) {
+        options.onBatch(new Map(thumbs));
       }
     }
     return thumbs;

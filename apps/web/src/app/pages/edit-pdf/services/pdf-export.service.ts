@@ -47,7 +47,11 @@ export class PdfExportService {
   async exportPdf(
     originalBytes: ArrayBuffer | Uint8Array,
     pageDimensions: PageDimensions[],
-    elements: EditElement[]
+    elements: EditElement[],
+    options: {
+      /** Called after each page (done of total) and once more after saving (total of total). */
+      onProgress?: (done: number, total: number) => void;
+    } = {}
   ): Promise<Blob> {
     const srcDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
 
@@ -83,7 +87,15 @@ export class PdfExportService {
       elementsByPage.set(el.pageIndex, list);
     }
 
+    // Total steps: one per page plus the final save.
+    const totalSteps = pages.length + 1;
+
     for (let i = 0; i < pages.length; i++) {
+      if (i > 0) {
+        // Yield to the browser between pages so the UI stays responsive on large documents.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+      options.onProgress?.(i, totalSteps);
       const page = pages[i];
       const pageDim = pageDimensions[i];
       if (pageDim && typeof pageDim.rotation === 'number') {
@@ -176,7 +188,10 @@ export class PdfExportService {
       removeUnreachableObjects(pdfDoc);
     }
 
-    const exportedBytes = await pdfDoc.save();
+    options.onProgress?.(pages.length, totalSteps);
+    // objectsPerTick lets pdf-lib yield while serialising very large files.
+    const exportedBytes = await pdfDoc.save({ objectsPerTick: 200 });
+    options.onProgress?.(totalSteps, totalSteps);
     return new Blob([exportedBytes.buffer as ArrayBuffer], { type: 'application/pdf' });
   }
 
