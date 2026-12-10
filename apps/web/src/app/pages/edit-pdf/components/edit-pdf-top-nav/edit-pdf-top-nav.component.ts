@@ -144,6 +144,22 @@ import { CommonModule, DecimalPipe } from '@angular/common';
           <span>Help</span>
         </button>
 
+        <!-- Find & replace -->
+        <button
+          type="button"
+          class="btn-help-tour"
+          (click)="find.emit()"
+          title="Find & replace (Ctrl+F)"
+          aria-label="Find and replace"
+        >
+          <svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <span>Find</span>
+        </button>
+
         <!-- Change file on the far right -->
         <button type="button" class="btn-replace-doc" (click)="changeFile.emit()" title="Change PDF document">
           Change file
@@ -169,6 +185,7 @@ export class EditPdfTopNavComponent {
   readonly zoomOut = output<void>();
   readonly resetZoom = output<void>();
   readonly help = output<void>();
+  readonly find = output<void>();
   readonly changeFile = output<void>();
 }
 

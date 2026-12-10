@@ -92,6 +92,8 @@ import {
 } from '../../core/utils/pdf-decrypt';
 import { PdfPasswordDialogComponent } from './components/pdf-password-dialog/pdf-password-dialog.component';
 import { EditSession, EditSessionStoreService } from './services/edit-session-store.service';
+import { DocumentSearchService, SearchMatch, SearchOptions } from './services/document-search.service';
+import { FindBarComponent } from './components/find-bar/find-bar.component';
 import { ImagePanelComponent } from './components/panels/image-panel/image-panel.component';
 import { SignPanelComponent } from './components/panels/sign-panel/sign-panel.component';
 import { LinkPanelComponent } from './components/panels/link-panel/link-panel.component';
@@ -129,6 +131,7 @@ if (typeof window !== 'undefined' && pdfjsLib && (pdfjsLib as any).GlobalWorkerO
     WhiteoutPanelComponent,
     RedactPanelComponent,
     PdfPasswordDialogComponent,
+    FindBarComponent,
     ImagePanelComponent,
     SignPanelComponent,
     LinkPanelComponent,
@@ -563,6 +566,187 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const h = Math.round(m / 60);
     if (h < 24) return `${h} h ago`;
     return `${Math.round(h / 24)} d ago`;
+  }
+
+  // --- Find & replace --------------------------------------------------------
+
+  private readonly docSearch = inject(DocumentSearchService);
+  readonly findOpen = signal(false);
+  readonly findQuery = signal('');
+  readonly replaceText = signal('');
+  readonly findOptions = signal<SearchOptions>({ matchCase: false, wholeWord: false });
+  readonly findMatches = signal<SearchMatch[]>([]);
+  readonly findIndex = signal(0);
+  readonly isSearching = signal(false);
+  /** Extracted text blocks for pages whose text isn't in the editor yet (search only). */
+  private searchCache = new Map<number, TextEditElement[]>();
+  private searchCacheKey = '';
+  private findTimer: ReturnType<typeof setTimeout> | null = null;
+  private findSeq = 0;
+
+  readonly findMatchesByPage = computed(() => {
+    const map = new Map<number, SearchMatch[]>();
+    for (const m of this.findMatches()) {
+      const list = map.get(m.pageIndex) ?? [];
+      list.push(m);
+      map.set(m.pageIndex, list);
+    }
+    return map;
+  });
+
+  openFind(): void {
+    if (this.viewMode() !== 'editor') return;
+    this.findOpen.set(true);
+    if (this.findQuery()) this.scheduleFind(0);
+  }
+
+  closeFind(): void {
+    this.findOpen.set(false);
+    this.findMatches.set([]);
+  }
+
+  setFindQuery(q: string): void {
+    this.findQuery.set(q);
+    this.scheduleFind();
+  }
+
+  setFindOption(key: keyof SearchOptions, value: boolean): void {
+    this.findOptions.update(o => ({ ...o, [key]: value }));
+    this.scheduleFind(0);
+  }
+
+  private scheduleFind(delay = 200): void {
+    if (this.findTimer) clearTimeout(this.findTimer);
+    this.findTimer = setTimeout(() => void this.runFind(), delay);
+  }
+
+  /** All searchable text blocks: editor text elements plus extracted (cached) page text. */
+  private async searchableBlocks(): Promise<TextEditElement[]> {
+    const key = `${this.currentFileHash}|${this.pagesKey(this.pages())}`;
+    if (key !== this.searchCacheKey) {
+      this.searchCache.clear();
+      this.searchCacheKey = key;
+    }
+    const textEls = this.elements().filter(e => e.type === 'text') as TextEditElement[];
+    const out: TextEditElement[] = textEls.filter(e => !e.isPageTextLine);
+    for (const page of this.pages()) {
+      const inEditor = textEls.filter(e => e.isPageTextLine && e.pageIndex === page.pageIndex);
+      if (inEditor.length) {
+        out.push(...inEditor);
+        continue;
+      }
+      let cached = this.searchCache.get(page.pageIndex);
+      if (!cached) {
+        cached = await this.extractPageElements(page).catch(() => []);
+        this.searchCache.set(page.pageIndex, cached);
+        await new Promise<void>(r => setTimeout(r, 0)); // keep the UI responsive on long documents
+      }
+      out.push(...cached);
+    }
+    return out;
+  }
+
+  async runFind(keepIndex = false): Promise<void> {
+    const seq = ++this.findSeq;
+    const query = this.findQuery();
+    if (!query || !this.cachedPdfDoc) {
+      this.findMatches.set([]);
+      return;
+    }
+    this.isSearching.set(true);
+    try {
+      const blocks = await this.searchableBlocks();
+      if (seq !== this.findSeq) return;
+      const matches = this.docSearch.find(blocks, query, this.findOptions());
+      this.findMatches.set(matches);
+      const idx = keepIndex ? Math.min(this.findIndex(), Math.max(0, matches.length - 1)) : this.firstMatchFromCurrentPage(matches);
+      if (matches.length) this.goToMatch(idx);
+      else this.findIndex.set(0);
+    } finally {
+      if (seq === this.findSeq) this.isSearching.set(false);
+    }
+  }
+
+  private firstMatchFromCurrentPage(matches: SearchMatch[]): number {
+    const i = matches.findIndex(m => m.pageIndex >= this.currentPageIndex());
+    return i >= 0 ? i : 0;
+  }
+
+  goToMatch(index: number): void {
+    const matches = this.findMatches();
+    if (!matches.length) return;
+    const i = ((index % matches.length) + matches.length) % matches.length;
+    this.findIndex.set(i);
+    const m = matches[i];
+    // Jump straight to the hit: a smooth page scroll followed by a smooth hit scroll cancel out.
+    // Highlights render asynchronously after a new search, so retry briefly while still current.
+    const reveal = (attempt: number) => {
+      if (this.findIndex() !== i || this.findMatches()[i] !== m) return;
+      const el = document.getElementById(`search-hit-${i}`);
+      const vp = this.canvasViewportRef?.nativeElement;
+      if (el && vp) {
+        const r = el.getBoundingClientRect();
+        const v = vp.getBoundingClientRect();
+        if (r.top >= v.top && r.bottom <= v.bottom) return;
+        el.scrollIntoView({ block: 'center', behavior: 'auto' });
+      }
+      if (attempt < 5) setTimeout(() => reveal(attempt + 1), 80);
+    };
+    reveal(0);
+  }
+
+  isCurrentMatch(m: SearchMatch): boolean {
+    return this.findMatches()[this.findIndex()] === m;
+  }
+
+  matchIndex(m: SearchMatch): number {
+    return this.findMatches().indexOf(m);
+  }
+
+  searchHitRect(m: SearchMatch): { left: number; top: number; width: number; height: number } {
+    const page = this.pages()[m.pageIndex];
+    const r = this.transform.pdfRectToScreenRect(m.rect, page, this.zoom());
+    return { left: r.x, top: r.y, width: r.width, height: r.height };
+  }
+
+  async replaceCurrentMatch(): Promise<void> {
+    const m = this.findMatches()[this.findIndex()];
+    if (m) await this.applyReplacement(m);
+  }
+
+  async replaceAllMatches(): Promise<void> {
+    await this.applyReplacement();
+  }
+
+  private async applyReplacement(only?: SearchMatch): Promise<void> {
+    const query = this.findQuery();
+    if (!query) return;
+    const blocks = await this.searchableBlocks();
+    const updated = this.docSearch.replace(blocks, query, this.replaceText(), this.findOptions(), only);
+    if (!updated.length) return;
+
+    const updatedById = new Map(updated.map(u => [u.id, u]));
+    const before = this.elements();
+    const inEditor = new Set(before.map(e => e.id));
+    // Pages whose text only lived in the search cache join the editor with this change.
+    const touchedPages = new Set(updated.map(u => u.pageIndex));
+    const added: EditElement[] = [];
+    for (const p of touchedPages) {
+      for (const b of this.searchCache.get(p) ?? []) {
+        if (!inEditor.has(b.id)) added.push(updatedById.get(b.id) ?? b);
+      }
+    }
+    const after = [...before.map(e => updatedById.get(e.id) ?? e), ...added];
+    const count = only ? 1 : this.findMatches().length;
+
+    this.history.execute({
+      description: only ? 'Replace' : `Replace All (${count})`,
+      execute: () => this.elements.set(after),
+      undo: () => this.elements.set(before)
+    });
+    for (const p of touchedPages) this.searchCache.delete(p);
+    void this.renderAllPages();
+    await this.runFind(true);
   }
 
   ngOnInit(): void {
@@ -4289,6 +4473,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         Boolean(target.closest?.('.canvas-text-area')));
 
     const keyLower = event.key.toLowerCase();
+    if ((event.metaKey || event.ctrlKey) && keyLower === 'f' && this.viewMode() === 'editor') {
+      event.preventDefault();
+      this.openFind();
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && (keyLower === 'z' || keyLower === 'y')) {
       if (isEditingText) {
         return; // Allow native undo/redo in text fields
