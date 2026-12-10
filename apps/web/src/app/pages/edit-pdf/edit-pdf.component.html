@@ -263,7 +263,7 @@
                     [style.font-size.px]="(el.fontSizePt || 14) * zoom()" [style.color]="el.color || 'var(--pt-navy)'"
                     [style.font-weight]="el.bold ? '700' : '400'" [style.font-style]="el.italic ? 'italic' : 'normal'"
                     [style.text-decoration]="(el.underline && el.strikeout) ? 'underline line-through' : (el.underline ? 'underline' : (el.strikeout ? 'line-through' : 'none'))"
-                    [style.text-align]="el.align || 'left'" [style.line-height]="el.isPageTextLine ? 1.05 : 1.35"
+                    [style.text-align]="el.align || 'left'" [style.line-height]="lineHeightRatio(el)"
                     [style.letter-spacing.px]="el.letterSpacingPt ? el.letterSpacingPt * zoom() : null"
                     (focus)="selectElement(el, $event)" (mousedown)="onTextareaMouseDown($event, el)"
                     (click)="$event.stopPropagation()"></div>
@@ -279,6 +279,7 @@
 
               @if (el.type === 'whiteout') {
               <div class="canvas-element whiteout-element" [class.selected]="selectedElementId() === el.id"
+                [class.redact-element]="el.redact" [attr.title]="el.redact ? 'Redaction: content under this box is permanently removed on download' : null"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
@@ -548,6 +549,12 @@
             (placeBox)="addHighlightElement(100, 100)"
             (duplicate)="duplicateSelectedElement()"
             (bringForward)="bringToFront()"
+            (delete)="deleteSelectedElement()" />
+        } @else if (activeTool() === 'redact' || isRedactSelected()) {
+          <app-redact-panel
+            [isElementSelected]="isRedactSelected()"
+            (placeBlock)="addRedactElement(100, 100)"
+            (duplicate)="duplicateSelectedElement()"
             (delete)="deleteSelectedElement()" />
         } @else if (activeTool() === 'whiteout' || (selectedElement() && selectedElement()?.type === 'whiteout')) {
           <app-whiteout-panel

@@ -138,6 +138,23 @@ export class ElementOperationsService {
     };
   }
 
+  createRedactElement(
+    page: PageDimensions,
+    params: {
+      xPt?: number;
+      yPt?: number;
+      widthPt?: number;
+      heightPt?: number;
+    }
+  ): WhiteoutEditElement {
+    return {
+      ...this.createWhiteoutElement(page, params),
+      id: `rd-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      fillColor: '#000000',
+      redact: true
+    };
+  }
+
   createSignElement(
     page: PageDimensions,
     params: {

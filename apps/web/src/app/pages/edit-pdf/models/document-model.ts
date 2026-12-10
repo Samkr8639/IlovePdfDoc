@@ -6,6 +6,7 @@ export type EditToolType =
   | 'shapes'
   | 'highlight'
   | 'whiteout'
+  | 'redact'
   | 'sign'
   | 'link'
   | 'ocr';
@@ -88,6 +89,21 @@ export interface TextEditElement extends BaseEditElement {
   lowConfidenceWords?: LowConfidenceWord[];
   html?: string;
   linkUrl?: string;
+  /**
+   * The embedded font the original page text was drawn with. On export the edited
+   * text reuses this exact font when it contains every character needed.
+   */
+  sourceFont?: SourceFontInfo;
+}
+
+export interface SourceFontInfo {
+  /** Indirect reference in the source PDF, e.g. "12 0 R". */
+  ref: string;
+  /** BaseFont name, used to verify the reference still points at the same font. */
+  baseFont: string;
+  /** Style of the original text (the font is only reused for spans in the same style). */
+  bold: boolean;
+  italic: boolean;
 }
 
 export interface ImageEditElement extends BaseEditElement {
@@ -127,6 +143,12 @@ export interface HighlightEditElement extends BaseEditElement {
 export interface WhiteoutEditElement extends BaseEditElement {
   type: 'whiteout';
   fillColor: string;
+  /**
+   * When true this block is a secure redaction: on export every glyph, image pixel,
+   * vector path and annotation under it is permanently removed from the file.
+   * Plain whiteout blocks remove only the text underneath (backgrounds stay intact).
+   */
+  redact?: boolean;
 }
 
 export interface SignEditElement extends BaseEditElement {

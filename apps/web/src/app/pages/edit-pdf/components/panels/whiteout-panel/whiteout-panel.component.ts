@@ -17,7 +17,9 @@ import {
         [presets]="colorPresets"
         (colorChange)="fillColorChange.emit($event)" />
 
-      <p class="property-tip">Click on the PDF or use the button below to cover content with an opaque block.</p>
+      <p class="property-tip">Click on the PDF or use the button below to cover content with an opaque block.
+        Text under the block is removed from the downloaded file. To permanently remove images and
+        drawings too, use <strong>Redact</strong>.</p>
 
       @if (isElementSelected()) {
         <div class="selected-element-actions-divider">

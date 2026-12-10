@@ -1,5 +1,7 @@
 import { Injectable } from '@angular/core';
 import { PDFDocument, rgb, StandardFonts, PDFPage, Color, PDFString, degrees } from 'pdf-lib';
+import { COMPLEX_SCRIPT, ExportFontResolver, FontLoader, TextFace, defaultFontLoader } from './pdf-export-fonts';
+import { textLineHeightRatio } from '../utils/text-layout';
 import { normalizeSafeLinkUrl } from '../utils/rich-text-sanitizer';
 import {
   EditElement,
@@ -14,11 +16,31 @@ import {
   LinkEditElement,
   OcrTextLayerElement
 } from '../models/document-model';
+import {
+  PdfContentRedactor,
+  RedactRect,
+  RemovalRegion,
+  RemovalResult,
+  removeUnreachableObjects
+} from './pdf-content-redactor';
+
+interface RichSpan {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strikeout?: boolean;
+  color?: Color;
+  linkUrl?: string;
+}
 
 @Injectable({
   providedIn: 'root'
 })
 export class PdfExportService {
+  /** Loads bundled font files; replaceable in tests. */
+  fontLoader: FontLoader = defaultFontLoader;
+
   /**
    * Applies all editor elements onto the original PDF document and returns the resulting PDF Blob
    */
@@ -48,12 +70,10 @@ export class PdfExportService {
     }
 
     const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
-    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-    const fontItalic = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
-    const fontBoldItalic = await pdfDoc.embedFont(StandardFonts.HelveticaBoldOblique);
-    const extraFontCache = new Map<string, { regular: any; bold: any; italic: any; boldItalic: any }>();
+    const fonts = new ExportFontResolver(pdfDoc, srcDoc, this.fontLoader);
 
     const pages = pdfDoc.getPages();
+    let redactor: PdfContentRedactor | undefined;
 
     // Group elements by page index
     const elementsByPage = new Map<number, EditElement[]>();
@@ -71,17 +91,39 @@ export class PdfExportService {
       }
       const pageElements = elementsByPage.get(i) || [];
 
-      // 1. Erase original text for any edited page text lines first, preserving background color
+      // 1. Truly remove original content from the page content streams:
+      //    redaction blocks remove everything underneath, whiteout blocks and edited
+      //    text lines remove the original glyphs (backgrounds and artwork stay intact).
+      let removal: RemovalResult | null = null;
+      const regions = this.collectRemovalRegions(pageElements);
+      if (regions.length > 0) {
+        try {
+          redactor ??= new PdfContentRedactor(pdfDoc);
+          removal = await redactor.applyToPage(page, regions);
+          for (const w of removal.warnings) console.warn(`Export page ${i + 1}: ${w}`);
+        } catch (err) {
+          console.warn(`Content removal failed on page ${i + 1}; falling back to cover blocks.`, err);
+          removal = null;
+          if (regions.some((r) => r.mode === 'redact')) {
+            throw new Error(
+              `Redaction could not be applied safely on page ${i + 1}. Export was stopped so no redacted content leaks.`
+            );
+          }
+        }
+      }
+
+      // 2. For edited text whose original glyphs could not be fully removed
+      //    (unusual fonts/encodings), fall back to a cover block so nothing shows through.
       for (const el of pageElements) {
         if (el.type === 'text') {
           const textEl = el as TextEditElement;
-          if (textEl.isPageTextLine && textEl.isEdited) {
+          if (textEl.isPageTextLine && textEl.isEdited && !this.originalTextFullyRemoved(textEl, removal)) {
             this.eraseOriginalPageText(page, textEl, pageElements);
           }
         }
       }
 
-      // 2. Render elements in visual layer order: whiteouts, shapes, highlights, images, signatures, draw, text
+      // 3. Render elements in visual layer order: whiteouts, shapes, highlights, images, signatures, draw, text
       for (const el of pageElements) {
         try {
           switch (el.type) {
@@ -109,16 +151,7 @@ export class PdfExportService {
               if (textEl.isPageTextLine && !textEl.isEdited) {
                 break;
               }
-              await this.renderText(
-                pdfDoc,
-                page,
-                textEl,
-                fontRegular,
-                fontBold,
-                fontItalic,
-                fontBoldItalic,
-                extraFontCache
-              );
+              await this.renderText(page, textEl, fonts);
               break;
             }
             case 'ocr-layer':
@@ -136,6 +169,11 @@ export class PdfExportService {
           console.warn(`Error rendering element ${el.id} (${el.type}) on export:`, elErr);
         }
       }
+    }
+
+    // Purge the original (pre-removal) streams, images and annotations from the file.
+    if (redactor) {
+      removeUnreachableObjects(pdfDoc);
     }
 
     const exportedBytes = await pdfDoc.save();
@@ -195,6 +233,72 @@ export class PdfExportService {
     return trimmed;
   }
 
+  /** Axis-aligned bounds of an element, accounting for rotation about its centre. */
+  private elementBounds(el: EditElement): RedactRect {
+    const rot = ((el.rotation || 0) * Math.PI) / 180;
+    if (!rot) return { x: el.xPt, y: el.yPt, width: el.widthPt, height: el.heightPt };
+    const cx = el.xPt + el.widthPt / 2;
+    const cy = el.yPt + el.heightPt / 2;
+    const hw = el.widthPt / 2;
+    const hh = el.heightPt / 2;
+    const cos = Math.abs(Math.cos(rot));
+    const sin = Math.abs(Math.sin(rot));
+    const ew = hw * cos + hh * sin;
+    const eh = hw * sin + hh * cos;
+    return { x: cx - ew, y: cy - eh, width: ew * 2, height: eh * 2 };
+  }
+
+  private originalLineBoxes(textEl: TextEditElement): RedactRect[] {
+    if (textEl.originalLines && textEl.originalLines.length > 0) {
+      return textEl.originalLines.map((l) => ({ x: l.xPt, y: l.yPt, width: l.widthPt, height: l.heightPt }));
+    }
+    return [
+      {
+        x: textEl.originalXPt ?? textEl.xPt,
+        y: textEl.originalYPt ?? textEl.yPt,
+        width: textEl.originalWidthPt ?? textEl.widthPt,
+        height: textEl.originalHeightPt ?? textEl.heightPt
+      }
+    ];
+  }
+
+  private collectRemovalRegions(pageElements: EditElement[]): RemovalRegion[] {
+    const regions: RemovalRegion[] = [];
+    for (const el of pageElements) {
+      if (el.type === 'whiteout') {
+        const wo = el as WhiteoutEditElement;
+        regions.push({ id: wo.id, mode: wo.redact ? 'redact' : 'erase-text', rect: this.elementBounds(wo) });
+      } else if (el.type === 'text') {
+        const textEl = el as TextEditElement;
+        if (!textEl.isPageTextLine || !textEl.isEdited) continue;
+        for (const box of this.originalLineBoxes(textEl)) {
+          // Small padding so glyph centres on the line edge are still caught,
+          // but far less than a line pitch so neighbouring lines are never touched.
+          const padY = box.height * 0.15;
+          regions.push({
+            id: textEl.id,
+            mode: 'erase-text',
+            rect: { x: box.x - 1, y: box.y - padY, width: box.width + 2, height: box.height + padY * 2 }
+          });
+        }
+      }
+    }
+    return regions;
+  }
+
+  private originalTextFullyRemoved(textEl: TextEditElement, removal: RemovalResult | null): boolean {
+    if (!removal) return false;
+    const removed = removal.glyphsRemoved.get(textEl.id) ?? 0;
+    const source =
+      textEl.originalLines && textEl.originalLines.length > 0
+        ? textEl.originalLines.map((l) => l.text).join('')
+        : textEl.originalText ?? '';
+    const expected = source.replace(/\s+/g, '').length;
+    if (expected === 0) return removed > 0;
+    // Ligatures can make the glyph count slightly lower than the character count.
+    return removed >= Math.ceil(expected * 0.95);
+  }
+
   private eraseOriginalPageText(page: PDFPage, textEl: TextEditElement, pageElements: EditElement[]): void {
     const linesToWhiteout = textEl.originalLines && textEl.originalLines.length > 0
       ? textEl.originalLines
@@ -236,7 +340,9 @@ export class PdfExportService {
   }
 
   private renderWhiteout(page: PDFPage, el: WhiteoutEditElement): void {
-    const color = this.parseColor(el.fillColor || '#ffffff') || rgb(1, 1, 1);
+    const color = el.redact
+      ? this.parseColor(el.fillColor || '#000000') || rgb(0, 0, 0)
+      : this.parseColor(el.fillColor || '#ffffff') || rgb(1, 1, 1);
     const pos = this.getRotatedBottomLeft(el.xPt, el.yPt, el.widthPt, el.heightPt, el.rotation);
     page.drawRectangle({
       x: pos.x,
@@ -676,7 +782,7 @@ export class PdfExportService {
   private parseRichTextToLines(
     el: TextEditElement,
     defaultColor: Color
-  ): Array<{ spans: Array<{ text: string; bold: boolean; italic: boolean; underline: boolean; strikeout?: boolean; color?: Color; linkUrl?: string }> }> {
+  ): Array<{ spans: RichSpan[] }> {
     const rawHtml = el.html;
     if (!rawHtml || !rawHtml.includes('<') || typeof DOMParser === 'undefined') {
       const lines = (el.text || '').split('\n');
@@ -808,168 +914,182 @@ export class PdfExportService {
     }
   }
 
-  private async getFontSetForFamily(
-    pdfDoc: PDFDocument,
-    family: string | undefined,
-    defaultSet: { regular: any; bold: any; italic: any; boldItalic: any },
-    cache?: Map<string, { regular: any; bold: any; italic: any; boldItalic: any }>
-  ): Promise<{ regular: any; bold: any; italic: any; boldItalic: any }> {
-    const f = (family || '').toLowerCase();
-    let key: 'times' | 'courier' | 'helvetica' = 'helvetica';
-    if (f.includes('times') || f.includes('georgia') || f.includes('serif')) {
-      key = 'times';
-    } else if (f.includes('courier') || f.includes('mono')) {
-      key = 'courier';
-    }
-    if (key === 'helvetica') return defaultSet;
-    const cached = cache?.get(key);
-    if (cached) return cached;
-
-    const fontSet =
-      key === 'times'
-        ? {
-            regular: await pdfDoc.embedFont(StandardFonts.TimesRoman),
-            bold: await pdfDoc.embedFont(StandardFonts.TimesRomanBold),
-            italic: await pdfDoc.embedFont(StandardFonts.TimesRomanItalic),
-            boldItalic: await pdfDoc.embedFont(StandardFonts.TimesRomanBoldItalic)
-          }
-        : {
-            regular: await pdfDoc.embedFont(StandardFonts.Courier),
-            bold: await pdfDoc.embedFont(StandardFonts.CourierBold),
-            italic: await pdfDoc.embedFont(StandardFonts.CourierOblique),
-            boldItalic: await pdfDoc.embedFont(StandardFonts.CourierBoldOblique)
-          };
-    cache?.set(key, fontSet);
-    return fontSet;
-  }
-
-  private async renderText(
-    pdfDoc: PDFDocument,
-    page: PDFPage,
-    el: TextEditElement,
-    regularFont: any,
-    boldFont: any,
-    italicFont: any,
-    boldItalicFont: any,
-    extraFontCache?: Map<string, { regular: any; bold: any; italic: any; boldItalic: any }>
-  ): Promise<void> {
-    const familyFonts = await this.getFontSetForFamily(
-      pdfDoc,
-      el.fontFamily,
-      { regular: regularFont, bold: boldFont, italic: italicFont, boldItalic: boldItalicFont },
-      extraFontCache
-    );
+  /**
+   * Lays out and draws a text element:
+   *  - every span is split into font runs (original font → matching bundled font → script fallback),
+   *    so Unicode text (Hindi, Arabic, Cyrillic, accented Latin…) stays real, searchable text;
+   *  - text boxes wrap at the box width exactly like the editor (`white-space: pre-wrap`),
+   *    existing page lines never wrap (`white-space: pre`), matching the on-screen behaviour;
+   *  - alignment and letter spacing are applied as shown in the editor.
+   */
+  private async renderText(page: PDFPage, el: TextEditElement, fonts: ExportFontResolver): Promise<void> {
     const baseColor = this.parseColor(el.color || '#14213D') || rgb(0.08, 0.13, 0.24);
     const size = el.fontSizePt || 14;
-    const lineHeight = size * (el.isPageTextLine ? 1.05 : 1.35);
-    const startY = el.baselineY !== undefined ? el.baselineY : (el.yPt + el.heightPt - size);
-    const lineSpansList = this.parseRichTextToLines(el, baseColor);
+    const lineHeight = size * textLineHeightRatio(el);
+    const startY = el.baselineY !== undefined ? el.baselineY : el.yPt + el.heightPt - size;
+    const letterSpacing = el.letterSpacingPt || 0;
+    const boxWidth = Math.max(1, el.widthPt);
+    const wrapWidth = el.isPageTextLine ? Infinity : boxWidth;
+    const align = el.align || 'left';
 
-    for (let i = 0; i < lineSpansList.length; i++) {
-      const lineObj = lineSpansList[i];
-      const currentY = startY - (i * lineHeight);
-      let currentX = el.xPt;
+    type Piece = {
+      text: string;
+      face: TextFace;
+      unsupported?: boolean;
+      span: RichSpan;
+      width: number;
+    };
 
-      for (const span of lineObj.spans) {
+    const measure = (text: string, face: TextFace, unsupported?: boolean): number => {
+      const glyphs = Array.from(text).length;
+      let w: number;
+      try {
+        w = unsupported ? size * glyphs * 0.6 : face.widthOfTextAtSize(text, size);
+      } catch {
+        w = size * glyphs * 0.55;
+      }
+      return w + letterSpacing * glyphs;
+    };
+
+    // 1. Logical lines → pieces with fonts.
+    const logicalLines = this.parseRichTextToLines(el, baseColor);
+    const visualLines: Piece[][] = [];
+
+    for (const line of logicalLines) {
+      const tokens: Piece[] = [];
+      for (const span of line.spans) {
         if (!span.text) continue;
-
-        let font = familyFonts.regular;
-        if (span.bold && span.italic) {
-          font = familyFonts.boldItalic;
-        } else if (span.bold) {
-          font = familyFonts.bold;
-        } else if (span.italic) {
-          font = familyFonts.italic;
-        }
-
-        const spanColor = span.color || baseColor;
-
-        try {
-          page.drawText(span.text, {
-            x: currentX,
-            y: currentY,
-            font,
-            size,
-            color: spanColor
-          });
-        } catch {
-          let renderedUnicode = false;
-          if (typeof document !== 'undefined') {
-            try {
-              const offscreen = document.createElement('canvas');
-              const scale = 3;
-              const approxW = Math.max(30, Math.ceil(size * span.text.length * 1.5));
-              const approxH = Math.max(20, Math.ceil(size * 1.6));
-              offscreen.width = approxW * scale;
-              offscreen.height = approxH * scale;
-              const ctx = offscreen.getContext('2d');
-              if (ctx) {
-                ctx.scale(scale, scale);
-                const fontWeight = (span.bold || el.bold) ? 'bold' : 'normal';
-                const fontStyle = (span.italic || el.italic) ? 'italic' : 'normal';
-                const fontFamily = el.fontFamily || 'sans-serif';
-                ctx.font = `${fontStyle} ${fontWeight} ${size}px ${fontFamily}, "Segoe UI", Arial, sans-serif`;
-                ctx.fillStyle = el.color ? this.resolveColorToCss(el.color) : '#14213D';
-                ctx.textBaseline = 'alphabetic';
-                ctx.fillText(span.text, 0, size * 0.95);
-
-                const dataUrl = offscreen.toDataURL('image/png');
-                const imageBytes = this.base64ToBytes(dataUrl);
-                const embedded = await pdfDoc.embedPng(imageBytes);
-                page.drawImage(embedded, {
-                  x: currentX,
-                  y: currentY - size * 0.25,
-                  width: approxW,
-                  height: approxH
-                });
-                renderedUnicode = true;
-              }
-            } catch {}
+        const runs = await fonts.resolveRuns({
+          text: span.text,
+          family: el.fontFamily,
+          bold: span.bold,
+          italic: span.italic,
+          sourceFont: el.sourceFont
+        });
+        for (const run of runs) {
+          // Split into words and whitespace so wrapping can break between words.
+          for (const part of run.text.split(/(\s+)/)) {
+            if (!part) continue;
+            tokens.push({ text: part, face: run.face, unsupported: run.unsupported, span, width: measure(part, run.face, run.unsupported) });
           }
-          if (!renderedUnicode) {
-            const sanitized = span.text.replace(/[•●○▪▸]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
-            try {
-              page.drawText(sanitized, {
-                x: currentX,
-                y: currentY,
-                font,
-                size,
-                color: spanColor
-              });
-            } catch {}
-          }
-        }
-
-        try {
-          const spanWidth = font.widthOfTextAtSize(span.text, size);
-          if (span.underline) {
-            page.drawLine({
-              start: { x: currentX, y: currentY - 2 },
-              end: { x: currentX + spanWidth, y: currentY - 2 },
-              color: spanColor,
-              thickness: Math.max(0.75, size / 14)
-            });
-          }
-          if (span.strikeout) {
-            page.drawLine({
-              start: { x: currentX, y: currentY + size * 0.35 },
-              end: { x: currentX + spanWidth, y: currentY + size * 0.35 },
-              color: spanColor,
-              thickness: Math.max(0.75, size / 14)
-            });
-          }
-          if (span.linkUrl) {
-            this.addLinkAnnotation(page, span.linkUrl, currentX, currentY - 2, spanWidth, size + 4);
-          }
-          currentX += spanWidth;
-        } catch {
-          const approxWidth = size * span.text.length * 0.55;
-          if (span.linkUrl) {
-            this.addLinkAnnotation(page, span.linkUrl, currentX, currentY - 2, approxWidth, size + 4);
-          }
-          currentX += approxWidth;
         }
       }
+
+      // 2. Wrap (pre-wrap + break-word semantics).
+      let current: Piece[] = [];
+      let currentWidth = 0;
+      const pushLine = () => {
+        visualLines.push(current);
+        current = [];
+        currentWidth = 0;
+      };
+      for (const token of tokens) {
+        const isSpace = /^\s+$/.test(token.text);
+        if (currentWidth + token.width <= wrapWidth + 0.01 || isSpace) {
+          current.push(token);
+          currentWidth += token.width;
+          continue;
+        }
+        if (current.length > 0 && token.width <= wrapWidth) {
+          pushLine();
+          current.push(token);
+          currentWidth = token.width;
+          continue;
+        }
+        // A single word wider than the box: break it by character.
+        let chunk = '';
+        for (const ch of Array.from(token.text)) {
+          const w = measure(chunk + ch, token.face, token.unsupported);
+          if (currentWidth + w > wrapWidth && (chunk || current.length)) {
+            if (chunk) current.push({ ...token, text: chunk, width: measure(chunk, token.face, token.unsupported) });
+            pushLine();
+            chunk = ch;
+          } else {
+            chunk += ch;
+          }
+        }
+        if (chunk) {
+          const w = measure(chunk, token.face, token.unsupported);
+          current.push({ ...token, text: chunk, width: w });
+          currentWidth += w;
+        }
+      }
+      pushLine();
+    }
+
+    // 3. Draw.
+    for (let i = 0; i < visualLines.length; i++) {
+      const pieces = visualLines[i];
+      const y = startY - i * lineHeight;
+
+      // Trailing whitespace hangs (CSS) and does not affect alignment.
+      let contentWidth = pieces.reduce((w, p) => w + p.width, 0);
+      for (let k = pieces.length - 1; k >= 0 && /^\s+$/.test(pieces[k].text); k--) contentWidth -= pieces[k].width;
+
+      let x = el.xPt;
+      if (align === 'center') x += Math.max(0, (boxWidth - contentWidth) / 2);
+      else if (align === 'right') x += Math.max(0, boxWidth - contentWidth);
+
+      for (const piece of pieces) {
+        const color = piece.span.color || baseColor;
+        // Spaces are drawn as real glyphs too, so copy/paste and search keep word boundaries.
+        if (piece.unsupported) {
+          await this.drawTextAsImage(page, piece.text, x, y, size, el, piece.span);
+        } else {
+          try {
+            piece.face.draw(page, piece.text, {
+              x,
+              y,
+              size,
+              color,
+              charSpacing: letterSpacing,
+              actualText: COMPLEX_SCRIPT.test(piece.text) ? piece.text : undefined
+            });
+          } catch (err) {
+            console.warn('Failed to draw text run on export:', err);
+          }
+        }
+
+        const thickness = Math.max(0.75, size / 14);
+        if (piece.span.underline) {
+          page.drawLine({ start: { x, y: y - size * 0.14 }, end: { x: x + piece.width, y: y - size * 0.14 }, color, thickness });
+        }
+        if (piece.span.strikeout) {
+          page.drawLine({ start: { x, y: y + size * 0.3 }, end: { x: x + piece.width, y: y + size * 0.3 }, color, thickness });
+        }
+        if (piece.span.linkUrl && !/^\s+$/.test(piece.text)) {
+          this.addLinkAnnotation(page, piece.span.linkUrl, x, y - size * 0.25, piece.width, size * 1.2);
+        }
+        x += piece.width;
+      }
+    }
+
+    if (fonts.missingChars.size > 0) {
+      console.warn(`Export: no bundled font has glyphs for: ${Array.from(fonts.missingChars).join(' ')} (drawn as image).`);
+    }
+  }
+
+  /** Last-resort rendering for characters no available font supports (e.g. emoji). */
+  private async drawTextAsImage(page: PDFPage, text: string, x: number, y: number, size: number, el: TextEditElement, span: RichSpan): Promise<void> {
+    if (typeof document === 'undefined') return;
+    try {
+      const scale = 3;
+      const approxW = Math.max(10, Math.ceil(size * Array.from(text).length * 0.6));
+      const approxH = Math.max(10, Math.ceil(size * 1.3));
+      const canvas = document.createElement('canvas');
+      canvas.width = approxW * scale;
+      canvas.height = approxH * scale;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.scale(scale, scale);
+      ctx.font = `${span.italic ? 'italic' : 'normal'} ${span.bold ? 'bold' : 'normal'} ${size}px ${el.fontFamily || 'sans-serif'}, "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.fillStyle = el.color ? this.resolveColorToCss(el.color) : '#14213D';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(text, 0, size * 0.95);
+      const embedded = await page.doc.embedPng(this.base64ToBytes(canvas.toDataURL('image/png')));
+      page.drawImage(embedded, { x, y: y - size * 0.35, width: approxW, height: approxH });
+    } catch {
+      /* nothing else we can do */
     }
   }
 

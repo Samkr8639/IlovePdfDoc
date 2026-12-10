@@ -79,6 +79,9 @@ import { TextPanelComponent } from './components/panels/text-panel/text-panel.co
 import { DrawPanelComponent } from './components/panels/draw-panel/draw-panel.component';
 import { HighlightPanelComponent } from './components/panels/highlight-panel/highlight-panel.component';
 import { WhiteoutPanelComponent } from './components/panels/whiteout-panel/whiteout-panel.component';
+import { RedactPanelComponent } from './components/panels/redact-panel/redact-panel.component';
+import { PdfSourceStyleService } from './services/pdf-source-style.service';
+import { textLineHeightRatio } from './utils/text-layout';
 import { ImagePanelComponent } from './components/panels/image-panel/image-panel.component';
 import { SignPanelComponent } from './components/panels/sign-panel/sign-panel.component';
 import { LinkPanelComponent } from './components/panels/link-panel/link-panel.component';
@@ -114,6 +117,7 @@ if (typeof window !== 'undefined' && pdfjsLib && (pdfjsLib as any).GlobalWorkerO
     DrawPanelComponent,
     HighlightPanelComponent,
     WhiteoutPanelComponent,
+    RedactPanelComponent,
     ImagePanelComponent,
     SignPanelComponent,
     LinkPanelComponent,
@@ -138,6 +142,12 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   private exportService = inject(PdfExportService);
   private ocrService = inject(OcrService);
   private textExtraction = inject(PdfTextExtractionService);
+  private sourceStyles = inject(PdfSourceStyleService);
+
+  /** Line-height ratio shared with export so on-screen layout matches the downloaded file. */
+  lineHeightRatio(el: TextEditElement): number {
+    return textLineHeightRatio(el);
+  }
   private elementOps = inject(ElementOperationsService);
   private ocrWorkflow = inject(OcrWorkflowService);
   private canvasInteraction = inject(CanvasInteractionService);
@@ -1268,6 +1278,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         break;
       case 'whiteout':
         this.addWhiteoutElement(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
+        break;
+      case 'redact':
+        this.addRedactElement(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
         break;
       case 'sign':
         this.addSignatureElement(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
@@ -2714,10 +2727,37 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     });
   }
 
+  addRedactElement(xPt = 100, yPt = 100, targetPageIndex?: number): void {
+    const pageIndex = targetPageIndex !== undefined ? targetPageIndex : this.currentPageIndex();
+    const page = this.pages()[pageIndex] || this.currentPage();
+    if (!page) return;
+
+    const newElement = this.elementOps.createRedactElement(page, { xPt, yPt });
+
+    this.history.execute({
+      description: 'Add Redaction',
+      execute: () => {
+        this.elements.update(list => [...list, newElement]);
+        this.selectedElementId.set(newElement.id);
+        this.activeTool.set('select');
+      },
+      undo: () => {
+        this.elements.update(list => list.filter(e => e.id !== newElement.id));
+        this.selectedElementId.set(null);
+      }
+    });
+  }
+
+  /** True when the selected element is a redaction block (a whiteout with `redact: true`). */
+  isRedactSelected(): boolean {
+    const el = this.selectedElement();
+    return !!el && el.type === 'whiteout' && !!el.redact;
+  }
+
   setWhiteoutColor(color: string): void {
     this.whiteoutColor.set(color);
     const el = this.selectedElement();
-    if (!el || el.type !== 'whiteout') return;
+    if (!el || el.type !== 'whiteout' || el.redact) return;
     const oldColor = el.fillColor;
     if (oldColor === color) return;
     this.history.execute({
@@ -2953,7 +2993,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     } else if (el.type === 'draw') {
       this.drawStrokeWidth.set(el.strokeWidth || 2);
       if (el.strokeColor) this.drawColor.set(el.strokeColor);
-    } else if (el.type === 'whiteout') {
+    } else if (el.type === 'whiteout' && !el.redact) {
       this.whiteoutColor.set(el.fillColor || '#ffffff');
     } else if (el.type === 'link') {
       this.linkUrl.set(el.url || 'https://');
@@ -3592,6 +3632,12 @@ export class EditPdfComponent implements OnInit, OnDestroy {
               }
             }
           }
+          // Exact original font + colour from the content stream (overrides the canvas estimate).
+          await this.sourceStyles.applySourceStyles(
+            this.currentPdfBytes(),
+            page.sourcePageIndex ?? page.pageIndex,
+            pageElements
+          );
           allGeneratedElements.push(...pageElements);
         } catch (pageErr) {
           console.warn(`Could not extract text for page ${page.pageIndex + 1}:`, pageErr);

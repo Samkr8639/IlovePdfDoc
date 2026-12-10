@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { PdfExportService } from './pdf-export.service';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, rgb } from 'pdf-lib';
 import {
   HighlightEditElement,
   SignEditElement,
@@ -260,6 +260,91 @@ describe('PdfExportService', () => {
     // Star was NOT drawn via drawRectangle only; link annotation was normalized and attached
     const annots = pg.node.Annots();
     expect(annots?.size()).toBeGreaterThan(0);
+  });
+
+  describe('true content removal', () => {
+    const hex = (s: string) => Array.from(s, (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+
+    /** Every byte in the file with all streams decompressed, lower-cased. */
+    async function fileHaystack(blob: Blob): Promise<string> {
+      const doc = await PDFDocument.load(await blob.arrayBuffer());
+      let out = '';
+      for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+        if (obj instanceof PDFRawStream) {
+          let bytes: Uint8Array = obj.contents;
+          try {
+            if (obj.dict.has(PDFName.of('Filter'))) bytes = decodePDFRawStream(obj).decode();
+          } catch {
+            /* keep raw */
+          }
+          for (const b of bytes) out += String.fromCharCode(b);
+        } else {
+          out += obj.toString();
+        }
+      }
+      return out.toLowerCase();
+    }
+
+    async function sourcePdf(): Promise<Uint8Array> {
+      const doc = await PDFDocument.create();
+      const page = doc.addPage([600, 800]);
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      page.drawRectangle({ x: 0, y: 600, width: 600, height: 200, color: rgb(0.85, 0.93, 1) });
+      page.drawText('Invoice total: 4,250.00', { x: 50, y: 700, size: 14, font });
+      page.drawText('SSN 123-45-6789', { x: 50, y: 660, size: 14, font });
+      return doc.save();
+    }
+
+    it('redaction blocks permanently remove the text from the exported file', async () => {
+      const redactEl = {
+        id: 'rd-1',
+        pageIndex: 0,
+        type: 'whiteout',
+        redact: true,
+        fillColor: '#000000',
+        xPt: 45,
+        yPt: 655,
+        widthPt: 200,
+        heightPt: 20
+      } as any;
+
+      const blob = await service.exportPdf(await sourcePdf(), [], [redactEl]);
+      const haystack = await fileHaystack(blob);
+      expect(haystack).not.toContain(hex('123-45-6789'));
+      expect(haystack).not.toContain('123-45-6789');
+      expect(haystack).toContain(hex('Invoice total')); // unrelated text untouched
+    });
+
+    it('editing an existing line removes the original glyphs instead of covering them', async () => {
+      const edited = {
+        id: 'pt-1',
+        pageIndex: 0,
+        type: 'text',
+        isPageTextLine: true,
+        isEdited: true,
+        text: 'Invoice total: 5,000.00',
+        originalText: 'Invoice total: 4,250.00',
+        originalLines: [{ text: 'Invoice total: 4,250.00', xPt: 50, yPt: 697, widthPt: 170, heightPt: 14 }],
+        xPt: 50,
+        yPt: 697,
+        widthPt: 170,
+        heightPt: 14,
+        baselineY: 700,
+        fontFamily: 'Helvetica',
+        fontSizePt: 14,
+        color: '#000000'
+      } as any;
+
+      const blob = await service.exportPdf(await sourcePdf(), [], [edited]);
+      const haystack = await fileHaystack(blob);
+      expect(haystack).not.toContain(hex('4,250.00'));
+      expect(haystack).toContain(hex('5,000.00'));
+      expect(haystack).toContain(hex('SSN 123-45-6789'));
+
+      // No white cover rectangle is needed any more, so the light-blue background stays visible:
+      // the only "1 1 1 rg" (white fill) would come from a fallback cover block.
+      expect(haystack).not.toMatch(/\b1 1 1 rg\b/);
+    });
   });
 });
 
