@@ -19,6 +19,32 @@
   </div>
   }
 
+  @if (resumeOffer(); as offer) {
+  <div class="error-banner info-banner" role="status">
+    <div class="error-content session-offer">
+      <span>You have unsaved edits to <strong>{{ offer.fileName }}</strong> ({{ timeAgo(offer.savedAt) }}),
+        kept privately in this browser.</span>
+      <span class="session-offer-actions">
+        <button type="button" class="session-btn primary" (click)="resumeSession()">Continue editing</button>
+        <button type="button" class="session-btn" (click)="discardSavedSession()">Discard</button>
+      </span>
+    </div>
+  </div>
+  }
+
+  @if (restoreOffer(); as offer) {
+  <div class="error-banner info-banner" role="status">
+    <div class="error-content session-offer">
+      <span>We found {{ offer.edits }} earlier edit{{ offer.edits === 1 ? '' : 's' }} to this file
+        ({{ timeAgo(offer.savedAt) }}). Restore them?</span>
+      <span class="session-offer-actions">
+        <button type="button" class="session-btn primary" (click)="restoreEditsForCurrentFile()">Restore</button>
+        <button type="button" class="session-btn" (click)="discardSavedSession()">Start fresh</button>
+      </span>
+    </div>
+  </div>
+  }
+
   <!-- Global Error Banner -->
   @if (errorMessage()) {
   <div class="error-banner" role="alert">
@@ -665,6 +691,9 @@
       </div>
       <!-- Section: Footer Note & CTA -->
       <div class="sidebar-footer-area">
+        @if (lastAutosaveAt()) {
+        <p class="autosave-status" aria-live="polite">Edits autosaved in this browser · {{ timeAgo(lastAutosaveAt()) }}</p>
+        }
         <button type="button" class="btn-save-download" [disabled]="isExporting()" (click)="saveAndDownload()">
           @if (isExporting()) {
           <span>Saving PDF… {{ exportProgress() }}%</span>

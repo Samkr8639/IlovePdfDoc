@@ -8,7 +8,8 @@ import {
   ElementRef,
   ViewChild,
   HostListener,
-  ViewEncapsulation
+  ViewEncapsulation,
+  effect
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -90,6 +91,7 @@ import {
   isPdfEncrypted
 } from '../../core/utils/pdf-decrypt';
 import { PdfPasswordDialogComponent } from './components/pdf-password-dialog/pdf-password-dialog.component';
+import { EditSession, EditSessionStoreService } from './services/edit-session-store.service';
 import { ImagePanelComponent } from './components/panels/image-panel/image-panel.component';
 import { SignPanelComponent } from './components/panels/sign-panel/sign-panel.component';
 import { LinkPanelComponent } from './components/panels/link-panel/link-panel.component';
@@ -478,7 +480,93 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     return this.transform.getPageDisplaySize(page, this.zoom());
   });
 
+  // --- Autosave & recovery -----------------------------------------------------
+
+  private readonly sessionStore = inject(EditSessionStoreService);
+  private currentFileHash = '';
+  /** Page layout right after loading, to detect page operations worth saving. */
+  private originalPagesKey = '';
+  /** A previous session that can be resumed from the start screen. */
+  readonly resumeOffer = signal<{ fileName: string; savedAt: number; edits: number } | null>(null);
+  /** Earlier edits found for the file that was just opened. */
+  readonly restoreOffer = signal<{ savedAt: number; edits: number } | null>(null);
+  /** Time of the last autosave, shown in the toolbar. */
+  readonly lastAutosaveAt = signal<number | null>(null);
+
+  private pagesKey(pages: PageDimensions[]): string {
+    return pages.map(p => `${p.sourcePageIndex ?? p.pageIndex}:${p.rotation}`).join(',');
+  }
+
+  private readonly autosaveEffect = effect(() => {
+    const elements = this.elements();
+    const pages = this.pages();
+    const bytes = this.currentPdfBytes();
+    if (this.viewMode() !== 'editor' || !bytes || !this.currentFileHash) return;
+    // Don't overwrite a session the user hasn't decided about yet.
+    if (this.restoreOffer()) return;
+    const pagesChanged = this.pagesKey(pages) !== this.originalPagesKey;
+    const userEdits = elements.filter(e => !(e as TextEditElement).isPageTextLine || (e as TextEditElement).isEdited);
+    if (userEdits.length === 0 && !pagesChanged) return;
+    const fileName = this.currentFileName();
+    const fileHash = this.currentFileHash;
+    this.sessionStore.scheduleSave(() => {
+      this.lastAutosaveAt.set(Date.now());
+      return { fileName, fileHash, pdfBytes: bytes, pages, elements, savedAt: Date.now() };
+    });
+  });
+
+  private async checkForResumableSession(): Promise<void> {
+    const s = await this.sessionStore.latest();
+    if (s && this.viewMode() !== 'editor') {
+      this.resumeOffer.set({ fileName: s.fileName, savedAt: s.savedAt, edits: s.elements.length });
+    }
+  }
+
+  async resumeSession(): Promise<void> {
+    const s = await this.sessionStore.latest();
+    this.resumeOffer.set(null);
+    if (!s) return;
+    await this.loadPdfBytes(s.pdfBytes, s.fileName);
+    this.applySession(s);
+  }
+
+  restoreEditsForCurrentFile(): void {
+    void this.sessionStore.latest().then(s => {
+      this.restoreOffer.set(null);
+      if (s && s.fileHash === this.currentFileHash) this.applySession(s);
+    });
+  }
+
+  async discardSavedSession(): Promise<void> {
+    this.resumeOffer.set(null);
+    this.restoreOffer.set(null);
+    await this.sessionStore.clear();
+  }
+
+  private applySession(s: EditSession): void {
+    this.pages.set(s.pages);
+    this.elements.set(s.elements);
+    this.history.clear();
+    this.selectedElementId.set(null);
+    this.lastAutosaveAt.set(s.savedAt);
+    void this.generateThumbnails();
+    setTimeout(() => void this.renderAllPages(), 0);
+  }
+
+  /** "2 min ago" style label for saved sessions. */
+  timeAgo(ts: number | null): string {
+    if (!ts) return '';
+    const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 60) return 'just now';
+    const m = Math.round(s / 60);
+    if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} h ago`;
+    return `${Math.round(h / 24)} d ago`;
+  }
+
   ngOnInit(): void {
+    void this.checkForResumableSession();
     this.seo.setSeoData({
       title: 'Edit PDF Online Free - Add Text, Shapes, Signatures & OCR | PDFTailor',
       description:
@@ -677,6 +765,18 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       void Promise.resolve(this.cachedPdfDoc.destroy()).catch(() => undefined);
       this.cachedPdfDoc = null;
     }
+
+    this.currentFileHash = await EditSessionStoreService.hash(pdfBytes);
+    if (loadSeq !== this.pdfLoadSeq) return;
+    this.originalPagesKey = this.pagesKey(pageList);
+    this.resumeOffer.set(null);
+    this.restoreOffer.set(null);
+    this.lastAutosaveAt.set(null);
+    void this.sessionStore.latest().then(s => {
+      if (s && s.fileHash === this.currentFileHash && loadSeq === this.pdfLoadSeq && s.elements.length > 0) {
+        this.restoreOffer.set({ savedAt: s.savedAt, edits: s.elements.length });
+      }
+    });
 
     this.currentPdfBytes.set(pdfBytes);
     this.currentFileName.set(fileName);
@@ -1787,6 +1887,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
   @HostListener('window:beforeunload', ['$event'])
   onBeforeUnload(event: BeforeUnloadEvent): void {
+    // Best effort: persist the latest edits immediately (autosave is otherwise debounced).
+    void this.sessionStore.flush();
     if (this.elements().length > 0 && this.viewMode() === 'editor') {
       event.preventDefault();
       event.returnValue = '';
