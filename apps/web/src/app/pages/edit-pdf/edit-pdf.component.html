@@ -1,4 +1,24 @@
 <div class="tool-page edit-pdf-page">
+  @if (passwordPrompt(); as prompt) {
+  <app-pdf-password-dialog [fileName]="prompt.fileName" [error]="prompt.error" [busy]="prompt.busy"
+    (submitPassword)="submitPdfPassword($event)" (cancel)="cancelPdfPassword()" />
+  }
+
+  @if (protectedFileNotice()) {
+  <div class="error-banner info-banner" role="status">
+    <div class="error-content">
+      <span>{{ protectedFileNotice() }}</span>
+    </div>
+    <button type="button" class="error-dismiss-btn" (click)="protectedFileNotice.set(null)" aria-label="Dismiss notice">
+      <svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+  </div>
+  }
+
   <!-- Global Error Banner -->
   @if (errorMessage()) {
   <div class="error-banner" role="alert">

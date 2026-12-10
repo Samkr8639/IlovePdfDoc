@@ -83,6 +83,13 @@ import { RedactPanelComponent } from './components/panels/redact-panel/redact-pa
 import { PdfSourceStyleService } from './services/pdf-source-style.service';
 import { textLineHeightRatio } from './utils/text-layout';
 import { PageVisibilityTracker, VisibilityChange } from './services/page-visibility-tracker';
+import {
+  PdfPasswordRequiredError,
+  PdfUnsupportedEncryptionError,
+  decryptPdf,
+  isPdfEncrypted
+} from '../../core/utils/pdf-decrypt';
+import { PdfPasswordDialogComponent } from './components/pdf-password-dialog/pdf-password-dialog.component';
 import { ImagePanelComponent } from './components/panels/image-panel/image-panel.component';
 import { SignPanelComponent } from './components/panels/sign-panel/sign-panel.component';
 import { LinkPanelComponent } from './components/panels/link-panel/link-panel.component';
@@ -119,6 +126,7 @@ if (typeof window !== 'undefined' && pdfjsLib && (pdfjsLib as any).GlobalWorkerO
     HighlightPanelComponent,
     WhiteoutPanelComponent,
     RedactPanelComponent,
+    PdfPasswordDialogComponent,
     ImagePanelComponent,
     SignPanelComponent,
     LinkPanelComponent,
@@ -572,10 +580,75 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     try {
       const buffer = await file.arrayBuffer();
       const pdfBytes = new Uint8Array(buffer);
-      await this.loadPdfBytes(pdfBytes, file.name);
+      await this.openPdfBytes(pdfBytes, file.name);
     } catch {
       this.errorMessage.set('Could not load the PDF document. Please verify the file is not corrupted.');
     }
+  }
+
+  // --- Password-protected PDFs ------------------------------------------------
+
+  /** Shown while a protected file waits for its password. */
+  readonly passwordPrompt = signal<{ fileName: string; error: string | null; busy: boolean } | null>(null);
+  /** Info notice after opening a protected file (the download is not password-protected). */
+  readonly protectedFileNotice = signal<string | null>(null);
+  private pendingProtectedFile: { bytes: Uint8Array; fileName: string } | null = null;
+
+  /** Opens a PDF, transparently decrypting protected files (asking for a password if needed). */
+  async openPdfBytes(pdfBytes: Uint8Array, fileName: string): Promise<void> {
+    this.protectedFileNotice.set(null);
+    if (!(await isPdfEncrypted(pdfBytes))) {
+      await this.loadPdfBytes(pdfBytes, fileName);
+      return;
+    }
+    try {
+      // Files restricted only by an owner password ("no editing") open with an empty password.
+      const plain = await decryptPdf(pdfBytes, '');
+      await this.loadPdfBytes(plain, fileName);
+      this.protectedFileNotice.set(
+        'This PDF had editing restrictions. They were removed so you can edit it; the downloaded copy will not be restricted.'
+      );
+    } catch (err) {
+      if (err instanceof PdfPasswordRequiredError) {
+        this.pendingProtectedFile = { bytes: pdfBytes, fileName };
+        this.passwordPrompt.set({ fileName, error: null, busy: false });
+        return;
+      }
+      if (err instanceof PdfUnsupportedEncryptionError) {
+        this.errorMessage.set(err.message);
+        return;
+      }
+      throw err;
+    }
+  }
+
+  async submitPdfPassword(password: string): Promise<void> {
+    const pending = this.pendingProtectedFile;
+    const prompt = this.passwordPrompt();
+    if (!pending || !prompt) return;
+    this.passwordPrompt.set({ ...prompt, busy: true, error: null });
+    try {
+      const plain = await decryptPdf(pending.bytes, password);
+      this.passwordPrompt.set(null);
+      this.pendingProtectedFile = null;
+      await this.loadPdfBytes(plain, pending.fileName);
+      this.protectedFileNotice.set(
+        'Unlocked in your browser. The downloaded copy will not be password-protected — use Protect PDF if you need to lock it again.'
+      );
+    } catch (err) {
+      const message =
+        err instanceof PdfPasswordRequiredError
+          ? 'That password is not correct. Please try again.'
+          : err instanceof Error
+            ? err.message
+            : 'Could not unlock this PDF.';
+      this.passwordPrompt.set({ ...prompt, busy: false, error: message });
+    }
+  }
+
+  cancelPdfPassword(): void {
+    this.passwordPrompt.set(null);
+    this.pendingProtectedFile = null;
   }
 
   async loadPdfBytes(pdfBytes: Uint8Array, fileName: string): Promise<void> {

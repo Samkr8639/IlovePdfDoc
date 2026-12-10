@@ -27,6 +27,11 @@
   animation: slideInToast 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.error-banner.info-banner {
+  border-color: var(--pt-teal-100, #ccebe6);
+  border-left-color: var(--pt-teal-700, #0f766e);
+}
+
 .error-content {
   display: flex;
   align-items: center;
