@@ -139,7 +139,13 @@
         (toggleCollapse)="toggleLeftSidebar()"
         (selectPage)="setPageIndex($event)"
         (rotatePage)="rotatePage($event)"
-        (deletePage)="deletePage($event)" />
+        (deletePage)="deletePage($event)"
+        [busy]="isRestructuring()"
+        (duplicatePage)="duplicatePage($event)"
+        (insertBlank)="insertBlankPage($event)"
+        (insertPdf)="chooseInsertPdf($event)"
+        (addPageNumbers)="addPageNumbers()"
+        (movePage)="movePage($event.from, $event.to)" />
 
       <!-- 2. CENTER CANVAS VIEWPORT (Continuous Smooth Multi-Page Document) -->
       <div class="canvas-viewport-wrapper">

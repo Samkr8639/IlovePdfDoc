@@ -94,6 +94,7 @@ import { PdfPasswordDialogComponent } from './components/pdf-password-dialog/pdf
 import { EditSession, EditSessionStoreService } from './services/edit-session-store.service';
 import { DocumentSearchService, SearchMatch, SearchOptions } from './services/document-search.service';
 import { FindBarComponent } from './components/find-bar/find-bar.component';
+import { PagePlanItem, PageStructureService } from './services/page-structure.service';
 import { ImagePanelComponent } from './components/panels/image-panel/image-panel.component';
 import { SignPanelComponent } from './components/panels/sign-panel/sign-panel.component';
 import { LinkPanelComponent } from './components/panels/link-panel/link-panel.component';
@@ -536,7 +537,13 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   restoreEditsForCurrentFile(): void {
     void this.sessionStore.latest().then(s => {
       this.restoreOffer.set(null);
-      if (s && s.fileHash === this.currentFileHash) this.applySession(s);
+      // The session's own bytes include any structural page changes (inserted/moved pages).
+      if (s && s.fileHash === this.currentFileHash) {
+        void this.swapDocument(s.pdfBytes, s.pages, s.elements).then(() => {
+          this.history.clear();
+          this.lastAutosaveAt.set(s.savedAt);
+        });
+      }
     });
   }
 
@@ -1509,6 +1516,153 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         setTimeout(() => this.renderCurrentPageToCanvas(), 20);
       }
     }
+  }
+
+  // --- Structural page tools (insert / duplicate / import / page numbers) -------------
+
+  private readonly pageStructure = inject(PageStructureService);
+  readonly isRestructuring = signal(false);
+  private insertPdfTarget = 0;
+
+  /** Replaces the working document (bytes, layout, edits) and re-renders, without resetting the editor. */
+  private async swapDocument(bytes: Uint8Array, pages: PageDimensions[], elements: EditElement[]): Promise<void> {
+    const loadSeq = this.pdfLoadSeq;
+    const proxy = await (pdfjsLib as any).getDocument({ data: bytes.slice(0), verbosity: 0, isEvalSupported: false }).promise;
+    if (loadSeq !== this.pdfLoadSeq) return;
+    const old = this.cachedPdfDoc;
+    this.cachedPdfDoc = proxy;
+    if (old && typeof old.destroy === 'function') void Promise.resolve(old.destroy()).catch(() => undefined);
+    this.currentPdfBytes.set(bytes);
+    this.originalPagesKey = this.pagesKey(pages);
+    this.pages.set(pages);
+    this.elements.set(elements);
+    this.selectedElementId.set(null);
+    if (this.currentPageIndex() >= pages.length) this.currentPageIndex.set(Math.max(0, pages.length - 1));
+    this.renderedKeys.clear();
+    this.visibility.reset();
+    this.searchCache.clear();
+    void this.generateThumbnails();
+    setTimeout(() => void this.renderAllPages(), 0);
+  }
+
+  /** Runs a structural change as one undoable command. */
+  private async restructure(description: string, plan: PagePlanItem[], focusIndex?: number): Promise<void> {
+    const bytes = this.currentPdfBytes();
+    if (!bytes || this.isRestructuring()) return;
+    this.isRestructuring.set(true);
+    try {
+      const before = { bytes, pages: this.pages(), elements: this.elements() };
+      const after = await this.pageStructure.apply(bytes, before.pages, before.elements, plan);
+      this.history.execute({
+        description,
+        execute: () => void this.swapDocument(after.bytes, after.pages, after.elements),
+        undo: () => void this.swapDocument(before.bytes, before.pages, before.elements)
+      });
+      if (focusIndex !== undefined) setTimeout(() => this.scrollToPage(focusIndex), 150);
+    } catch (err) {
+      console.error('Page operation failed:', err);
+      this.errorMessage.set('That page operation could not be completed.');
+    } finally {
+      this.isRestructuring.set(false);
+    }
+  }
+
+  insertBlankPage(afterIndex = this.currentPageIndex()): void {
+    const ref = this.pages()[afterIndex] ?? this.pages()[0];
+    const swap = (ref?.rotation ?? 0) % 180 !== 0;
+    const widthPt = ref ? (swap ? ref.heightPt : ref.widthPt) : 595;
+    const heightPt = ref ? (swap ? ref.widthPt : ref.heightPt) : 842;
+    void this.restructure(
+      'Insert Blank Page',
+      PageStructureService.planWithInsert(this.pages().length, afterIndex + 1, [{ kind: 'blank', widthPt, heightPt }]),
+      afterIndex + 1
+    );
+  }
+
+  duplicatePage(index = this.currentPageIndex()): void {
+    void this.restructure(
+      'Duplicate Page',
+      PageStructureService.planWithInsert(this.pages().length, index + 1, [{ kind: 'existing', displayIndex: index, copyEdits: true }]),
+      index + 1
+    );
+  }
+
+  /** Moves a page to a new position (used by thumbnail drag & drop and move buttons). */
+  movePage(from: number, to: number): void {
+    const n = this.pages().length;
+    if (from === to || from < 0 || to < 0 || from >= n || to >= n) return;
+    const order = Array.from({ length: n }, (_, i) => i);
+    const [moved] = order.splice(from, 1);
+    order.splice(to, 0, moved);
+    void this.restructure('Move Page', order.map(i => ({ kind: 'existing' as const, displayIndex: i })), to);
+  }
+
+  /** Opens a file picker to insert another PDF after the given page. */
+  chooseInsertPdf(afterIndex = this.currentPageIndex()): void {
+    this.insertPdfTarget = afterIndex + 1;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pdf,application/pdf';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (file) void this.insertPdfFile(file, this.insertPdfTarget);
+    };
+    input.click();
+  }
+
+  async insertPdfFile(file: File, at: number): Promise<void> {
+    try {
+      let bytes: Uint8Array = new Uint8Array(await file.arrayBuffer());
+      if (await isPdfEncrypted(bytes)) {
+        try {
+          bytes = await decryptPdf(bytes, '');
+        } catch {
+          this.errorMessage.set(`"${file.name}" is password-protected. Open and unlock it first, then insert it.`);
+          return;
+        }
+      }
+      const other = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+      const items: PagePlanItem[] = other.getPageIndices().map(i => ({ kind: 'external', doc: other, pageIndex: i }));
+      await this.restructure(
+        `Insert ${items.length} Page${items.length === 1 ? '' : 's'} from ${file.name}`,
+        PageStructureService.planWithInsert(this.pages().length, at, items),
+        at
+      );
+    } catch (err) {
+      console.error('Insert PDF failed:', err);
+      this.errorMessage.set(`Could not insert "${file.name}". Please check it is a valid PDF.`);
+    }
+  }
+
+  /** Adds editable "Page N of M" text boxes at the bottom centre of every page (one undo step). */
+  addPageNumbers(format: 'n' | 'n-of-m' = 'n-of-m'): void {
+    const total = this.pages().length;
+    const added: TextEditElement[] = this.pages().map((p, i) => {
+      const swap = (p.rotation || 0) % 180 !== 0;
+      const w = swap ? p.heightPt : p.widthPt;
+      const text = format === 'n' ? `${i + 1}` : `Page ${i + 1} of ${total}`;
+      const boxW = 120;
+      return {
+        id: `pgnum-${i}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        pageIndex: i,
+        type: 'text',
+        xPt: (w - boxW) / 2,
+        yPt: 18,
+        widthPt: boxW,
+        heightPt: 16,
+        text,
+        fontFamily: 'Arial',
+        fontSizePt: 10,
+        color: '#4B5563',
+        align: 'center'
+      } as TextEditElement;
+    });
+    const ids = new Set(added.map(e => e.id));
+    this.history.execute({
+      description: 'Add Page Numbers',
+      execute: () => this.elements.update(list => [...list, ...added]),
+      undo: () => this.elements.update(list => list.filter(e => !ids.has(e.id)))
+    });
   }
 
   rotatePage(pageIndex: number): void {
