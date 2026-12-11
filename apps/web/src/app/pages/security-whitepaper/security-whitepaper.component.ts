@@ -49,9 +49,9 @@ export class SecurityWhitepaperComponent implements OnInit {
     {
       badge: 'Model A · Primary Architecture',
       badgeClass: 'pill-green',
-      title: 'Client-Side WebAssembly Sandbox',
+      title: 'Client-Side Browser Sandbox',
       scope: 'Merge, Split, Rotate, Compress, Organize, Protect, Unlock',
-      executionEnvironment: 'Local browser thread memory (HTML5 / WebAssembly / pdf-lib)',
+      executionEnvironment: 'Local browser thread memory (HTML5 / JavaScript / pdf-lib)',
       networkTransmission: '0 bytes of document content leave the client machine',
       storagePersistence: '0 seconds. No external storage or server logging',
       lifecycle: 'Instantly cleared when browser tab or worker terminates'
@@ -84,7 +84,7 @@ export class SecurityWhitepaperComponent implements OnInit {
     {
       step: '03',
       phase: 'Document Processing',
-      clientBehavior: 'Operations execute locally via pdf-lib WebAssembly modules. CPU and memory utilization are isolated to user browser tab.',
+      clientBehavior: 'Operations execute locally via pdf-lib JavaScript modules. CPU and memory utilization are isolated to user browser tab.',
       serverBehavior: 'Server parses text streams via pdf-parse/docx inside volatile memory buffers. Document contents are never indexed or fed into AI models.'
     },
     {
@@ -182,12 +182,12 @@ export class SecurityWhitepaperComponent implements OnInit {
   ngOnInit(): void {
     this.seo.setSeoData({
       title: 'Security Architecture & Document Processing Whitepaper — PDFTailor',
-      description: 'Review the technical security whitepaper for PDFTailor. Explore our client-side WebAssembly execution, volatile RAM conversion buffers, and threat mitigations.',
+      description: 'Review the technical security whitepaper for PDFTailor. Explore our in-browser execution, volatile RAM conversion buffers, and threat mitigations.',
       keywords: [
         'pdftailor security whitepaper',
         'pdf security architecture',
         'document processing security',
-        'client-side webassembly pdf',
+        'client-side pdf',
         'volatile ram conversion',
         'pdf privacy controls',
         'threat model pdf'

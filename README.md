@@ -7,7 +7,7 @@
 
 ## 🌟 Highlights & Key Features
 
-- **🔒 100% In-Browser Privacy**: Core tools (Merge, Split, Rotate, JPG to PDF) process documents directly inside your browser memory using WebAssembly & `pdf-lib`. Your files never leave your device.
+- **🔒 100% In-Browser Privacy**: Core tools (Merge, Split, Rotate, JPG to PDF) process documents directly inside your browser memory using JavaScript (`pdf-lib`). Your files never leave your device.
 - **⚡ Zero Network Lag**: Instant execution with no upload or download buffering for client-side operations.
 - **💎 High-Credibility SaaS UX**: Polished, responsive design system built with Angular 22, modern signals, custom dropzones, visual file reordering, and micro-interactions.
 - **🔍 SEO & Discoverability**: Dedicated, search-optimized landing pages with structured data, FAQ schemas, canonical links, and OpenGraph metadata.

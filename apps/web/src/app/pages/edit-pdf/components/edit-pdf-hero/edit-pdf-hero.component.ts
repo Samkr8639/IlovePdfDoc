@@ -82,7 +82,7 @@ import { UploadRejectionEvent, getToolUploadLimits } from '../../../../core/util
             <h3 class="feature-title">100% In-Browser Privacy</h3>
             <p class="feature-desc">
               Your PDF documents stay on your device. Client-side editing runs directly inside your browser memory using
-              WebAssembly.
+              JavaScript.
             </p>
           </div>
 
@@ -176,7 +176,7 @@ import { UploadRejectionEvent, getToolUploadLimits } from '../../../../core/util
             <div class="faq-card">
               <h4 class="faq-q">Are my files uploaded to your servers when editing?</h4>
               <p class="faq-a">
-                No. PDF editing runs completely client-side in your browser memory using WebAssembly. Your files are never
+                No. PDF editing runs completely client-side in your browser memory using JavaScript. Your files are never
                 uploaded to any remote server during editing.
               </p>
             </div>

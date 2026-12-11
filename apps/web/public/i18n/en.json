@@ -14,7 +14,7 @@
     "TITLE_HIGHLIGHT": "tailor PDFs",
     "TITLE_SUFFIX": "in one place",
     "SUBTITLE": "Merge, split, compress, convert, edit, watermark, and sign documents. Core tools run in browser memory; complex conversions use encrypted ephemeral runtimes with zero sign-up.",
-    "BADGE_CLIENT_SIDE": "Browser-First WASM",
+    "BADGE_CLIENT_SIDE": "Browser-First",
     "BADGE_ZERO_STORAGE": "Ephemeral Auto-Cleanup",
     "BADGE_NO_LIMITS": "Per-Tool Size Limits",
     "BADGE_FREE": "Zero Sign-Up Needed",
@@ -80,11 +80,11 @@
   "MEDIA": {
     "SOON_BADGE": "Coming Soon",
     "TITLE": "Image tailoring made simple with PDFTailor Media",
-    "DESC": "Crop, resize, compress, and convert PNG, JPG, and SVG assets into vector PDFs with lossless quality. All running in WebAssembly with zero permanent cloud storage.",
+    "DESC": "Crop, resize, compress, and convert PNG, JPG, and SVG assets into vector PDFs with lossless quality. All running in your browser with zero permanent cloud storage.",
     "CTA_SOON": "Coming Soon"
   },
   "FOOTER": {
-    "TAGLINE": "Calm, studio-grade PDF tailoring tools built for practical document privacy — in-browser WASM and ephemeral conversions.",
+    "TAGLINE": "Calm, studio-grade PDF tailoring tools built for practical document privacy — in-browser processing and ephemeral conversions.",
     "ZERO_RETENTION": "No Permanent Storage",
     "TLS_ENCRYPTED": "End-to-End TLS Encrypted",
     "COL_PRODUCT": "Product",

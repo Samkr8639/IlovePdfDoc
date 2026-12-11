@@ -4,7 +4,7 @@
 **PaperFlow** is an open-source, production-grade PDF productivity platform built with a **hybrid processing architecture**. 
 
 Key Architectural Principles:
-1. **Local-First Privacy**: File operations that can be performed in the client (Merge, Split, Rotate, Extract, Reorder, Remove, Image-to-PDF) execute directly in the browser via WebAssembly/pure JavaScript (`pdf-lib`, `pdfjs-dist`). Files never leave the user's machine unless server execution is strictly required.
+1. **Local-First Privacy**: File operations that can be performed in the client (Merge, Split, Rotate, Extract, Reorder, Remove, Image-to-PDF) execute directly in the browser using JavaScript (`pdf-lib`, `pdfjs-dist`). Files never leave the user's machine unless server execution is strictly required.
 2. **Hybrid Execution Boundary**: Operations requiring native tooling or heavier compute (compression, OCR, complex format conversions) route to an isolated Node.js/TypeScript backend service.
 3. **Budget & Zero-Cost Infrastructure**: ₹0 initial cost. No commercial APIs, no credit card-gated services, no mock APIs. Uses standard Node.js LTS, Angular, and open-source libraries.
 4. **Modularity & Monorepo Structure**: Clear workspace boundaries separating frontend (`apps/web`), backend API (`apps/api`), and shared contracts (`packages/contracts`).

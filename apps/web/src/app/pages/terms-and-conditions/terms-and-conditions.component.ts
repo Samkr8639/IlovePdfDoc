@@ -34,7 +34,7 @@ export class TermsAndConditionsComponent implements OnInit {
   readonly serviceSpecs: ServiceSpecRow[] = [
     {
       category: 'In-Browser PDF Operations',
-      boundary: 'Local browser RAM sandbox (WebAssembly/pdf-lib)',
+      boundary: 'Local browser RAM sandbox (JavaScript/pdf-lib)',
       legalBasis: 'User-directed local processing; zero data transmission to external servers',
       userProtection: '100% private execution; zero persistent disk writes or network exposure'
     },

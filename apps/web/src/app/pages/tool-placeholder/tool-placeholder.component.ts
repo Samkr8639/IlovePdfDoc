@@ -452,7 +452,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         },
         {
           title: '100% In-Browser Privacy',
-          description: 'Zero data transfer across the internet. Operates strictly in device memory using WebAssembly.',
+          description: 'Zero data transfer across the internet. Operates strictly in device memory using JavaScript.',
           bgColor: '#ecfdf5',
           iconColor: '#059669',
           iconPath: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'
@@ -492,7 +492,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
       },
       {
         title: 'High-Performance Engine',
-        description: 'Powered by modern WebAssembly and native web streams for instantaneous document processing.',
+        description: 'Powered by modern JavaScript and native web streams for instantaneous document processing.',
         bgColor: '#ecfdf5',
         iconColor: '#059669',
         iconPath: 'M13 10V3L4 14h7v7l9-11h-7z'
@@ -522,7 +522,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         },
         {
           question: 'Are my confidential documents uploaded to any remote server?',
-          answer: 'Never. PDFTailor processes your documents 100% inside your browser memory using WebAssembly. Your files are never uploaded.'
+          answer: 'Never. PDFTailor processes your documents 100% inside your browser memory using JavaScript. Your files are never uploaded.'
         },
         {
           question: 'Which compression level should I choose?',
@@ -555,7 +555,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
       },
       {
         question: 'Do you store copies of my files?',
-        answer: 'No. Browser tools run strictly on your computer using in-browser WebAssembly, while server-assisted tools (such as PDF to Word) process files in ephemeral memory and automatically delete them within 10 minutes. No files are ever saved permanently.'
+        answer: 'No. Browser tools run strictly on your computer using in-browser JavaScript, while server-assisted tools (such as PDF to Word) process files in ephemeral memory and automatically delete them within 10 minutes. No files are ever saved permanently.'
       },
       {
         question: 'Can I use this tool on mobile or tablet devices?',

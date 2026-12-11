@@ -1,6 +1,6 @@
 # PDFTailor - Online PDF Converter & Document Tools
 
-> Fast, private, and secure online PDF toolkit. PDFTailor runs core operations directly inside the user's browser using WebAssembly and processes conversions in volatile ephemeral memory with zero server file retention.
+> Fast, private, and secure online PDF toolkit. PDFTailor runs core operations directly inside the user's browser using JavaScript and processes conversions in volatile ephemeral memory with zero server file retention.
 
 ## Available Tools
 
@@ -21,7 +21,7 @@
 
 ## Privacy & Security Architecture
 
-- **Client-Side Execution**: Browser-native tools (Merge, Split, Compress) execute 100% locally on the client machine via WebAssembly. User files are never uploaded to any remote server.
+- **Client-Side Execution**: Browser-native tools (Merge, Split, Compress) execute 100% locally on the client machine using JavaScript. User files are never uploaded to any remote server.
 - **Ephemeral Server-Assisted Conversions**: Server-assisted tools (Word to PDF, PDF to Office formats) stream documents over TLS into volatile isolated containers and permanently purge all temporary artifacts immediately upon conversion completion.
 - **Zero Document Retention**: PDFTailor retains zero user documents, logs no sensitive document text, and enforces strict zero-retention policies.
 

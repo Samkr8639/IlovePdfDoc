@@ -80,7 +80,7 @@
   "MEDIA": {
     "SOON_BADGE": "PrÃ³ximamente",
     "TITLE": "EdiciÃ³n de imÃ¡genes simplificada con PDFTailor Media",
-    "DESC": "Recorta, redimensiona, comprime y convierte PNG, JPG y SVG a PDFs vectoriales sin pÃ©rdida. Ejecutado en WebAssembly sin almacenamiento en la nube.",
+    "DESC": "Recorta, redimensiona, comprime y convierte PNG, JPG y SVG a PDFs vectoriales sin pÃ©rdida. Ejecutado en tu navegador sin almacenamiento en la nube.",
     "CTA_SOON": "PrÃ³ximamente"
   },
   "FOOTER": {

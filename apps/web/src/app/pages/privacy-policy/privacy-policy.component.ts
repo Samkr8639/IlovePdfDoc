@@ -136,7 +136,7 @@ export class PrivacyPolicyComponent implements OnInit {
   ngOnInit(): void {
     this.seo.setSeoData({
       title: 'Privacy Policy — PDFTailor Document Processing & Data Protection',
-      description: 'Read the PDFTailor Privacy Policy. Learn how our client-side WebAssembly architecture and ephemeral conversion pipelines protect your files and personal data.',
+      description: 'Read the PDFTailor Privacy Policy. Learn how our in-browser processing and ephemeral conversion pipelines protect your files and personal data.',
       keywords: [
         'pdftailor privacy policy',
         'document privacy',

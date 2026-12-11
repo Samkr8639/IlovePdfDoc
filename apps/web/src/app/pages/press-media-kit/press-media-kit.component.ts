@@ -49,10 +49,10 @@ export class PressMediaKitComponent implements OnInit {
   };
 
   readonly shortBoilerplate = 
-    `PDFTailor is a privacy-first web document processing platform providing fast, browser-based PDF utilities. Built with modern WebAssembly and minimal server footprint, PDFTailor empowers users to merge, split, compress, and convert documents without forced accounts, file retention, or invasive ad-tracking networks.`;
+    `PDFTailor is a privacy-first web document processing platform providing fast, browser-based PDF utilities. Built with modern web technology and minimal server footprint, PDFTailor empowers users to merge, split, compress, and convert documents without forced accounts, file retention, or invasive ad-tracking networks.`;
 
   readonly extendedBoilerplate = 
-    `PDFTailor is a bespoke web-based document platform engineered for privacy, speed, and usability. By executing supported file manipulations directly inside the user's browser sandbox via WebAssembly and limiting complex conversions to ephemeral, RAM-only processing without permanent disk storage, PDFTailor sets a new standard for document utility confidentiality. The platform provides specialized PDF workflows—including conversion, page extraction, password encryption, and compression—free of mandatory account signups and third-party advertising trackers.`;
+    `PDFTailor is a bespoke web-based document platform engineered for privacy, speed, and usability. By executing supported file manipulations directly inside the user's browser sandbox and limiting complex conversions to ephemeral, RAM-only processing without permanent disk storage, PDFTailor sets a new standard for document utility confidentiality. The platform provides specialized PDF workflows—including conversion, page extraction, password encryption, and compression—free of mandatory account signups and third-party advertising trackers.`;
 
   readonly colorTokens: ColorToken[] = [
     {
@@ -176,7 +176,7 @@ export class PressMediaKitComponent implements OnInit {
   readonly confirmedFacts = [
     {
       title: 'Browser-Local Execution',
-      detail: 'Core PDF manipulations (merging, splitting, page rotation) run directly inside client WebAssembly, requiring zero cloud upload.'
+      detail: 'Core PDF manipulations (merging, splitting, page rotation) run directly inside the browser, requiring zero cloud upload.'
     },
     {
       title: 'Ephemeral Cloud Architecture',

@@ -109,10 +109,10 @@ All CSS variables are defined inside `:root` in [`apps/web/src/styles.css`](../a
     1. **Left Lockup:** Original monochrome Ink `PDFTailor` SVG wordmark (`/pdftailor-logo.svg`).
     2. **Center Segmented Nav Tray:** Warm Taupe (`#f5f3f1`) `9999px` pill container with 4 concise items: `Merge PDF`, `Split PDF`, `Compress PDF`, and `All PDF Tools` (`Inter 13.5px/500`).
     3. **Right Minimal Search Pill & Mobile Drawer Trigger:** Compact `158px -> 248px` focus-expanding pill (`height: 36px`, hairline `#ebe8e4`, subtle sheen hover, soft elevation focus ring without heavy black stroke, rotating idle placeholder + tactile `/` keycap) opening a sleek `356px` `20px`-radius GSAP-animated command palette (`QUICK JUMP · POPULAR` header, custom thin scrollbar, top 6 live defaults, and `↑↓ · ↵ · Esc` shortcut footer), plus circular hamburger button triggering the responsive mobile navigation popover on `<= 1024px`.
-  - **Bento Mega-Menu (`All PDF Tools`):** Detached `24px` showcase popover pairing an Obsidian Ink (`#0d0c0b`) **Client-Side WASM Spotlight** card (`100% Private Document Suite` + workflow chain) with 5 evenly balanced tool columns (`grid-template-columns: repeat(5, minmax(0, 1fr))` on desktop, `3` columns on compact screens) using original monochrome Lucide stroke SVG icon plates (`10px`) and `Live`/`Soon` pills.
+  - **Bento Mega-Menu (`All PDF Tools`):** Detached `24px` showcase popover pairing an Obsidian Ink (`#0d0c0b`) **In-Browser Spotlight** card (`100% Private Document Suite` + workflow chain) with 5 evenly balanced tool columns (`grid-template-columns: repeat(5, minmax(0, 1fr))` on desktop, `3` columns on compact screens) using original monochrome Lucide stroke SVG icon plates (`10px`) and `Live`/`Soon` pills.
   - **Navbar Scroll Progress Indicator:** Integrated `2px` `#000000` Ink stroke anchored cleanly inside the navbar tracking page scroll progress (`0% -> 100%`) via GSAP `ScrollTrigger` (`scrub: true`).
 - **Mobile Navigation Popover (`<= 1024px`):** Clean floating frosted Eggshell card (`border-radius: 20px`) inside `<app-header>` containing primary tool links, collapsible conversion grid, and privacy/security quick links (`data-lenis-prevent` scrollable).
-- **Statement Editorial Footer (`app-footer`, inspired by `footer.design`):** Full-width Obsidian Ink (`#0d0c0b`) surface contrasting cleanly against the light Eggshell/Warm Taupe page canvas, separated into hairline-divided (`#24221f`) zones: top brand manifesto + live `"In-Browser WASM Engine · Operational"` pulse chip + Trust pills + inverted Eggshell CTA pill; fluid multi-column directory grid with `Geist Mono` uppercase headings; utility strip (26-language upward flyout selector, UTF-8 `©` copyright, social icon pills); and a monumental edge-to-edge cropped `PDFTailor` wordmark along the bottom baseline.
+- **Statement Editorial Footer (`app-footer`, inspired by `footer.design`):** Full-width Obsidian Ink (`#0d0c0b`) surface contrasting cleanly against the light Eggshell/Warm Taupe page canvas, separated into hairline-divided (`#24221f`) zones: top brand manifesto + live `"In-Browser Engine · Operational"` pulse chip + Trust pills + inverted Eggshell CTA pill; fluid multi-column directory grid with `Geist Mono` uppercase headings; utility strip (26-language upward flyout selector, UTF-8 `©` copyright, social icon pills); and a monumental edge-to-edge cropped `PDFTailor` wordmark along the bottom baseline.
 
 ---
 
@@ -177,7 +177,7 @@ All CSS variables are defined inside `:root` in [`apps/web/src/styles.css`](../a
 
 - Restrained, factual, studio-grade technical tone.
 - Every primary tool button clearly states the output action (`Merge PDF`, `Split PDF`, `Compress PDF`, `Sign PDF`, `Apply Watermark`, `Save & Download`, `Convert to ...`).
-- All privacy statements accurately reflect client-side WebAssembly execution vs. ephemeral RAM-only conversion endpoints.
+- All privacy statements accurately reflect in-browser JavaScript execution vs. ephemeral RAM-only conversion endpoints.
 
 ---
 

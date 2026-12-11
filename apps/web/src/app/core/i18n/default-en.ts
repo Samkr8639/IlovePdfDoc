@@ -80,7 +80,7 @@ export const DEFAULT_EN_TRANSLATIONS: Record<string, any> = {
     "MEDIA":  {
                   "SOON_BADGE":  "Coming Soon",
                   "TITLE":  "Image tailoring made simple with PDFTailor Media",
-                  "DESC":  "Crop, resize, compress, and convert PNG, JPG, and SVG assets into vector PDFs with lossless quality. All running in WebAssembly with zero permanent cloud storage.",
+                  "DESC":  "Crop, resize, compress, and convert PNG, JPG, and SVG assets into vector PDFs with lossless quality. All running in your browser with zero permanent cloud storage.",
                   "CTA_SOON":  "Coming Soon"
               },
     "FOOTER":  {

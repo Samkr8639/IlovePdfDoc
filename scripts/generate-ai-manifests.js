@@ -26,7 +26,7 @@ if (!fs.existsSync(wellKnownDir)) {
 // 1. Generate llms.txt (Standard format: H1, blockquote, markdown links, privacy details)
 const llmsContent = `# PDFTailor - Online PDF Converter & Document Tools
 
-> Fast, private, and secure online PDF toolkit. PDFTailor runs core operations directly inside the user's browser using WebAssembly and processes conversions in volatile ephemeral memory with zero server file retention.
+> Fast, private, and secure online PDF toolkit. PDFTailor runs core operations directly inside the user's browser using JavaScript and processes conversions in volatile ephemeral memory with zero server file retention.
 
 ## Available Tools
 
@@ -34,7 +34,7 @@ ${availableTools.map(tool => `- [${tool.name}](${BASE_URL}${tool.route}): ${tool
 
 ## Privacy & Security Architecture
 
-- **Client-Side Execution**: Browser-native tools (Merge, Split, Compress) execute 100% locally on the client machine via WebAssembly. User files are never uploaded to any remote server.
+- **Client-Side Execution**: Browser-native tools (Merge, Split, Compress) execute 100% locally on the client machine using JavaScript. User files are never uploaded to any remote server.
 - **Ephemeral Server-Assisted Conversions**: Server-assisted tools (Word to PDF, PDF to Office formats) stream documents over TLS into volatile isolated containers and permanently purge all temporary artifacts immediately upon conversion completion.
 - **Zero Document Retention**: PDFTailor retains zero user documents, logs no sensitive document text, and enforces strict zero-retention policies.
 
@@ -58,7 +58,7 @@ ${availableTools.map(tool => `### ${tool.name}
 - **URL**: ${BASE_URL}${tool.route}
 - **Identifier**: urn:air:pdftailor:tools:${tool.id}
 - **Category**: ${tool.category}
-- **Processing Mode**: ${tool.processingMode === 'browser' ? '100% Client-Side (Browser WebAssembly)' : 'Ephemeral Secure Server Conversion'}
+- **Processing Mode**: ${tool.processingMode === 'browser' ? '100% Client-Side (In Your Browser)' : 'Ephemeral Secure Server Conversion'}
 - **Accepted File Types**: ${tool.acceptedFileTypes.join(', ')}
 - **Max Files Allowed**: ${tool.maxFiles}
 - **Max File Size**: ${(tool.maxFileSizeBytes / (1024 * 1024)).toFixed(0)} MB

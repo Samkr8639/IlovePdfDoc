@@ -8,7 +8,7 @@
 - **URL**: https://pdftailor.com/merge-pdf
 - **Identifier**: urn:air:pdftailor:tools:merge-pdf
 - **Category**: organize
-- **Processing Mode**: 100% Client-Side (Browser WebAssembly)
+- **Processing Mode**: 100% Client-Side (In Your Browser)
 - **Accepted File Types**: .pdf, application/pdf
 - **Max Files Allowed**: 30
 - **Max File Size**: 50 MB
@@ -18,7 +18,7 @@
 - **URL**: https://pdftailor.com/split-pdf
 - **Identifier**: urn:air:pdftailor:tools:split-pdf
 - **Category**: organize
-- **Processing Mode**: 100% Client-Side (Browser WebAssembly)
+- **Processing Mode**: 100% Client-Side (In Your Browser)
 - **Accepted File Types**: .pdf, application/pdf
 - **Max Files Allowed**: 1
 - **Max File Size**: 50 MB
@@ -108,7 +108,7 @@
 - **URL**: https://pdftailor.com/pdf-to-jpg
 - **Identifier**: urn:air:pdftailor:tools:pdf-to-jpg
 - **Category**: convert
-- **Processing Mode**: 100% Client-Side (Browser WebAssembly)
+- **Processing Mode**: 100% Client-Side (In Your Browser)
 - **Accepted File Types**: .pdf, application/pdf
 - **Max Files Allowed**: 10
 - **Max File Size**: 200 MB
@@ -118,7 +118,7 @@
 - **URL**: https://pdftailor.com/jpg-to-pdf
 - **Identifier**: urn:air:pdftailor:tools:jpg-to-pdf
 - **Category**: convert
-- **Processing Mode**: 100% Client-Side (Browser WebAssembly)
+- **Processing Mode**: 100% Client-Side (In Your Browser)
 - **Accepted File Types**: .jpg, .jpeg, .png, .webp, .bmp, image/jpeg, image/png, image/webp, image/bmp
 - **Max Files Allowed**: 300
 - **Max File Size**: 50 MB
@@ -128,7 +128,7 @@
 - **URL**: https://pdftailor.com/sign-pdf
 - **Identifier**: urn:air:pdftailor:tools:sign-pdf
 - **Category**: security
-- **Processing Mode**: 100% Client-Side (Browser WebAssembly)
+- **Processing Mode**: 100% Client-Side (In Your Browser)
 - **Accepted File Types**: .pdf, application/pdf
 - **Max Files Allowed**: 1
 - **Max File Size**: 100 MB
@@ -138,7 +138,7 @@
 - **URL**: https://pdftailor.com/watermark-pdf
 - **Identifier**: urn:air:pdftailor:tools:watermark-pdf
 - **Category**: edit
-- **Processing Mode**: 100% Client-Side (Browser WebAssembly)
+- **Processing Mode**: 100% Client-Side (In Your Browser)
 - **Accepted File Types**: .pdf, application/pdf
 - **Max Files Allowed**: 10
 - **Max File Size**: 100 MB

@@ -47,7 +47,7 @@ export class GdprComplianceComponent implements OnInit {
       title: 'Site Visit & Tool Selection',
       actor: 'User Web Browser',
       description: 'The user accesses PDFTailor and selects a document tool (e.g., Merge, Split, Compress, or PDF to Word).',
-      technicalReality: 'Static WebAssembly binaries and UI scripts are downloaded to the browser cache. No tracking pixels or profiling cookies are dispatched.'
+      technicalReality: 'Static scripts and UI assets are downloaded to the browser cache. No tracking pixels or profiling cookies are dispatched.'
     },
     {
       number: '02',
@@ -61,7 +61,7 @@ export class GdprComplianceComponent implements OnInit {
       title: 'Execution & Processing',
       actor: 'Client Engine or Transient API',
       description: 'The document operation is performed according to the specific tool architecture.',
-      technicalReality: 'Core tools process 100% locally in-browser via pdf-lib/WebAssembly. PDF-to-Word uses TLS 1.3 streaming to ephemeral volatile server RAM.'
+      technicalReality: 'Core tools process 100% locally in-browser via pdf-lib (JavaScript). PDF-to-Word uses TLS 1.3 streaming to ephemeral volatile server RAM.'
     },
     {
       number: '04',
@@ -89,7 +89,7 @@ export class GdprComplianceComponent implements OnInit {
       article: 'Art. 5(1)(c)',
       name: 'Data Minimisation',
       plainEnglish: 'Personal data must be adequate, relevant, and limited to what is strictly necessary in relation to the purposes for which they are processed.',
-      implementationApproach: 'By running processing inside the browser via WebAssembly whenever technically feasible, our systems avoid collecting document payloads altogether.'
+      implementationApproach: 'By running processing inside the browser whenever technically feasible, our systems avoid collecting document payloads altogether.'
     },
     {
       article: 'Art. 5(1)(d)',
@@ -177,7 +177,7 @@ export class GdprComplianceComponent implements OnInit {
     },
     {
       domain: 'Document Memory Boundary',
-      mechanism: 'Client-Side WebAssembly Sandbox',
+      mechanism: 'Client-Side Browser Sandbox',
       status: 'Active for Core Tools',
       verificationNotes: 'Merge, Split, Rotate, Compress, Protect, and Unlock execute inside browser memory (RAM) using pdf-lib. Zero document bytes uploaded.'
     },

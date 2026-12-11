@@ -44,7 +44,7 @@ export class AboutUsComponent implements OnInit {
   readonly faqs: FaqItem[] = [
     {
       question: 'Are my files uploaded to your servers when I merge, split, or compress PDFs?',
-      answer: 'No. Core document utilities—including Merge PDF, Split PDF, Compress PDF, Rotate, and Organize—execute entirely inside your browser using WebAssembly and client-side JavaScript. Your files are read into local memory and processed on your device’s CPU. No document data is transmitted across the internet.'
+      answer: 'No. Core document utilities—including Merge PDF, Split PDF, Compress PDF, Rotate, and Organize—execute entirely inside your browser using client-side JavaScript. Your files are read into local memory and processed on your device’s CPU. No document data is transmitted across the internet.'
     },
     {
       question: 'How do server-assisted tools like PDF to Word handle document privacy?',
@@ -56,7 +56,7 @@ export class AboutUsComponent implements OnInit {
     },
     {
       question: 'Does PDFTailor work across desktop, tablet, and mobile devices?',
-      answer: 'Yes. Because PDFTailor is built entirely on modern web standards (HTML5, WebAssembly, and Canvas APIs), it works uniformly across Google Chrome, Apple Safari, Mozilla Firefox, and Microsoft Edge on macOS, Windows, Linux, iOS, and Android without requiring software downloads or browser extensions.'
+      answer: 'Yes. Because PDFTailor is built entirely on modern web standards (HTML5, JavaScript, and Canvas APIs), it works uniformly across Google Chrome, Apple Safari, Mozilla Firefox, and Microsoft Edge on macOS, Windows, Linux, iOS, and Android without requiring software downloads or browser extensions.'
     },
     {
       question: 'Why does PDFTailor offer 26+ languages?',
@@ -68,7 +68,7 @@ export class AboutUsComponent implements OnInit {
     {
       category: 'Core Document Utilities',
       tools: 'Merge, Split, Rotate, Organize, Compress',
-      executionEngine: 'In-browser sandbox (WebAssembly & JS)',
+      executionEngine: 'In-browser sandbox (JavaScript)',
       networkTransfer: 'Zero bytes uploaded (100% local)',
       retention: '0 seconds (flushed when tab closes)'
     },
@@ -125,14 +125,14 @@ export class AboutUsComponent implements OnInit {
   ngOnInit(): void {
     this.seo.setSeoData({
       title: 'About PDFTailor — Straightforward, Privacy-First Document Tools',
-      description: 'PDFTailor provides straightforward, browser-first PDF utilities. Learn how our client-side WebAssembly architecture and ephemeral processing keep your documents private.',
+      description: 'PDFTailor provides straightforward, browser-first PDF utilities. Learn how our in-browser processing and ephemeral processing keep your documents private.',
       keywords: [
         'about pdftailor',
         'browser pdf tools',
         'client-side pdf processing',
         'private pdf tools',
         'pdf security and privacy',
-        'webassembly pdf'
+        'in-browser pdf'
       ],
       canonical: 'https://pdftailor.in/about-us',
       faqs: this.faqs
