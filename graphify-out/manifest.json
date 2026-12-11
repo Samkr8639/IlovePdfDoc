@@ -996,9 +996,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/components/panels/ocr-panel/ocr-panel.component.ts": {
-    "mtime": 1796797787.507454,
-    "seen": 1796797847.3616884,
-    "ast_hash": "42442228a865c35ef10b383b356e9778",
+    "mtime": 1796991491.8921182,
+    "seen": 1796991590.8111315,
+    "ast_hash": "e46d60e483e1d2ade2012693ac474c6e",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/components/panels/selection-panel/selection-panel.component.ts": {
@@ -1014,9 +1014,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/components/panels/sign-panel/sign-panel.component.ts": {
-    "mtime": 1796797787.3320735,
-    "seen": 1796797847.361692,
-    "ast_hash": "78addb20a2392df8b777f954ebeee44e",
+    "mtime": 1796991509.634277,
+    "seen": 1796991590.8111446,
+    "ast_hash": "9439507a617ea88f5e89517c93343ed1",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/components/panels/text-panel/text-panel.component.ts": {
@@ -1062,15 +1062,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/edit-pdf.component.spec.ts": {
-    "mtime": 1796968516.934074,
-    "seen": 1796968551.3256478,
-    "ast_hash": "8a68ab92a0ee8c0cc9e3919596766bcd",
+    "mtime": 1796992315.325877,
+    "seen": 1796992576.6895945,
+    "ast_hash": "bf780a17d43f3c06113840451fc441ef",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/edit-pdf.component.ts": {
-    "mtime": 1796991067.067732,
-    "seen": 1796991182.9763443,
-    "ast_hash": "5598dc0cb11eeae1444911ef0923eed8",
+    "mtime": 1796992315.364657,
+    "seen": 1796992576.689596,
+    "ast_hash": "233c00edff51e0170ccab32d68f745fc",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/models/document-model.ts": {
@@ -1718,9 +1718,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/edit-pdf/edit-pdf.component.html": {
-    "mtime": 1796991067.068731,
-    "seen": 1796991182.9765928,
-    "ast_hash": "d24eb556b8090953366a1875840343fc",
+    "mtime": 1796992315.3218787,
+    "seen": 1796992576.689829,
+    "ast_hash": "cdde536fd96eb258303157bffaa2577b",
     "semantic_hash": ""
   },
   "apps/web/src/app/pages/excel-to-pdf/excel-to-pdf.component.html": {
@@ -3215,6 +3215,96 @@
     "mtime": 1796991021.204565,
     "seen": 1796991182.9764307,
     "ast_hash": "30a87184fd1620f4978347aa2d82be96",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/element.controller.ts": {
+    "mtime": 1796992315.304876,
+    "seen": 1796992576.6895754,
+    "ast_hash": "091accb3f903ce1b6602ecbc7fc3b59f",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/file.controller.ts": {
+    "mtime": 1796992315.2848756,
+    "seen": 1796992576.689577,
+    "ast_hash": "1429335f1b287f80359903a532b69e5d",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/form.controller.ts": {
+    "mtime": 1796992315.306875,
+    "seen": 1796992576.6895785,
+    "ast_hash": "34775ef32d05899b41e792921ebda465",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/image.controller.ts": {
+    "mtime": 1796992315.287876,
+    "seen": 1796992576.6895795,
+    "ast_hash": "f7fdaa580a3db7e2c270599e55c85fc8",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/keyboard.controller.ts": {
+    "mtime": 1796992315.3158758,
+    "seen": 1796992576.6895804,
+    "ast_hash": "731ab84eec0424e94b9c0b24a0d6ae6f",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/page-operations.controller.ts": {
+    "mtime": 1796992315.2918756,
+    "seen": 1796992576.6895826,
+    "ast_hash": "35871c3db551edf0ac1ae31a13a5049b",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/page-painting.controller.ts": {
+    "mtime": 1796992315.286875,
+    "seen": 1796992576.6895835,
+    "ast_hash": "58f22758b86d223d6706d6e21caf024c",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/pointer.controller.ts": {
+    "mtime": 1796992315.2988746,
+    "seen": 1796992576.689585,
+    "ast_hash": "429df468bd54092791b6b7625a2c2e2e",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/selection.controller.ts": {
+    "mtime": 1796992315.3098755,
+    "seen": 1796992576.6895857,
+    "ast_hash": "4753eaaacf157a1af76470be4587ea6a",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/session.controller.ts": {
+    "mtime": 1796992315.2793577,
+    "seen": 1796992576.6895866,
+    "ast_hash": "0e1fb461b743d4ca63444f565349b648",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/shape.controller.ts": {
+    "mtime": 1796992315.301876,
+    "seen": 1796992576.6895876,
+    "ast_hash": "fe71f70fd12461a866c71cee5866bfdc",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/stroke.controller.ts": {
+    "mtime": 1796992315.3008766,
+    "seen": 1796992576.6895888,
+    "ast_hash": "4dff8254287355d97c2752d4943f8431",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/text-layer.controller.ts": {
+    "mtime": 1796992315.3964095,
+    "seen": 1796992576.6895895,
+    "ast_hash": "441f5a515c2f1ed9eff08af124003b39",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/text-style.controller.ts": {
+    "mtime": 1796992315.3128765,
+    "seen": 1796992576.6895907,
+    "ast_hash": "33fa2cc2efb84a69c880649f31d06b1c",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/pages/edit-pdf/controllers/viewport.controller.ts": {
+    "mtime": 1796992315.2898753,
+    "seen": 1796992576.689592,
+    "ast_hash": "4d86085b331d8b865e3205d1b8b6d358",
     "semantic_hash": ""
   },
   "package-lock.json": {
