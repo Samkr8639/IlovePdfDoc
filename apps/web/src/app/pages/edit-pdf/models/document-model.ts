@@ -9,6 +9,7 @@ export type EditToolType =
   | 'redact'
   | 'sign'
   | 'link'
+  | 'note'
   | 'ocr';
 
 export type AreaDragMode = 'copy' | 'cut';
@@ -33,6 +34,7 @@ export type ElementType =
   | 'whiteout'
   | 'sign'
   | 'link'
+  | 'note'
   | 'ocr-layer';
 
 export interface BaseEditElement {
@@ -166,6 +168,12 @@ export interface LinkEditElement extends BaseEditElement {
   url: string;
 }
 
+/** Sticky note; exported as a standard PDF text annotation. */
+export interface NoteEditElement extends BaseEditElement {
+  type: 'note';
+  text: string;
+}
+
 export interface OcrWordItem {
   text: string;
   bbox: [number, number, number, number];
@@ -197,6 +205,7 @@ export type EditElement =
   | WhiteoutEditElement
   | SignEditElement
   | LinkEditElement
+  | NoteEditElement
   | OcrTextLayerElement;
 
 export interface AreaSelectionState {

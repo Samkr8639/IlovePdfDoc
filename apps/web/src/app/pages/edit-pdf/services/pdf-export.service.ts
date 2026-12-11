@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { PDFDocument, rgb, StandardFonts, PDFPage, Color, PDFString, degrees } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts, PDFPage, Color, PDFHexString, PDFString, degrees } from 'pdf-lib';
 import { COMPLEX_SCRIPT, ExportFontResolver, FontLoader, TextFace, defaultFontLoader } from './pdf-export-fonts';
 import { textLineHeightRatio } from '../utils/text-layout';
 import { normalizeSafeLinkUrl } from '../utils/rich-text-sanitizer';
@@ -14,6 +14,7 @@ import {
   WhiteoutEditElement,
   SignEditElement,
   LinkEditElement,
+  NoteEditElement,
   OcrTextLayerElement
 } from '../models/document-model';
 import {
@@ -176,6 +177,9 @@ export class PdfExportService {
               }
               break;
             }
+            case 'note':
+              this.addNoteAnnotation(page, el as NoteEditElement);
+              break;
           }
         } catch (elErr) {
           console.warn(`Error rendering element ${el.id} (${el.type}) on export:`, elErr);
@@ -1138,6 +1142,20 @@ export class PdfExportService {
     } catch (e) {
       console.warn('Failed to add PDF link annotation:', e);
     }
+  }
+
+  private addNoteAnnotation(page: PDFPage, note: NoteEditElement): void {
+    const context = page.doc.context;
+    const annot = context.obj({
+      Type: 'Annot',
+      Subtype: 'Text',
+      Rect: [note.xPt, note.yPt, note.xPt + note.widthPt, note.yPt + note.heightPt],
+      Contents: PDFHexString.fromText(note.text),
+      Name: 'Comment',
+      C: [0.98, 0.8, 0.08],
+      F: 28 // Print, NoZoom, NoRotate
+    });
+    page.node.addAnnot(context.register(annot));
   }
 
   /**

@@ -174,6 +174,20 @@ import { EditToolType } from '../../models/document-model';
           <span class="tool-tile-name">Link</span>
         </button>
 
+        <button
+          type="button"
+          class="tool-tile"
+          [class.active]="activeTool() === 'note'"
+          [attr.aria-pressed]="activeTool() === 'note'"
+          aria-label="Sticky note tool"
+          (click)="selectTool.emit('note')">
+          <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          <span class="tool-tile-name">Note</span>
+        </button>
+
         <!-- 10. OCR (Make text editable) -->
         <button
           type="button"

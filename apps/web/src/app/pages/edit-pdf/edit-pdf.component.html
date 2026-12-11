@@ -467,6 +467,20 @@
               </div>
               }
 
+              @if (el.type === 'note') {
+              <div class="canvas-element note-element" [class.selected]="selectedIds().has(el.id)"
+                [attr.title]="el.text || 'Empty note'" role="button" tabindex="0" aria-label="Sticky note"
+                [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
+                [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
+                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)"
+                (keydown.enter)="selectElement(el, $event)">
+                <svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+              </div>
+              }
+
               @if (el.type === 'link') {
               <div class="canvas-element link-element" [class.selected]="selectedIds().has(el.id)"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
@@ -681,6 +695,15 @@
             (linkUrlChange)="setLinkUrl($event)"
             (placeLink)="addLinkElement(100, 100)"
             (openLink)="openSelectedLink()"
+            (duplicate)="duplicateSelectedElement()"
+            (bringForward)="bringToFront()"
+            (delete)="deleteSelectedElement()" />
+        } @else if (activeTool() === 'note' || selectedElement()?.type === 'note') {
+          <app-note-panel
+            [text]="selectedNoteText()"
+            (textChange)="setNoteText($event)"
+            (editEnd)="endNoteEdit()"
+            (addNote)="addNoteElement()"
             (duplicate)="duplicateSelectedElement()"
             (bringForward)="bringToFront()"
             (delete)="deleteSelectedElement()" />

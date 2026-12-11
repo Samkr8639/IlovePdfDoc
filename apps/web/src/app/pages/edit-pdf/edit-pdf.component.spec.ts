@@ -1348,4 +1348,20 @@ describe('EditPdfComponent Integration Tests', () => {
       expect(component.elements().map(e => e.xPt)).toEqual([10, 60, 90]);
     });
   });
+
+  describe('Sticky notes', () => {
+    it('adds a note and undoes a whole typing session in one step', () => {
+      component.pages.set([{ pageIndex: 0, widthPt: 600, heightPt: 800, rotation: 0 }]);
+      component.elements.set([]);
+      component.addNoteElement(50, 700, 0);
+      component.setNoteText('H');
+      component.setNoteText('Hi');
+      expect(component.selectedNoteText()).toBe('Hi');
+      component.history.undo();
+      expect(component.selectedElement()).toBeTruthy();
+      expect((component.elements()[0] as any).text).toBe('');
+      component.history.redo();
+      expect((component.elements()[0] as any).text).toBe('Hi');
+    });
+  });
 });

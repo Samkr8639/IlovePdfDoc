@@ -1664,6 +1664,20 @@
   text-decoration: underline;
 }
 
+/* Sticky note marker: document ink, matches the exported annotation colour */
+.note-element {
+  background: #facc14;
+  color: #000000;
+  border-radius: var(--pt-radius-xs);
+  padding: 2px;
+  cursor: pointer;
+}
+
+.note-element.selected {
+  outline: 2px solid #000000;
+  outline-offset: 2px;
+}
+
 /* Bottom Floating Capsule Navigation & Zoom */
 .bottom-floating-bar {
   position: absolute;

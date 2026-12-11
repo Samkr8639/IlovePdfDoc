@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { PdfExportService } from './pdf-export.service';
-import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, rgb } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, rgb, PDFDict, PDFHexString } from 'pdf-lib';
 import {
   HighlightEditElement,
   SignEditElement,
@@ -173,6 +173,23 @@ describe('PdfExportService', () => {
     expect(resultBlob).toBeTruthy();
     expect(resultBlob.type).toBe('application/pdf');
     expect(resultBlob.size).toBeGreaterThan(0);
+  });
+
+  it('exports sticky notes as PDF text annotations', async () => {
+    const testDoc = await PDFDocument.create();
+    testDoc.addPage([600, 800]);
+    const note = { id: 'n1', pageIndex: 0, type: 'note', xPt: 50, yPt: 700, widthPt: 20, heightPt: 20, text: 'Check ₹ total' };
+
+    const blob = await service.exportPdf(
+      await testDoc.save(),
+      [{ pageIndex: 0, widthPt: 600, heightPt: 800, rotation: 0 }],
+      [note as any]
+    );
+
+    const out = await PDFDocument.load(await blob.arrayBuffer());
+    const annot = out.getPage(0).node.Annots()!.lookup(0, PDFDict);
+    expect(annot.get(PDFName.of('Subtype'))).toBe(PDFName.of('Text'));
+    expect((annot.get(PDFName.of('Contents')) as PDFHexString).decodeText()).toBe('Check ₹ total');
   });
 
   it('should export PDF with custom polygon shapes', async () => {

@@ -99,6 +99,7 @@ import { PagePlanItem, PageStructureService } from './services/page-structure.se
 import { ImagePanelComponent } from './components/panels/image-panel/image-panel.component';
 import { SignPanelComponent } from './components/panels/sign-panel/sign-panel.component';
 import { LinkPanelComponent } from './components/panels/link-panel/link-panel.component';
+import { NotePanelComponent } from './components/panels/note-panel/note-panel.component';
 import { OcrPanelComponent } from './components/panels/ocr-panel/ocr-panel.component';
 import { ElementInfoPanelComponent } from './components/panels/element-info-panel/element-info-panel.component';
 import { AreaSelectionService } from './services/area-selection.service';
@@ -137,6 +138,7 @@ if (typeof window !== 'undefined' && pdfjsLib && (pdfjsLib as any).GlobalWorkerO
     ImagePanelComponent,
     SignPanelComponent,
     LinkPanelComponent,
+    NotePanelComponent,
     OcrPanelComponent,
     ElementInfoPanelComponent,
     SelectionOverlayComponent,
@@ -1876,6 +1878,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       case 'link':
         this.addLinkElement(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
         break;
+      case 'note':
+        this.addNoteElement(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
+        break;
     }
   }
 
@@ -3407,6 +3412,62 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       execute: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, url: normalized } : e))),
       undo: () => this.elements.update(list => list.map(e => (e.id === el.id ? { ...e, url: oldUrl } : e)))
     });
+  }
+
+  /** Text of the selected note, or null when no note is selected. */
+  readonly selectedNoteText = computed(() => {
+    const el = this.selectedElement();
+    return el?.type === 'note' ? el.text : null;
+  });
+
+  /** Undo step for the typing currently in progress, so one edit is one step. */
+  private noteEdit: { id: string; text: string } | null = null;
+
+  addNoteElement(xPt?: number, yPt?: number, targetPageIndex?: number): void {
+    const pageIndex = targetPageIndex ?? this.currentPageIndex();
+    const page = this.pages()[pageIndex] || this.currentPage();
+    if (!page) return;
+    const note = this.elementOps.createNoteElement(page, {
+      xPt: xPt ?? 100,
+      yPt: yPt ?? page.heightPt - 100
+    });
+    this.history.execute({
+      description: 'Add Note',
+      execute: () => {
+        this.elements.update(list => [...list, note]);
+        this.selectedElementId.set(note.id);
+      },
+      undo: () => {
+        this.elements.update(list => list.filter(e => e.id !== note.id));
+        this.selectedElementId.set(null);
+      }
+    });
+  }
+
+  setNoteText(text: string): void {
+    const el = this.selectedElement();
+    if (!el || el.type !== 'note' || el.text === text) return;
+    const id = el.id;
+    const apply = (value: string) =>
+      this.elements.update(list => list.map(e => (e.id === id ? { ...e, text: value } : e)));
+    // Keep extending the current step unless the note changed some other way (e.g. undo).
+    if (this.noteEdit?.id === id && this.noteEdit.text === el.text) {
+      this.noteEdit.text = text;
+      apply(text);
+      return;
+    }
+    const before = el.text;
+    const edit = { id, text };
+    this.noteEdit = edit;
+    this.history.execute({
+      description: 'Edit Note',
+      execute: () => apply(edit.text),
+      undo: () => apply(before)
+    });
+  }
+
+  endNoteEdit(): void {
+    this.noteEdit = null;
   }
 
   openSelectedLink(): void {

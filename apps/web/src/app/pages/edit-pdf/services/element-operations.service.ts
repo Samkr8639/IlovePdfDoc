@@ -4,6 +4,7 @@ import {
   HighlightEditElement,
   ImageEditElement,
   LinkEditElement,
+  NoteEditElement,
   PageDimensions,
   ShapeEditElement,
   SignEditElement,
@@ -218,6 +219,21 @@ export class ElementOperationsService {
       widthPt: 180,
       heightPt: 30,
       url: params.url
+    };
+  }
+
+  /** Places a note icon whose top-left corner is at the given point. */
+  createNoteElement(page: PageDimensions, params: { xPt: number; yPt: number }): NoteEditElement {
+    const size = 20;
+    return {
+      id: `note-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      pageIndex: page.pageIndex,
+      type: 'note',
+      xPt: params.xPt,
+      yPt: params.yPt - size,
+      widthPt: size,
+      heightPt: size,
+      text: ''
     };
   }
 
