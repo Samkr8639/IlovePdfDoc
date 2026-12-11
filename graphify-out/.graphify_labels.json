@@ -1,7 +1,5 @@
 {
   "0": "pdf.worker.min.mjs",
-  "6": "shadow",
-  "16": "PartialEvaluator",
   "67": "FontInfo",
   "82": "ToolPlaceholderComponent",
   "87": "Builder",
@@ -15,10 +13,8 @@
   "122": "typescript",
   "135": "SingleIntersector",
   "141": "compilerOptions",
-  "154": "UploadConsentDialogComponent",
   "174": "CookieSettingsComponent",
   "181": "MetadataParser",
-  "184": "PrivacyPolicyComponent",
   "207": "custom-environment.js",
   "221": "angular-cli",
   "253": "jest.config.js"
