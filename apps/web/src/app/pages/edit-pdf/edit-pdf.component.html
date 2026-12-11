@@ -309,7 +309,7 @@
                 @for (el of getElementsByPage(i); track el.id) {
                 @if (el.type === 'text') {
                 @if (editorMode() === 'edit' || !el.isPageTextLine || el.isEdited) {
-                <div class="canvas-element text-element" [class.selected]="selectedElementId() === el.id"
+                <div class="canvas-element text-element" [class.selected]="selectedIds().has(el.id)"
                   [class.page-text-line]="el.isPageTextLine" [class.is-ocr-line]="el.isOcrLine"
                   [class.single-line]="!(el.originalText || el.text || '').includes('\n')"
                   [class.in-edit-mode]="editorMode() === 'edit'" [class.is-user-edited]="el.isEdited"
@@ -348,7 +348,7 @@
               }
 
               @if (el.type === 'whiteout') {
-              <div class="canvas-element whiteout-element" [class.selected]="selectedElementId() === el.id"
+              <div class="canvas-element whiteout-element" [class.selected]="selectedIds().has(el.id)"
                 [class.redact-element]="el.redact" [attr.title]="el.redact ? 'Redaction: content under this box is permanently removed on download' : null"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
@@ -360,7 +360,7 @@
               }
 
               @if (el.type === 'shape') {
-              <div class="canvas-element shape-element" [class.selected]="selectedElementId() === el.id"
+              <div class="canvas-element shape-element" [class.selected]="selectedIds().has(el.id)"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
@@ -412,7 +412,7 @@
               }
 
               @if (el.type === 'highlight') {
-              <div class="canvas-element highlight-element" [class.selected]="selectedElementId() === el.id"
+              <div class="canvas-element highlight-element" [class.selected]="selectedIds().has(el.id)"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
@@ -423,7 +423,7 @@
               }
 
               @if (el.type === 'draw') {
-              <div class="canvas-element draw-element-wrap" [class.selected]="selectedElementId() === el.id"
+              <div class="canvas-element draw-element-wrap" [class.selected]="selectedIds().has(el.id)"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
@@ -439,7 +439,7 @@
               }
 
               @if (el.type === 'sign') {
-              <div class="canvas-element sign-element" [class.selected]="selectedElementId() === el.id"
+              <div class="canvas-element sign-element" [class.selected]="selectedIds().has(el.id)"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
@@ -457,7 +457,7 @@
               }
 
               @if (el.type === 'image') {
-              <div class="canvas-element image-element" [class.selected]="selectedElementId() === el.id"
+              <div class="canvas-element image-element" [class.selected]="selectedIds().has(el.id)"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
@@ -468,7 +468,7 @@
               }
 
               @if (el.type === 'link') {
-              <div class="canvas-element link-element" [class.selected]="selectedElementId() === el.id"
+              <div class="canvas-element link-element" [class.selected]="selectedIds().has(el.id)"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
@@ -550,7 +550,25 @@
 
       <!-- Section: PROPERTIES (Contextual for every tool) -->
       <div class="sidebar-section properties-section">
-        @if (activeTool() === 'shapes' || (selectedElement() && selectedElement()?.type === 'shape')) {
+        @if (selectedIds().size > 1) {
+          <div class="section-badge-title">{{ selectedIds().size }} SELECTED</div>
+          <div class="property-panel-card">
+            <p class="property-tip">Drag any selected item to move them together. Shift-click adds or removes items.</p>
+            <div class="element-action-buttons">
+              <button type="button" class="el-action-btn" (click)="alignSelection('left')">Left</button>
+              <button type="button" class="el-action-btn" (click)="alignSelection('center')">Center</button>
+              <button type="button" class="el-action-btn" (click)="alignSelection('right')">Right</button>
+            </div>
+            <div class="element-action-buttons">
+              <button type="button" class="el-action-btn" (click)="alignSelection('top')">Top</button>
+              <button type="button" class="el-action-btn" (click)="alignSelection('middle')">Middle</button>
+              <button type="button" class="el-action-btn" (click)="alignSelection('bottom')">Bottom</button>
+            </div>
+            <div class="element-action-buttons">
+              <button type="button" class="el-action-btn danger" (click)="deleteSelection()">Delete</button>
+            </div>
+          </div>
+        } @else if (activeTool() === 'shapes' || (selectedElement() && selectedElement()?.type === 'shape')) {
           <app-shape-panel
             [shapeType]="shapeType()"
             [strokeColor]="strokeColor()"

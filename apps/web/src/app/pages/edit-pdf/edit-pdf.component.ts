@@ -83,6 +83,7 @@ import { WhiteoutPanelComponent } from './components/panels/whiteout-panel/white
 import { RedactPanelComponent } from './components/panels/redact-panel/redact-panel.component';
 import { PdfSourceStyleService } from './services/pdf-source-style.service';
 import { textLineHeightRatio } from './utils/text-layout';
+import { AlignMode, alignElements, deleteElements, shiftElements } from './utils/multi-select';
 import { PageVisibilityTracker, VisibilityChange } from './services/page-visibility-tracker';
 import {
   PdfPasswordRequiredError,
@@ -1775,12 +1776,15 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.isLeftSidebarCollapsed.update(v => !v);
   }
 
+  private dragStartBaseline: number | undefined;
+
   private cancelInFlightCanvasGestures(): void {
     if (this.isDrawingActive()) {
       this.isDrawingActive.set(false);
       this.activeDrawingPath.set('');
       this.freehandDrawing.cancelDrawing();
     }
+    this.finishGroupDrag();
     if (this.isHighlighting) {
       this.isHighlighting = false;
       this.liveHighlightRect.set(null);
@@ -1886,6 +1890,18 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       this.handleRotateMove(event);
       return;
     }
+    if (this.groupDrag) {
+      const drag = this.groupDrag;
+      const primary = drag.before.find(e => e.id === drag.id);
+      const page = this.pages().find(p => p.pageIndex === primary?.pageIndex);
+      if (!page) return;
+      const dxScreen = event.clientX - this.dragStartMouse.x;
+      const dyScreen = event.clientY - this.dragStartMouse.y;
+      if (Math.abs(dxScreen) < 3 && Math.abs(dyScreen) < 3) return;
+      const moved = this.canvasInteraction.calculateDragMove(dxScreen, dyScreen, this.zoom(), drag, page);
+      this.elements.set(shiftElements(drag.before, this.selectedIds(), moved.xPt - drag.xPt, moved.yPt - drag.yPt));
+      return;
+    }
     if (this.isDraggingElement && this.draggedElementId) {
       const draggedEl = this.elements().find(e => e.id === this.draggedElementId);
       const page = draggedEl
@@ -1926,6 +1942,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
                 yPt: pt.yPt + dyFromStart
               }))
             };
+          }
+          if (e.type === 'text' && this.dragStartBaseline !== undefined) {
+            return { ...e, xPt: moved.xPt, yPt: moved.yPt, baselineY: this.dragStartBaseline + dyFromStart };
           }
           return { ...e, xPt: moved.xPt, yPt: moved.yPt };
         })
@@ -1998,6 +2017,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       const startPos = { ...this.dragStartElementPos };
       const startDrawPts = this.dragStartDrawPoints ? this.dragStartDrawPoints.map(p => ({ ...p })) : null;
       const startPageIndex = this.dragStartPageIndex;
+      const startBaseline = this.dragStartBaseline;
 
       this.isDraggingElement = false;
       this.draggedElementId = null;
@@ -2086,6 +2106,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
                   pageIndex: targetPageIndex,
                   xPt: finalX,
                   yPt: finalY,
+                  ...(e.type === 'text' && startBaseline !== undefined ? { baselineY: startBaseline + finalY - startPos.yPt } : {}),
                   ...(e.type === 'text' && (e as TextEditElement).isPageTextLine ? { isEdited: true } : {})
                 };
               })
@@ -2100,6 +2121,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
                 if (e.id !== draggedId) return e;
                 if (e.type === 'draw' && startDrawPts) {
                   return { ...e, pageIndex: startPageIndex, xPt: startPos.xPt, yPt: startPos.yPt, points: startDrawPts };
+                }
+                if (e.type === 'text' && startBaseline !== undefined) {
+                  return { ...e, pageIndex: startPageIndex, xPt: startPos.xPt, yPt: startPos.yPt, baselineY: startBaseline };
                 }
                 return { ...e, pageIndex: startPageIndex, xPt: startPos.xPt, yPt: startPos.yPt };
               })
@@ -2335,6 +2359,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   onCanvasMouseUp(): void {
+    this.finishGroupDrag();
     if (this.areaSelectionService.marquee()) {
       const m = this.areaSelectionService.marquee();
       if (m) {
@@ -2565,10 +2590,21 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     if (this.activeTool() !== 'select') return;
     if (this.editorMode() === 'annotate' && (el as TextEditElement).isPageTextLine) return;
     event.stopPropagation();
+    if (this.isToggleClick(event)) {
+      event.preventDefault();
+      this.toggleSelection(el);
+      return;
+    }
+    this.dragStartMouse = { x: event.clientX, y: event.clientY };
+    if (this.selectedIds().size > 1 && this.selectedIds().has(el.id)) {
+      event.preventDefault();
+      this.groupDrag = { id: el.id, before: this.elements(), xPt: el.xPt, yPt: el.yPt };
+      return;
+    }
     this.selectElement(el, event);
     this.isDraggingElement = true;
     this.draggedElementId = el.id;
-    this.dragStartMouse = { x: event.clientX, y: event.clientY };
+    this.dragStartBaseline = el.type === 'text' ? el.baselineY : undefined;
     this.dragStartElementPos = { xPt: el.xPt, yPt: el.yPt };
     this.dragStartDrawPoints = el.type === 'draw' ? el.points.map(p => ({ ...p })) : null;
     this.dragStartPageIndex = el.pageIndex ?? this.currentPageIndex();
@@ -2714,6 +2750,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
   onTextareaMouseDown(event: MouseEvent, el: EditElement): void {
     event.stopPropagation();
+    if (this.activeTool() === 'select' && this.isToggleClick(event)) {
+      event.preventDefault();
+      this.toggleSelection(el);
+      return;
+    }
     this.selectElement(el, event);
   }
 
@@ -3514,10 +3555,105 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     }
   }
 
+  // --- Multi-select ------------------------------------------------------------
+
+  /** Valid only while its primary is still the selected element, so other selects reset it. */
+  private readonly multiGroup = signal<{ primary: string; ids: string[] } | null>(null);
+  private groupDrag: { id: string; before: EditElement[]; xPt: number; yPt: number } | null = null;
+
+  readonly selectedIds = computed<ReadonlySet<string>>(() => {
+    const primary = this.selectedElementId();
+    const group = this.multiGroup();
+    if (!primary) return new Set<string>();
+    if (!group || group.primary !== primary) return new Set([primary]);
+    const existing = new Set(this.elements().map(e => e.id));
+    return new Set(group.ids.filter(id => existing.has(id)));
+  });
+
+  private setSelection(ids: string[]): void {
+    const primary = ids[ids.length - 1] ?? null;
+    this.multiGroup.set(primary && ids.length > 1 ? { primary, ids } : null);
+    this.selectedElementId.set(primary);
+  }
+
+  private isToggleClick(event?: Event): boolean {
+    const e = event as MouseEvent | undefined;
+    return !!e && (!!e.shiftKey || !!e.ctrlKey || !!e.metaKey);
+  }
+
+  toggleSelection(el: EditElement): void {
+    const ids = [...this.selectedIds()];
+    this.setSelection(ids.includes(el.id) ? ids.filter(id => id !== el.id) : [...ids, el.id]);
+    this.currentPageIndex.set(el.pageIndex);
+  }
+
+  selectAllOnPage(): void {
+    const page = this.currentPageIndex();
+    this.selectTool('select');
+    this.activeTool.set('select');
+    this.setSelection(
+      this.elements()
+        .filter(e => e.pageIndex === page && (this.editorMode() === 'edit' || !(e as TextEditElement).isPageTextLine))
+        .map(e => e.id)
+    );
+  }
+
+  /** Applies a whole-document element change as one undo step. */
+  private commitElements(description: string, before: EditElement[], after: EditElement[]): void {
+    this.history.execute({
+      description,
+      execute: () => {
+        this.elements.set(after);
+        void this.renderAllPages();
+      },
+      undo: () => {
+        this.elements.set(before);
+        void this.renderAllPages();
+      }
+    });
+  }
+
+  alignSelection(mode: AlignMode): void {
+    const before = this.elements();
+    this.commitElements('Align Elements', before, alignElements(before, this.selectedIds(), mode));
+  }
+
+  deleteSelection(): void {
+    if (this.selectedIds().size < 2) {
+      this.deleteSelectedElement();
+      return;
+    }
+    const before = this.elements();
+    this.commitElements('Delete Elements', before, deleteElements(before, this.selectedIds()));
+    this.setSelection([]);
+  }
+
+  private nudgeSelection(dx: number, dy: number): void {
+    const before = this.elements();
+    this.commitElements('Move Elements', before, shiftElements(before, this.selectedIds(), dx, dy));
+  }
+
+  private finishGroupDrag(): void {
+    const drag = this.groupDrag;
+    if (!drag) return;
+    this.groupDrag = null;
+    const after = this.elements();
+    if (after === drag.before) {
+      // A plain click on a group member narrows the selection to it.
+      this.setSelection([drag.id]);
+    } else {
+      this.commitElements('Move Elements', drag.before, after);
+    }
+  }
+
   selectElement(el: EditElement, event?: Event): void {
     if (this.activeTool() !== 'select') return;
     if (this.editorMode() === 'annotate' && (el as TextEditElement).isPageTextLine) return;
     event?.stopPropagation();
+    // Shift/Ctrl clicks are handled on mousedown; members of a group keep the group.
+    if (this.isToggleClick(event)) return;
+    if (this.selectedIds().size > 1 && this.selectedIds().has(el.id)) return;
+    this.multiGroup.set(null);
     if (el.pageIndex !== undefined && el.pageIndex !== this.currentPageIndex()) {
       this.currentPageIndex.set(el.pageIndex);
     }
@@ -4627,6 +4763,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         Boolean(target.closest?.('.canvas-text-area')));
 
     const keyLower = event.key.toLowerCase();
+    if ((event.metaKey || event.ctrlKey) && keyLower === 'a' && !isEditingText && this.viewMode() === 'editor') {
+      event.preventDefault();
+      this.selectAllOnPage();
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && keyLower === 'f' && this.viewMode() === 'editor') {
       event.preventDefault();
       this.openFind();
@@ -4677,7 +4818,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           this.deleteAreaSelection();
         } else if (this.selectedElementId()) {
           event.preventDefault();
-          this.deleteSelectedElement();
+          this.deleteSelection();
         }
       }
     } else if (event.key === 'Escape') {
@@ -4768,6 +4909,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
         if (this.areaSelectionService.hasSelection()) {
           this.areaSelectionService.nudge(dx, dy, this.currentPage()!);
+        } else if (this.selectedIds().size > 1) {
+          this.nudgeSelection(dx, dy);
         } else if (this.selectedElementId()) {
           this.nudgeSelectedElement(dx, dy);
         }

@@ -1320,4 +1320,32 @@ describe('EditPdfComponent Integration Tests', () => {
       expect(moved.points).toEqual([{ xPt: 30, yPt: 30 }, { xPt: 70, yPt: 60 }]);
     });
   });
+
+  describe('Multi-select', () => {
+    const box = (id: string, xPt: number) =>
+      ({ id, pageIndex: 0, type: 'whiteout', xPt, yPt: 10, widthPt: 20, heightPt: 10, fillColor: '#fff' }) as any;
+
+    beforeEach(() => {
+      component.activeTool.set('select');
+      component.elements.set([box('a', 10), box('b', 60), box('c', 90)]);
+      component.selectElement(component.elements()[0]);
+      component.toggleSelection(component.elements()[1]);
+    });
+
+    it('toggles items and resets when another element is selected elsewhere', () => {
+      expect([...component.selectedIds()]).toEqual(['a', 'b']);
+      component.selectedElementId.set('c');
+      expect([...component.selectedIds()]).toEqual(['c']);
+    });
+
+    it('aligns and deletes the group as single undo steps', () => {
+      component.alignSelection('left');
+      expect(component.elements().map(e => e.xPt)).toEqual([10, 10, 90]);
+      component.deleteSelection();
+      expect(component.elements().map(e => e.id)).toEqual(['c']);
+      component.history.undo();
+      component.history.undo();
+      expect(component.elements().map(e => e.xPt)).toEqual([10, 60, 90]);
+    });
+  });
 });
