@@ -12,6 +12,7 @@ import { HeaderComponent } from './shared/components/header/header.component';
 import { FooterComponent } from './shared/components/footer/footer.component';
 import { BackToTopComponent } from './shared/components/back-to-top/back-to-top.component';
 import { PageTransitionComponent } from './shared/components/page-transition/page-transition.component';
+import { DownloadSuccessComponent } from './shared/components/download-success/download-success.component';
 import { UploadConsentDialogComponent } from './shared/components/upload-consent-dialog/upload-consent-dialog.component';
 import { LayoutService } from './core/services/layout.service';
 import { WebMcpService } from './core/services/webmcp.service';
@@ -28,7 +29,8 @@ import { PageTransitionService } from './core/services/page-transition.service';
     FooterComponent,
     BackToTopComponent,
     PageTransitionComponent,
-    UploadConsentDialogComponent
+    UploadConsentDialogComponent,
+    DownloadSuccessComponent
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'

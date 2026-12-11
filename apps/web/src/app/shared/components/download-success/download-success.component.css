@@ -1,0 +1,145 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.stage {
+  position: relative;
+  flex: none;
+  width: 320px;
+  height: 400px;
+  overflow: hidden;
+  background: var(--color-eggshell, #fdfcfc);
+  border: 1px solid var(--color-stone, #ebe8e4);
+  border-radius: var(--radius-large-cards, 24px);
+  box-shadow: var(--shadow-subtle);
+  animation: stage-in 0.2s ease-out;
+}
+
+.stage > * {
+  position: absolute;
+}
+
+.backboard {
+  top: 74px;
+  left: 91px;
+  width: 138px;
+  height: 82px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-ink, #000000);
+  border-radius: 4px;
+}
+
+.rim-mount {
+  top: 155px;
+  left: 147px;
+  width: 26px;
+  height: 14px;
+  background: var(--color-ink, #000000);
+  border-radius: 2px;
+}
+
+.rim {
+  top: 158px;
+  left: 78px;
+  width: 164px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 4.5px solid var(--color-ember-orange, #ff4704);
+  border-radius: 50%;
+}
+
+.rim-back {
+  background: rgba(253, 252, 252, 0.92);
+}
+
+.rim-front {
+  clip-path: inset(50% 0 0 0);
+}
+
+.shot-file {
+  top: 0;
+  left: 0;
+  opacity: 0;
+}
+
+.net {
+  top: 172px;
+  left: 78px;
+  transform-origin: 50% 0;
+}
+
+.scored .net {
+  animation: net-swish 0.5s ease-in-out;
+}
+
+.burst {
+  top: 0;
+  left: 0;
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+}
+
+.scored .burst {
+  animation: burst 0.5s ease-out forwards;
+}
+
+.tick {
+  display: none;
+  top: 276px;
+  left: 128px;
+}
+
+.still .tick {
+  display: block;
+}
+
+.label {
+  bottom: 14px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 8px 18px;
+  border-radius: var(--radius-full, 9999px);
+  background: var(--color-ink, #000000);
+  color: var(--color-eggshell, #fdfcfc);
+  font: 500 14px var(--font-inter, 'Inter', sans-serif);
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.landed .label {
+  opacity: 1;
+  animation: label-in 0.25s ease-out;
+}
+
+.sr-only {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes stage-in {
+  from { opacity: 0; transform: scale(0.96); }
+}
+
+@keyframes net-swish {
+  25% { transform: scale(1.14, 0.86) skewX(4deg); }
+  55% { transform: scale(0.92, 1.12) skewX(-3deg); }
+  80% { transform: scale(1.04, 0.97) skewX(1deg); }
+}
+
+@keyframes burst {
+  50% { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -28; }
+}
+
+@keyframes label-in {
+  from { opacity: 0; scale: 0.8; }
+}

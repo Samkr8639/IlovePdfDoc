@@ -30,7 +30,7 @@ As mandated by [`AGENTS.md`](../AGENTS.md):
 - Read this file completely before modifying any UI component, workspace, or static/legal page.
 - Reuse the `:root` tokens and patterns documented here. Never re-introduce Ocean Teal (`#0F766E`), Deep Navy (`#14213D`), Sora `800` extra-bold headings, gradient hero banners, or heavy drop shadows (`--pt-shadow-xl` glows).
 - Do not introduce Tailwind CSS. All styles use pure semantic CSS inside Angular components paired with global design tokens in `apps/web/src/styles.css`.
-- **Product Visual Accent Rule:** `--color-violet-spark` (`#0447ff`) and `--color-ember-orange` (`#ff4704`) may appear **only** inside signature visual artwork (dropzone rim/hoop illustrations, processing orbital spinner, guided tour spotlight halo). They must **never** be used on buttons, links, navigation chrome, form focus states, or card borders.
+- **Product Visual Accent Rule:** `--color-violet-spark` (`#0447ff`) and `--color-ember-orange` (`#ff4704`) may appear **only** inside signature visual artwork (dropzone rim/hoop illustrations, processing orbital spinner, guided tour spotlight halo, download success slam dunk). They must **never** be used on buttons, links, navigation chrome, form focus states, or card borders.
 
 ---
 
@@ -57,7 +57,7 @@ All CSS variables are defined inside `:root` in [`apps/web/src/styles.css`](../a
 | Token | Hex | Allowed Context |
 |---|---|---|
 | `--color-violet-spark` | `#0447ff` | Processing orbital spark gradient, guided tour spotlight ring, SVG brand artwork highlights |
-| `--color-ember-orange` | `#ff4704` | Processing orbital spark gradient pairing, interactive dropzone basketball rim/upload artwork |
+| `--color-ember-orange` | `#ff4704` | Processing orbital spark gradient pairing, interactive dropzone basketball rim/upload artwork, download success hoop |
 
 #### Functional Error & Document Canvas Exceptions
 - Destructive / validation feedback: `--pt-coral` (`#c53030`), `--pt-coral-hover` (`#9b2c2c`), `--pt-coral-subtle` (`#fdf3f1`).
@@ -136,6 +136,8 @@ All CSS variables are defined inside `:root` in [`apps/web/src/styles.css`](../a
 ### 6.4 Processing & Result States
 - **Processing (`<app-processing-state>`):** Centered Eggshell card, `36px` Waldenburg `300` status heading, SVG orbital spark spinner (`#0447ff` -> `#ff4704`) rotating inside `#ebe8e4` ring track, Outline Pill cancel button.
 - **Result (`<app-result-view>`):** Focused `720px` `24px` Eggshell showcase card (`--shadow-subtle`) with Ink/Stone PDF/DOCX vector badge, Geist Mono file size transition pill (`Pages` for documents, `PDF Files` for multi-PDF ZIP archives), crisp paired `#000000` `9999px` Filled Pill download CTA + Outline Pill reset action (plus optional Quick Preview drawer without fake cloud-save/blob-link/social-footer clutter), aligned `720px` Flat Warm Taupe privacy notice, and centered `1080px` `"Continue with your document"` 4-column Flat Warm Taupe recommendation grid excluding the active tool (matched consistently by `/pdf-to-jpg`, multi-file `/watermark-pdf`, and all tool result wrappers). Download CTAs open a native Save As folder/filename picker via `FileDownloadService` (legacy download fallback only).
+
+- **Download success (`<app-download-success>`, all tools):** After `FileDownloadService` saves a file, a `320 x 400px`, `24px` radius Eggshell card appears over the centre of the page and the file is thrown through the upload hoop with the same gravity, spin and net drag, then bounces to rest under a `9999px` Ink label. The label reads `Saved ✓` after a Save As write and `Download started` on the legacy fallback. It never takes clicks or focus, does not appear when Save As is cancelled, closes itself after about 3 seconds, and under `prefers-reduced-motion: reduce` shows a still Ink tick.
 
 ### 6.5 Static & Legal Pages (`/about-us`, `/contact-us`, `/cookie-settings`, `/gdpr-compliance`, `/press-media-kit`, `/privacy-policy`, `/security-whitepaper`, `/terms-and-conditions`)
 - Flat Eggshell heroes (`1px solid #ebe8e4` divider), Geist Mono `.hero-kicker` and `.section-eyebrow-text`, Waldenburg `300` headlines, `9999px` Filled/Outline action pills, and Warm Taupe `24px` closing `.editorial-cta-box` (so `#000000` primary CTA buttons retain full contrast).

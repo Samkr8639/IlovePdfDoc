@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { DownloadSuccessService } from './download-success.service';
 
 /** Minimal File System Access API typings (Chromium). */
 interface SaveFilePickerOptions {
@@ -32,6 +33,8 @@ declare global {
  */
 @Injectable({ providedIn: 'root' })
 export class FileDownloadService {
+  private readonly success = inject(DownloadSuccessService);
+
   async saveFile(
     source: Blob | string,
     filename: string,
@@ -57,6 +60,7 @@ export class FileDownloadService {
         const writable = await handle.createWritable();
         await writable.write(blob);
         await writable.close();
+        this.success.celebrate(safeName, true);
         return 'saved';
       } catch (err: unknown) {
         if (this.isAbortError(err)) {
@@ -67,6 +71,7 @@ export class FileDownloadService {
     }
 
     this.legacyDownload(blob, safeName);
+    this.success.celebrate(safeName, false);
     return 'fallback';
   }
 
