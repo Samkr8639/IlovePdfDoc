@@ -30,7 +30,7 @@ import {
 } from '../../core/utils/upload-limits';
 import {
   EditToolType,
-  PageCrop, PageDimensions,
+  PageDimensions,
   EditElement,
   TextEditElement,
   TextLineBounds,
@@ -50,11 +50,13 @@ import { readFormFields } from './services/pdf-form-fields';
 import { isImportedElement, isImportedUnchanged, readAnnotations } from './services/pdf-annotations';
 import { isPageImage, isUntouchedPageImage } from './services/pdf-page-images';
 import { CleanPage, CleanPageService } from './services/clean-page.service';
+import { FindReplaceController } from './services/find-replace.controller';
+import { PageLayoutController } from './services/page-layout.controller';
+import { editPdfTourSteps } from './utils/tour-steps';
 import { CropPanelComponent } from './components/panels/crop-panel/crop-panel.component';
 import { CropMaskComponent } from './components/crop-mask/crop-mask.component';
 import { HeaderFooterPanelComponent } from './components/panels/header-footer-panel/header-footer-panel.component';
-import { HeaderFooterSettings, buildHeaderFooter, isHeaderFooter } from './utils/header-footer';
-import { POINTS_PER_MM, cropFits, fromVisualCrop, toVisualCrop } from './utils/page-crop';
+import { buildHeaderFooter } from './utils/header-footer';
 import { FormFieldPanelComponent } from './components/panels/form-field-panel/form-field-panel.component';
 import { CoordinateTransformService } from './services/coordinate-transform';
 import { CommandHistoryService, Command } from './services/command-history';
@@ -94,7 +96,6 @@ import {
 } from '../../core/utils/pdf-decrypt';
 import { PdfPasswordDialogComponent } from './components/pdf-password-dialog/pdf-password-dialog.component';
 import { EditSession, EditSessionStoreService } from './services/edit-session-store.service';
-import { DocumentSearchService, SearchMatch, SearchOptions } from './services/document-search.service';
 import { FindBarComponent } from './components/find-bar/find-bar.component';
 import { PagePlanItem, PageStructureService } from './services/page-structure.service';
 import { ImagePanelComponent } from './components/panels/image-panel/image-panel.component';
@@ -196,99 +197,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   readonly areaSelectionService = inject(AreaSelectionService);
   readonly guidedTourService = inject(GuidedTourService);
 
-  readonly EDIT_PDF_TOUR_STEPS: TourStep[] = [
-    {
-      id: 'step-doc-info',
-      title: 'Document & Page Overview',
-      content: 'View your document filename and page count at a glance, or easily switch to a different file using the "Change file" button.',
-      targetSelector: '.toolbar-doc-pill',
-      placement: 'bottom'
-    },
-    {
-      id: 'step-history',
-      title: 'Undo & Redo History',
-      content: 'Made a mistake? Step backward and forward through any changes with full multi-level history, or use Ctrl+Z and Ctrl+Y.',
-      targetSelector: '.history-capsule',
-      placement: 'bottom'
-    },
-    {
-      id: 'step-mode-toggle',
-      title: 'Annotate & Direct Text Editing',
-      content: 'Switch between Annotate mode (drawing, shapes, stamps, highlights) and Edit Text mode to modify existing PDF text directly with inline typography controls.',
-      targetSelector: '.workspace-mode-capsule',
-      placement: 'bottom'
-    },
-    {
-      id: 'step-zoom-controls',
-      title: 'Zoom In, Out & Fit View',
-      content: 'Scale your view from 50% to 300% using (-) and (+), check the exact zoom level, or click Fit to snap the page to your viewport width.',
-      targetSelector: '.toolbar-zoom-group',
-      placement: 'bottom'
-    },
-    {
-      id: 'step-thumbnails',
-      title: 'Page Thumbnails & Reordering',
-      content: 'Quickly preview all document pages, jump between pages, rotate pages in 90° increments, or delete pages directly from the left sidebar.',
-      targetSelector: '.left-thumbnails-panel',
-      placement: 'right',
-      actionBeforeStep: () => {
-        if (this.isLeftSidebarCollapsed()) {
-          this.toggleLeftSidebar();
-        }
-        if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-          this.isSidePanelOpenMobile.set(false);
-        }
-      }
-    },
-    {
-      id: 'step-canvas-viewport',
-      title: 'Interactive Document Canvas',
-      content: 'Your document renders continuously with high fidelity. Click to place text, draw freehand, draw shapes, or click any element to move, scale, and rotate with corner handles.',
-      targetSelector: '.canvas-viewport-wrapper',
-      placement: 'bottom',
-      actionBeforeStep: () => {
-        if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-          this.isSidePanelOpenMobile.set(false);
-        }
-      }
-    },
-    {
-      id: 'step-tools-grid',
-      title: 'Toolbox Grid',
-      content: 'Select your active tool: Text, Freehand Pen, Shapes (rectangle, circle, line, polygon), Highlighter, Images, Signatures, Whiteout blocks, Links, or OCR.',
-      targetSelector: 'app-tools-grid',
-      placement: 'left',
-      actionBeforeStep: () => {
-        if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-          this.isSidePanelOpenMobile.set(true);
-        }
-      }
-    },
-    {
-      id: 'step-properties-panel',
-      title: 'Contextual Tool Properties',
-      content: 'Adjust color palettes, font family, font size, stroke width, opacity, alignment, and layer order (bring forward / send backward) for your selected element.',
-      targetSelector: '.properties-section',
-      placement: 'left',
-      actionBeforeStep: () => {
-        if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-          this.isSidePanelOpenMobile.set(true);
-        }
-      }
-    },
-    {
-      id: 'step-save-download',
-      title: 'Save & Download Your PDF',
-      content: 'When finished, click "Save & Download" to compile your edited PDF privately in your browser with zero server uploads and download it immediately.',
-      targetSelector: '.btn-save-download',
-      placement: 'top',
-      actionBeforeStep: () => {
-        if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-          this.isSidePanelOpenMobile.set(true);
-        }
-      }
-    }
-  ];
+  readonly EDIT_PDF_TOUR_STEPS: TourStep[] = editPdfTourSteps(this);
 
   private wasMarqueeDragged = false;
   private marqueeResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -586,184 +495,19 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
   // --- Find & replace --------------------------------------------------------
 
-  private readonly docSearch = inject(DocumentSearchService);
-  readonly findOpen = signal(false);
-  readonly findQuery = signal('');
-  readonly replaceText = signal('');
-  readonly findOptions = signal<SearchOptions>({ matchCase: false, wholeWord: false });
-  readonly findMatches = signal<SearchMatch[]>([]);
-  readonly findIndex = signal(0);
-  readonly isSearching = signal(false);
-  /** Extracted text blocks for pages whose text isn't in the editor yet (search only). */
-  private searchCache = new Map<number, TextEditElement[]>();
-  private searchCacheKey = '';
-  private findTimer: ReturnType<typeof setTimeout> | null = null;
-  private findSeq = 0;
-
-  readonly findMatchesByPage = computed(() => {
-    const map = new Map<number, SearchMatch[]>();
-    for (const m of this.findMatches()) {
-      const list = map.get(m.pageIndex) ?? [];
-      list.push(m);
-      map.set(m.pageIndex, list);
-    }
-    return map;
+  readonly find: FindReplaceController = new FindReplaceController({
+    viewMode: this.viewMode,
+    elements: this.elements,
+    pages: this.pages,
+    currentPageIndex: this.currentPageIndex,
+    history: this.history,
+    documentKey: () => `${this.currentFileHash}|${this.pagesKey(this.pages())}`,
+    hasDocument: () => !!this.cachedPdfDoc,
+    extractPage: page => this.extractPageElements(page),
+    viewport: () => this.canvasViewportRef?.nativeElement,
+    screenRect: (rect, page) => this.transform.pdfRectToScreenRect(rect, page, this.zoom()),
+    rerender: () => void this.renderAllPages()
   });
-
-  openFind(): void {
-    if (this.viewMode() !== 'editor') return;
-    this.findOpen.set(true);
-    if (this.findQuery()) this.scheduleFind(0);
-  }
-
-  closeFind(): void {
-    this.findOpen.set(false);
-    this.findMatches.set([]);
-  }
-
-  setFindQuery(q: string): void {
-    this.findQuery.set(q);
-    this.scheduleFind();
-  }
-
-  setFindOption(key: keyof SearchOptions, value: boolean): void {
-    this.findOptions.update(o => ({ ...o, [key]: value }));
-    this.scheduleFind(0);
-  }
-
-  private scheduleFind(delay = 200): void {
-    if (this.findTimer) clearTimeout(this.findTimer);
-    this.findTimer = setTimeout(() => void this.runFind(), delay);
-  }
-
-  /** All searchable text blocks: editor text elements plus extracted (cached) page text. */
-  private async searchableBlocks(): Promise<TextEditElement[]> {
-    const key = `${this.currentFileHash}|${this.pagesKey(this.pages())}`;
-    if (key !== this.searchCacheKey) {
-      this.searchCache.clear();
-      this.searchCacheKey = key;
-    }
-    const textEls = this.elements().filter(e => e.type === 'text') as TextEditElement[];
-    const out: TextEditElement[] = textEls.filter(e => !e.isPageTextLine);
-    for (const page of this.pages()) {
-      const inEditor = textEls.filter(e => e.isPageTextLine && e.pageIndex === page.pageIndex);
-      if (inEditor.length) {
-        out.push(...inEditor);
-        continue;
-      }
-      let cached = this.searchCache.get(page.pageIndex);
-      if (!cached) {
-        cached = await this.extractPageElements(page).catch(() => []);
-        this.searchCache.set(page.pageIndex, cached);
-        await new Promise<void>(r => setTimeout(r, 0)); // keep the UI responsive on long documents
-      }
-      out.push(...cached);
-    }
-    return out;
-  }
-
-  async runFind(keepIndex = false): Promise<void> {
-    const seq = ++this.findSeq;
-    const query = this.findQuery();
-    if (!query || !this.cachedPdfDoc) {
-      this.findMatches.set([]);
-      return;
-    }
-    this.isSearching.set(true);
-    try {
-      const blocks = await this.searchableBlocks();
-      if (seq !== this.findSeq) return;
-      const matches = this.docSearch.find(blocks, query, this.findOptions());
-      this.findMatches.set(matches);
-      const idx = keepIndex ? Math.min(this.findIndex(), Math.max(0, matches.length - 1)) : this.firstMatchFromCurrentPage(matches);
-      if (matches.length) this.goToMatch(idx);
-      else this.findIndex.set(0);
-    } finally {
-      if (seq === this.findSeq) this.isSearching.set(false);
-    }
-  }
-
-  private firstMatchFromCurrentPage(matches: SearchMatch[]): number {
-    const i = matches.findIndex(m => m.pageIndex >= this.currentPageIndex());
-    return i >= 0 ? i : 0;
-  }
-
-  goToMatch(index: number): void {
-    const matches = this.findMatches();
-    if (!matches.length) return;
-    const i = ((index % matches.length) + matches.length) % matches.length;
-    this.findIndex.set(i);
-    const m = matches[i];
-    // Jump straight to the hit: a smooth page scroll followed by a smooth hit scroll cancel out.
-    // Highlights render asynchronously after a new search, so retry briefly while still current.
-    const reveal = (attempt: number) => {
-      if (this.findIndex() !== i || this.findMatches()[i] !== m) return;
-      const el = document.getElementById(`search-hit-${i}`);
-      const vp = this.canvasViewportRef?.nativeElement;
-      if (el && vp) {
-        const r = el.getBoundingClientRect();
-        const v = vp.getBoundingClientRect();
-        if (r.top >= v.top && r.bottom <= v.bottom) return;
-        el.scrollIntoView({ block: 'center', behavior: 'auto' });
-      }
-      if (attempt < 5) setTimeout(() => reveal(attempt + 1), 80);
-    };
-    reveal(0);
-  }
-
-  isCurrentMatch(m: SearchMatch): boolean {
-    return this.findMatches()[this.findIndex()] === m;
-  }
-
-  matchIndex(m: SearchMatch): number {
-    return this.findMatches().indexOf(m);
-  }
-
-  searchHitRect(m: SearchMatch): { left: number; top: number; width: number; height: number } {
-    const page = this.pages()[m.pageIndex];
-    const r = this.transform.pdfRectToScreenRect(m.rect, page, this.zoom());
-    return { left: r.x, top: r.y, width: r.width, height: r.height };
-  }
-
-  async replaceCurrentMatch(): Promise<void> {
-    const m = this.findMatches()[this.findIndex()];
-    if (m) await this.applyReplacement(m);
-  }
-
-  async replaceAllMatches(): Promise<void> {
-    await this.applyReplacement();
-  }
-
-  private async applyReplacement(only?: SearchMatch): Promise<void> {
-    const query = this.findQuery();
-    if (!query) return;
-    const blocks = await this.searchableBlocks();
-    const updated = this.docSearch.replace(blocks, query, this.replaceText(), this.findOptions(), only);
-    if (!updated.length) return;
-
-    const updatedById = new Map(updated.map(u => [u.id, u]));
-    const before = this.elements();
-    const inEditor = new Set(before.map(e => e.id));
-    // Pages whose text only lived in the search cache join the editor with this change.
-    const touchedPages = new Set(updated.map(u => u.pageIndex));
-    const added: EditElement[] = [];
-    for (const p of touchedPages) {
-      for (const b of this.searchCache.get(p) ?? []) {
-        if (!inEditor.has(b.id)) added.push(updatedById.get(b.id) ?? b);
-      }
-    }
-    const after = [...before.map(e => updatedById.get(e.id) ?? e), ...added];
-    const count = only ? 1 : this.findMatches().length;
-
-    this.history.execute({
-      description: only ? 'Replace' : `Replace All (${count})`,
-      execute: () => this.elements.set(after),
-      undo: () => this.elements.set(before)
-    });
-    for (const p of touchedPages) this.searchCache.delete(p);
-    void this.renderAllPages();
-    await this.runFind(true);
-  }
 
   ngOnInit(): void {
     void this.checkForResumableSession();
@@ -1739,7 +1483,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.renderedKeys.clear();
     this.cleanTexts.set(new Map());
     this.visibility.reset();
-    this.searchCache.clear();
+    this.find.clearCache();
     void this.generateThumbnails();
     setTimeout(() => void this.renderAllPages(), 0);
   }
@@ -1847,87 +1591,17 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     });
   }
 
-  // --- Header & footer -----------------------------------------------------------
+  // --- Header, footer & crop ------------------------------------------------------
 
-  readonly hasHeaderFooter = computed(() => this.elements().some(isHeaderFooter));
-
-  /** Replaces any earlier header and footer lines with the new ones. */
-  applyHeaderFooter(settings: HeaderFooterSettings): void {
-    this.setHeaderFooter(buildHeaderFooter(this.pages(), settings));
-  }
-
-  setHeaderFooter(added: TextEditElement[]): void {
-    const removed = this.elements().filter(isHeaderFooter);
-    const ids = new Set(added.map(e => e.id));
-    this.selectedElementId.set(null);
-    this.history.execute({
-      description: 'Header and footer',
-      execute: () => this.elements.update(list => [...list.filter(e => !isHeaderFooter(e)), ...added]),
-      undo: () => this.elements.update(list => [...list.filter(e => !ids.has(e.id)), ...removed])
-    });
-  }
-
-  // --- Crop ----------------------------------------------------------------------
-
-  /** The current page's crop as seen on screen, in millimetres. */
-  readonly currentCropMm = computed<PageCrop>(
-    () => {
-      const page = this.pages()[this.currentPageIndex()];
-      const crop = toVisualCrop(page?.crop ?? { top: 0, right: 0, bottom: 0, left: 0 }, page?.rotation ?? 0);
-      const mm = (pt: number) => Math.round((pt / POINTS_PER_MM) * 10) / 10;
-      return { top: mm(crop.top), right: mm(crop.right), bottom: mm(crop.bottom), left: mm(crop.left) };
-    },
-    // Equal margins on another page must not reset what is being typed.
-    { equal: (a, b) => a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left }
-  );
-
-  readonly currentPageSizeMm = computed(() => {
-    const page = this.pages()[this.currentPageIndex()];
-    if (!page) return { width: 0, height: 0 };
-    const turned = page.rotation % 180 !== 0;
-    return {
-      width: (turned ? page.heightPt : page.widthPt) / POINTS_PER_MM,
-      height: (turned ? page.widthPt : page.heightPt) / POINTS_PER_MM
-    };
+  readonly pageLayout: PageLayoutController = new PageLayoutController({
+    elements: this.elements,
+    pages: this.pages,
+    currentPageIndex: this.currentPageIndex,
+    selectedElementId: this.selectedElementId,
+    errorMessage: this.errorMessage,
+    history: this.history,
+    displaySize: page => this.getPageDisplaySize(page)
   });
-
-  /** Crop margins of `page` in CSS pixels, as seen on screen. */
-  cropInsets(page: PageDimensions): PageCrop {
-    const visual = toVisualCrop(page.crop!, page.rotation);
-    const scale = this.getPageDisplaySize(page).width / (page.rotation % 180 ? page.heightPt : page.widthPt);
-    return { top: visual.top * scale, right: visual.right * scale, bottom: visual.bottom * scale, left: visual.left * scale };
-  }
-
-  applyCrop({ margins, allPages }: { margins: PageCrop; allPages: boolean }): void {
-    const visual = {
-      top: margins.top * POINTS_PER_MM, right: margins.right * POINTS_PER_MM,
-      bottom: margins.bottom * POINTS_PER_MM, left: margins.left * POINTS_PER_MM
-    };
-    let skipped = 0;
-    this.setCrops(allPages, page => {
-      const crop = fromVisualCrop(visual, page.rotation);
-      if (cropFits(crop, page)) return crop;
-      skipped++;
-      return page.crop;
-    });
-    if (skipped) this.errorMessage.set(`${skipped} page(s) are too small for these margins and were not cropped.`);
-  }
-
-  removeCrop(): void {
-    this.setCrops(false, () => undefined);
-  }
-
-  private setCrops(allPages: boolean, next: (page: PageDimensions) => PageCrop | undefined): void {
-    const current = this.currentPageIndex();
-    const changes = new Map(
-      this.pages()
-        .filter(p => allPages || p.pageIndex === current)
-        .map(p => [p.pageIndex, { before: p.crop, after: next(p) }])
-    );
-    const set = (key: 'before' | 'after') =>
-      this.pages.update(list => list.map(p => (changes.has(p.pageIndex) ? { ...p, crop: changes.get(p.pageIndex)![key] } : p)));
-    this.history.execute({ description: 'Crop pages', execute: () => set('after'), undo: () => set('before') });
-  }
 
   rotatePage(pageIndex: number): void {
     if (pageIndex < 0 || pageIndex >= this.pages().length) return;
@@ -5213,7 +4887,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     }
     if ((event.metaKey || event.ctrlKey) && keyLower === 'f' && this.viewMode() === 'editor') {
       event.preventDefault();
-      this.openFind();
+      this.find.show();
       return;
     }
     if ((event.metaKey || event.ctrlKey) && (keyLower === 'z' || keyLower === 'y')) {

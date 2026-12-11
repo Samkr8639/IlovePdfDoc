@@ -125,7 +125,7 @@
       (zoomOut)="zoomOut()"
       (resetZoom)="resetZoom()"
       (help)="startGuidedTour(true)"
-      (find)="openFind()"
+      (find)="find.show()"
       (changeFile)="changeFile()" />
 
     <!-- MAIN WORKSPACE ROW -->
@@ -151,14 +151,14 @@
       <div class="canvas-viewport-wrapper">
         <main class="canvas-viewport" #canvasViewport (scroll)="onViewportScroll()"
           (click)="selectedElementId.set(null)" (mouseup)="onCanvasMouseUp()" (touchend)="onCanvasTouchEnd()">
-          @if (findOpen()) {
-          <app-find-bar (click)="$event.stopPropagation()" [query]="findQuery()" [replacement]="replaceText()"
-            [total]="findMatches().length" [current]="findIndex()" [searching]="isSearching()"
-            [matchCase]="findOptions().matchCase" [wholeWord]="findOptions().wholeWord"
-            (queryChange)="setFindQuery($event)" (replacementChange)="replaceText.set($event)"
-            (matchCaseChange)="setFindOption('matchCase', $event)" (wholeWordChange)="setFindOption('wholeWord', $event)"
-            (next)="goToMatch(findIndex() + 1)" (prev)="goToMatch(findIndex() - 1)"
-            (replaceOne)="replaceCurrentMatch()" (replaceAll)="replaceAllMatches()" (close)="closeFind()" />
+          @if (find.findOpen()) {
+          <app-find-bar (click)="$event.stopPropagation()" [query]="find.findQuery()" [replacement]="find.replaceText()"
+            [total]="find.findMatches().length" [current]="find.findIndex()" [searching]="find.isSearching()"
+            [matchCase]="find.findOptions().matchCase" [wholeWord]="find.findOptions().wholeWord"
+            (queryChange)="find.setQuery($event)" (replacementChange)="find.replaceText.set($event)"
+            (matchCaseChange)="find.setOption('matchCase', $event)" (wholeWordChange)="find.setOption('wholeWord', $event)"
+            (next)="find.goToMatch(find.findIndex() + 1)" (prev)="find.goToMatch(find.findIndex() - 1)"
+            (replaceOne)="find.replaceCurrentMatch()" (replaceAll)="find.replaceAllMatches()" (close)="find.close()" />
           }
           <div class="pages-vertical-stack">
             @for (page of pages(); track page.pageIndex; let i = $index) {
@@ -177,13 +177,13 @@
               <!-- Native PDF Page Render Canvas -->
               <canvas [id]="'pdf-canvas-' + i" class="pdf-page-canvas"></canvas>
               @if (page.crop) {
-              <app-crop-mask [insets]="cropInsets(page)" />
+              <app-crop-mask [insets]="pageLayout.cropInsets(page)" />
               }
-              @if (findOpen()) {
-              @for (m of findMatchesByPage().get(i) ?? []; track $index) {
-              <div class="search-hit" [class.current]="isCurrentMatch(m)" [id]="'search-hit-' + matchIndex(m)"
-                aria-hidden="true" [style.left.px]="searchHitRect(m).left" [style.top.px]="searchHitRect(m).top"
-                [style.width.px]="searchHitRect(m).width" [style.height.px]="searchHitRect(m).height"></div>
+              @if (find.findOpen()) {
+              @for (m of find.findMatchesByPage().get(i) ?? []; track $index) {
+              <div class="search-hit" [class.current]="find.isCurrentMatch(m)" [id]="'search-hit-' + find.matchIndex(m)"
+                aria-hidden="true" [style.left.px]="find.searchHitRect(m).left" [style.top.px]="find.searchHitRect(m).top"
+                [style.width.px]="find.searchHitRect(m).width" [style.height.px]="find.searchHitRect(m).height"></div>
               }
               }
 
@@ -617,11 +617,11 @@
       <!-- Section: PROPERTIES (Contextual for every tool) -->
       <div class="sidebar-section properties-section">
         @if (activeTool() === 'header-footer') {
-          <app-header-footer-panel [hasLines]="hasHeaderFooter()" (apply)="applyHeaderFooter($event)"
-            (remove)="setHeaderFooter([])" />
+          <app-header-footer-panel [hasLines]="pageLayout.hasHeaderFooter()" (apply)="pageLayout.applyHeaderFooter($event)"
+            (remove)="pageLayout.setHeaderFooter([])" />
         } @else if (activeTool() === 'crop') {
-          <app-crop-panel [margins]="currentCropMm()" [pageSize]="currentPageSizeMm()"
-            [hasCrop]="!!pages()[currentPageIndex()]?.crop" (apply)="applyCrop($event)" (remove)="removeCrop()" />
+          <app-crop-panel [margins]="pageLayout.currentCropMm()" [pageSize]="pageLayout.currentPageSizeMm()"
+            [hasCrop]="!!pages()[currentPageIndex()]?.crop" (apply)="pageLayout.applyCrop($event)" (remove)="pageLayout.removeCrop()" />
         } @else if (selectedIds().size > 1) {
           <div class="section-badge-title">{{ selectedIds().size }} SELECTED</div>
           <div class="property-panel-card">
