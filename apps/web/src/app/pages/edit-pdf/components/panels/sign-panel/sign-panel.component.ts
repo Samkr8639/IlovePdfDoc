@@ -6,8 +6,7 @@ import {
   effect,
   input,
   output,
-  signal,
-} from '@angular/core';
+  signal, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -205,7 +204,10 @@ import { EditElement } from '../../../models/document-model';
         </div>
       }
     </div>
-  `
+  `,
+  styleUrl: './sign-panel.component.css',
+  // Global like the editor stylesheet these rules came from.
+  encapsulation: ViewEncapsulation.None
 })
 export class SignPanelComponent {
   readonly signatureTab = input<'type' | 'draw' | 'upload'>('type');

@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, input, output, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LowConfidenceWord } from '../../../models/document-model';
@@ -164,7 +164,10 @@ import { TessdataLanguage } from '@paperflow/contracts';
         </div>
       }
     </div>
-  `
+  `,
+  styleUrl: './ocr-panel.component.css',
+  // Global like the editor stylesheet these rules came from.
+  encapsulation: ViewEncapsulation.None
 })
 export class OcrPanelComponent {
   readonly pageRange = input<'current' | 'all' | 'custom'>('current');
