@@ -49,6 +49,18 @@ export interface BaseEditElement {
   heightPt: number;
   rotation?: number;
   groupId?: string;
+  /** Set when the element was read from an annotation already in the PDF. */
+  annot?: ImportedAnnotation;
+}
+
+export interface ImportedAnnotation {
+  /** pdf.js id of the annotation, e.g. "12R". */
+  ref: string;
+  /** Which highlighted line or ink stroke of the annotation this element is, and how many there are. */
+  part: number;
+  parts: number;
+  /** Fingerprint of the element as imported, used to detect changes. */
+  key: string;
 }
 
 export interface LowConfidenceWord {

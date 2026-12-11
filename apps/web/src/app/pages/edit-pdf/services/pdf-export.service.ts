@@ -26,6 +26,7 @@ import {
   removeUnreachableObjects
 } from './pdf-content-redactor';
 import { createFormField, fillFormFields, removeRedactedFields } from './pdf-form-fields';
+import { isImportedElement, writeAnnotations } from './pdf-annotations';
 
 interface RichSpan {
   text: string;
@@ -54,6 +55,8 @@ export class PdfExportService {
     options: {
       /** Called after each page (done of total) and once more after saving (total of total). */
       onProgress?: (done: number, total: number) => void;
+      /** Annotations of the PDF that were opened for editing (see readAnnotations). */
+      annotationRefs?: ReadonlySet<string>;
     } = {}
   ): Promise<Blob> {
     const srcDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
@@ -68,6 +71,17 @@ export class PdfExportService {
         return { ...e, pageIndex: source, xPt: r.x, yPt: r.y, widthPt: r.width, heightPt: r.height };
       });
     await fillFormFields(srcDoc, elements, removeRedactedFields(srcDoc, redactions));
+
+    // Edited and deleted annotations are rewritten in place, also before pages are copied.
+    writeAnnotations(
+      srcDoc,
+      elements.map((e) => ({ ...e, pageIndex: pageDimensions[e.pageIndex]?.sourcePageIndex ?? e.pageIndex })),
+      options.annotationRefs ?? new Set(),
+      (color) => {
+        const c = color ? this.parseColor(color) : undefined;
+        return c && 'red' in c ? [c.red, c.green, c.blue] : null;
+      }
+    );
 
     let pdfDoc = srcDoc;
     if (pageDimensions && pageDimensions.length > 0) {
@@ -115,7 +129,8 @@ export class PdfExportService {
       if (pageDim && typeof pageDim.rotation === 'number') {
         page.setRotation(degrees(((pageDim.rotation % 360) + 360) % 360));
       }
-      const pageElements = elementsByPage.get(i) || [];
+      // Imported annotations are already in the file; they are not drawn a second time.
+      const pageElements = (elementsByPage.get(i) || []).filter((e) => !isImportedElement(e));
 
       // 1. Truly remove original content from the page content streams:
       //    redaction blocks remove everything underneath, whiteout blocks and edited

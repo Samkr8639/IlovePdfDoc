@@ -16,6 +16,8 @@ export interface EditSession {
   pdfBytes: Uint8Array;
   pages: PageDimensions[];
   elements: EditElement[];
+  /** Annotations of the PDF that were opened for editing. */
+  annotationRefs?: string[];
   savedAt: number;
 }
 

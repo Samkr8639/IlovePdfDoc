@@ -108,7 +108,8 @@ export class PdfRenderingService {
 
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      const renderTask = pdfPage.render({ canvasContext: ctx, viewport });
+      // 3 = ENABLE_STORAGE: annotations shown as editable elements are hidden through it.
+      const renderTask = pdfPage.render({ canvasContext: ctx, viewport, annotationMode: 3 });
       this.activeRenderTasks.set(canvas, renderTask);
       try {
         await renderTask.promise;

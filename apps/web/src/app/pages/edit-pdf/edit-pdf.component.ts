@@ -58,6 +58,7 @@ import {
 } from './models/document-model';
 import type { FormFieldEditElement, FormFieldType } from './models/document-model';
 import { readFormFields } from './services/pdf-form-fields';
+import { isImportedElement, isImportedUnchanged, readAnnotations } from './services/pdf-annotations';
 import { FormFieldPanelComponent } from './components/panels/form-field-panel/form-field-panel.component';
 import { CoordinateTransformService } from './services/coordinate-transform';
 import { CommandHistoryService, Command } from './services/command-history';
@@ -515,17 +516,12 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     // Don't overwrite a session the user hasn't decided about yet.
     if (this.restoreOffer()) return;
     const pagesChanged = this.pagesKey(pages) !== this.originalPagesKey;
-    const userEdits = elements.filter(e =>
-      e.type === 'form-field'
-        ? !e.existing || e.value !== e.originalValue
-        : !(e as TextEditElement).isPageTextLine || (e as TextEditElement).isEdited
-    );
-    if (userEdits.length === 0 && !pagesChanged) return;
+    if (!this.hasUserEdits(elements) && !pagesChanged) return;
     const fileName = this.currentFileName();
     const fileHash = this.currentFileHash;
     this.sessionStore.scheduleSave(() => {
       this.lastAutosaveAt.set(Date.now());
-      return { fileName, fileHash, pdfBytes: bytes, pages, elements, savedAt: Date.now() };
+      return { fileName, fileHash, pdfBytes: bytes, pages, elements, annotationRefs: [...this.annotationRefs], savedAt: Date.now() };
     });
   });
 
@@ -540,7 +536,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const s = await this.sessionStore.latest();
     this.resumeOffer.set(null);
     if (!s) return;
-    await this.loadPdfBytes(s.pdfBytes, s.fileName);
+    await this.loadPdfBytes(s.pdfBytes, s.fileName, s);
     this.applySession(s);
   }
 
@@ -940,7 +936,27 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.pendingProtectedFile = null;
   }
 
-  async loadPdfBytes(pdfBytes: Uint8Array, fileName: string): Promise<void> {
+  /** Annotations of the open PDF that are shown as editable elements. */
+  private annotationRefs = new Set<string>();
+
+  /** Stops pdf.js painting the annotations that the editor draws itself. */
+  private hideImportedAnnotations(proxy: any): void {
+    for (const ref of this.annotationRefs) proxy.annotationStorage?.setValue(ref, { noView: true });
+  }
+
+  /** True once the user has changed something; what was read from the file doesn't count. */
+  private hasUserEdits(elements = this.elements()): boolean {
+    const kept = new Set(elements.filter(isImportedElement).map(e => e.annot!.ref));
+    return kept.size < this.annotationRefs.size || elements.some(e =>
+      e.type === 'form-field'
+        ? !e.existing || e.value !== e.originalValue
+        : e.type === 'text' && (e as TextEditElement).isPageTextLine
+          ? !!(e as TextEditElement).isEdited
+          : !isImportedUnchanged(e)
+    );
+  }
+
+  async loadPdfBytes(pdfBytes: Uint8Array, fileName: string, session?: EditSession): Promise<void> {
     const loadSeq = ++this.pdfLoadSeq;
     this.clearEditorTimers();
 
@@ -989,7 +1005,10 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         this.viewportNav.computeFitWidthZoom(this.transform.getPageDisplaySize(firstPg, 1.0).width)
       );
     }
-    this.elements.set(readFormFields(doc));
+    const annotations = readAnnotations(doc);
+    // A saved session's bytes can hold copies (duplicated or imported pages) that stay as they are.
+    this.annotationRefs = new Set(session ? session.annotationRefs ?? [] : annotations.map(e => e.annot!.ref));
+    this.elements.set([...readFormFields(doc), ...annotations]);
     this.history.clear();
     this.pageThumbnails.set(new Map());
     this.renderedKeys.clear();
@@ -1013,6 +1032,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         }
         return;
       }
+      this.hideImportedAnnotations(proxy);
       this.cachedPdfDoc = proxy;
       void this.generateThumbnails(loadSeq);
     } catch (err) {
@@ -1271,6 +1291,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           verbosity: 0,
           isEvalSupported: false
         }).promise;
+        this.hideImportedAnnotations(this.cachedPdfDoc);
       }
     }
     if (!this.cachedPdfDoc) return;
@@ -1540,6 +1561,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const proxy = await (pdfjsLib as any).getDocument({ data: bytes.slice(0), verbosity: 0, isEvalSupported: false }).promise;
     if (loadSeq !== this.pdfLoadSeq) return;
     const old = this.cachedPdfDoc;
+    this.hideImportedAnnotations(proxy);
     this.cachedPdfDoc = proxy;
     if (old && typeof old.destroy === 'function') void Promise.resolve(old.destroy()).catch(() => undefined);
     this.currentPdfBytes.set(bytes);
@@ -2213,7 +2235,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     if (this.guidedTourService.isActive()) {
       this.guidedTourService.skipTour();
     }
-    if (this.elements().length > 0 && this.viewMode() === 'editor') {
+    if (this.viewMode() === 'editor' && this.hasUserEdits()) {
       const ok = window.confirm('You have unsaved edits in your document. Are you sure you want to change file?');
       if (!ok) return;
     }
@@ -2256,7 +2278,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   canDeactivate(): boolean {
-    if (this.elements().length > 0 && this.viewMode() === 'editor') {
+    if (this.viewMode() === 'editor' && this.hasUserEdits()) {
       return window.confirm('You have unsaved edits in your document. Are you sure you want to leave?');
     }
     return true;
@@ -2266,7 +2288,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   onBeforeUnload(event: BeforeUnloadEvent): void {
     // Best effort: persist the latest edits immediately (autosave is otherwise debounced).
     void this.sessionStore.flush();
-    if (this.elements().length > 0 && this.viewMode() === 'editor') {
+    if (this.viewMode() === 'editor' && this.hasUserEdits()) {
       event.preventDefault();
       event.returnValue = '';
     }
@@ -4791,6 +4813,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     try {
       this.exportProgress.set(0);
       const exportedBlob = await this.exportService.exportPdf(bytes, this.pages(), this.elements(), {
+        annotationRefs: this.annotationRefs,
         onProgress: (done, total) => this.exportProgress.set(Math.round((done / Math.max(1, total)) * 100))
       });
 
