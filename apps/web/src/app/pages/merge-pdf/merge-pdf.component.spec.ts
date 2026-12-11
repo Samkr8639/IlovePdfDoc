@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { MergePdfComponent } from './merge-pdf.component';
 import { BrowserPdfService } from '../../core/services/browser-pdf.service';
+import { SharedPdfjsService } from '../../core/services/shared-pdfjs.service';
 import { PDFDocument } from 'pdf-lib';
 
 describe('MergePdfComponent Integration Test', () => {
@@ -9,12 +10,16 @@ describe('MergePdfComponent Integration Test', () => {
   let fixture: ComponentFixture<MergePdfComponent>;
   let pdfService: BrowserPdfService;
 
+  let renderFirstPage: ReturnType<typeof vi.fn>;
+
   beforeEach(async () => {
+    renderFirstPage = vi.fn().mockResolvedValue('data:image/jpeg;base64,AAAA');
     await TestBed.configureTestingModule({
       imports: [MergePdfComponent],
       providers: [
         provideRouter([]),
-        BrowserPdfService
+        BrowserPdfService,
+        { provide: SharedPdfjsService, useValue: { renderFirstPage } }
       ]
     }).compileComponents();
 
@@ -52,6 +57,23 @@ describe('MergePdfComponent Integration Test', () => {
     expect(component.selectedFiles()[0].pageCount).toBe(2);
     expect(component.selectedFiles()[1].name).toBe('doc_beta.pdf');
     expect(component.selectedFiles()[1].pageCount).toBe(3);
+  });
+
+  it('should show the first page of each file, keeping placeholders when it cannot render', async () => {
+    renderFirstPage.mockRejectedValueOnce(new Error('render failed'));
+    const broken = await createTestPdfFile(1, 'broken.pdf');
+    const good = await createTestPdfFile(1, 'good.pdf');
+
+    await component.onFilesAdded([broken, good]);
+    await vi.waitFor(() => expect(component.thumbnails().has(good)).toBe(true));
+    fixture.detectChanges();
+
+    const sheets = fixture.nativeElement.querySelectorAll('.doc-sheet-graphic');
+    expect(sheets[0].querySelector('.doc-lines-sim')).not.toBeNull();
+    expect(sheets[1].querySelector('img.doc-thumbnail')).not.toBeNull();
+
+    component.resetWorkspace();
+    expect(component.thumbnails().size).toBe(0);
   });
 
   it('should support reordering files before merging', async () => {

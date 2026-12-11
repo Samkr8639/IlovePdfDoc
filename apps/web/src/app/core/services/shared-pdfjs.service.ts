@@ -80,6 +80,27 @@ export class SharedPdfjsService {
   }
 
   /**
+   * Renders the first page to a JPEG data URL that fits inside the given box.
+   */
+  async renderFirstPage(data: ArrayBuffer, maxWidth: number, maxHeight: number): Promise<string> {
+    const doc = await this.loadDocument(data);
+    try {
+      const page = await doc.getPage(1);
+      const { width, height } = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(maxWidth / width, maxHeight / height) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Could not obtain canvas 2D rendering context');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      return canvas.toDataURL('image/jpeg', 0.85);
+    } finally {
+      await this.destroyDocument(doc);
+    }
+  }
+
+  /**
    * Safely cleans up and destroys a PDF document proxy
    */
   async destroyDocument(doc: any): Promise<void> {

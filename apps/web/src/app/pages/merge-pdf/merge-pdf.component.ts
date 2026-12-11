@@ -1,5 +1,6 @@
 import { Component, ElementRef, effect, inject, OnInit, OnDestroy, signal, viewChild, HostListener } from '@angular/core';
 import { BrowserPdfService, ValidatedPdfFile, MergeResult } from '../../core/services/browser-pdf.service';
+import { SharedPdfjsService } from '../../core/services/shared-pdfjs.service';
 import { ToolRegistryService } from '../../core/services/tool-registry.service';
 import { SeoService } from '../../core/services/seo.service';
 import { LayoutService } from '../../core/services/layout.service';
@@ -27,6 +28,7 @@ import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine'
 })
 export class MergePdfComponent implements OnInit, OnDestroy {
   private pdfService = inject(BrowserPdfService);
+  private pdfjs = inject(SharedPdfjsService);
   private toolRegistry = inject(ToolRegistryService);
   private seo = inject(SeoService);
   private layoutService = inject(LayoutService);
@@ -40,6 +42,8 @@ export class MergePdfComponent implements OnInit, OnDestroy {
   processingMessage = signal<string>('');
   errorMessage = signal<string | null>(null);
   mergeResult = signal<MergeResult | null>(null);
+  /** First-page previews; a card shows placeholder lines until its entry exists. */
+  readonly thumbnails = signal<ReadonlyMap<File, string>>(new Map());
   draggedIdx: number | null = null;
   /** Card the dragged file would move to if released now. */
   readonly dropTargetIdx = signal<number | null>(null);
@@ -137,6 +141,24 @@ export class MergePdfComponent implements OnInit, OnDestroy {
       const latest = this.selectedFiles();
       this.selectedFiles.set([...latest, ...validatedList]);
       this.workspace.enterOrganize();
+      void this.renderThumbnails(validatedList.map(f => f.file));
+    }
+  }
+
+  /** One file at a time, to keep memory low with large batches. */
+  private async renderThumbnails(files: File[]): Promise<void> {
+    const gen = this.workspace.generation;
+    for (const file of files) {
+      if (!this.workspace.isGeneration(gen)) return;
+      if (!this.selectedFiles().some(f => f.file === file)) continue;
+      try {
+        // 2x the 110 x 145 card sheet, for sharp rendering on high-density screens.
+        const url = await this.pdfjs.renderFirstPage(await file.arrayBuffer(), 220, 290);
+        if (!this.workspace.isGeneration(gen)) return;
+        this.thumbnails.update(map => new Map(map).set(file, url));
+      } catch {
+        // The card keeps its placeholder lines; merging does not depend on the preview.
+      }
     }
   }
 
@@ -267,6 +289,7 @@ export class MergePdfComponent implements OnInit, OnDestroy {
     this.showClearConfirm.set(false);
     this.workspace.reset(() => {
       this.selectedFiles.set([]);
+      this.thumbnails.set(new Map());
       this.mergeResult.set(null);
       this.errorMessage.set(null);
       this.processingProgress.set(0);
