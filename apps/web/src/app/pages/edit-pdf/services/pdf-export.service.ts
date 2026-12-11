@@ -24,7 +24,8 @@ import {
   RedactRect,
   RemovalRegion,
   RemovalResult,
-  removeUnreachableObjects
+  removeUnreachableObjects,
+  stripDocumentMetadata,
 } from './pdf-content-redactor';
 import { createFormField, fillFormFields, removeRedactedFields } from './pdf-form-fields';
 import { isImportedElement, writeAnnotations } from './pdf-annotations';
@@ -226,6 +227,8 @@ export class PdfExportService {
         }
       }
     }
+
+    if (redactions.length) stripDocumentMetadata(pdfDoc);
 
     // Purge the original (pre-removal) streams, images and annotations from the file.
     if (redactor) {

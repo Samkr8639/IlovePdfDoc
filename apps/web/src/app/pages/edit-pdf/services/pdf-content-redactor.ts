@@ -1510,4 +1510,21 @@ export function removeUnreachableObjects(doc: PDFDocument): number {
   return removed;
 }
 
+/**
+ * Drops everything outside the page content that can repeat redacted words: document properties,
+ * XMP metadata, bookmarks, the accessibility tag tree, page thumbnails and private application data.
+ * All of it goes, because there is no reliable way to tell which entries mention the redacted text.
+ * Run `removeUnreachableObjects` afterwards to purge the unlinked objects.
+ */
+export function stripDocumentMetadata(doc: PDFDocument): void {
+  const { context, catalog } = doc;
+  context.trailerInfo.Info = undefined;
+  for (const key of ['Outlines', 'StructTreeRoot', 'MarkInfo']) catalog.delete(PDFName.of(key));
+  if (catalog.get(PDFName.of('PageMode')) === PDFName.of('UseOutlines')) catalog.delete(PDFName.of('PageMode'));
+  for (const [, obj] of context.enumerateIndirectObjects()) {
+    const dict = obj instanceof PDFDict ? obj : obj instanceof PDFStream ? obj.dict : null;
+    for (const key of ['Metadata', 'PieceInfo', 'Thumb']) dict?.delete(PDFName.of(key));
+  }
+}
+
 export const __testing = { pngUnpredict };

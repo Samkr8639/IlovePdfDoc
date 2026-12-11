@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { PdfExportService } from './pdf-export.service';
-import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, rgb, PDFDict, PDFHexString } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, rgb, PDFDict, PDFHexString, PDFString } from 'pdf-lib';
 import {
   HighlightEditElement,
   SignEditElement,
@@ -330,6 +330,28 @@ describe('PdfExportService', () => {
       expect(haystack).not.toContain(hex('123-45-6789'));
       expect(haystack).not.toContain('123-45-6789');
       expect(haystack).toContain(hex('Invoice total')); // unrelated text untouched
+    });
+
+    it('redaction also drops bookmarks and document properties that can repeat the text', async () => {
+      const doc = await PDFDocument.load(await sourcePdf());
+      doc.setTitle('Statement for 123-45-6789');
+      const xmp = doc.context.stream('<x:xmpmeta>123-45-6789</x:xmpmeta>', { Type: 'Metadata', Subtype: 'XML' });
+      doc.catalog.set(PDFName.of('Metadata'), doc.context.register(xmp));
+      const item = doc.context.obj({ Title: PDFString.of('SSN 123-45-6789') });
+      const outlines = doc.context.obj({ Type: 'Outlines', First: doc.context.register(item) });
+      doc.catalog.set(PDFName.of('Outlines'), doc.context.register(outlines));
+      const source = await doc.save();
+      const redactEl = {
+        id: 'rd-2', pageIndex: 0, type: 'whiteout', redact: true, fillColor: '#000000',
+        xPt: 45, yPt: 655, widthPt: 200, heightPt: 20
+      } as any;
+
+      const blob = await service.exportPdf(source, [], [redactEl]);
+
+      expect(await fileHaystack(blob)).not.toContain('123-45-6789');
+      const out = await PDFDocument.load(await blob.arrayBuffer(), { updateMetadata: false });
+      expect(out.catalog.has(PDFName.of('Outlines'))).toBe(false);
+      expect(out.getTitle()).toBeUndefined();
     });
 
     it('editing an existing line removes the original glyphs instead of covering them', async () => {
