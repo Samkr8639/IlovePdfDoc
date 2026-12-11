@@ -452,7 +452,7 @@
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
                 (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
                 @if (el.dataUrl && el.dataUrl.startsWith('data:image')) {
-                <img [src]="el.dataUrl" alt="Signature" class="signature-img" />
+                <img draggable="false" [src]="el.dataUrl" alt="Signature" class="signature-img" />
                 } @else {
                 <div class="signature-text" [style.font-family]="el.fontFamily || '\'Dancing Script\', cursive'"
                   [style.color]="el.color || 'var(--pt-navy)'" [style.font-size.px]="(el.fontSizePt || 24) * zoom()">
@@ -470,7 +470,7 @@
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
                 (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
                 <!-- An untouched page image is already painted on the canvas below. -->
-                <img [src]="el.dataUrl" alt="Inserted image" class="inserted-image-tag" [style.opacity]="isUntouchedPageImage(el) ? 0 : null" />
+                <img draggable="false" [src]="el.dataUrl" alt="Inserted image" class="inserted-image-tag" [style.opacity]="isUntouchedPageImage(el) ? 0 : null" />
                 <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
               </div>
               }
