@@ -29,6 +29,7 @@ import {
 import { createFormField, fillFormFields, removeRedactedFields } from './pdf-form-fields';
 import { isImportedElement, writeAnnotations } from './pdf-annotations';
 import { isPageImage, writePageImages } from './pdf-page-images';
+import { originalTextFullyRemoved, textRemovalRegions } from '../utils/text-removal';
 
 interface RichSpan {
   text: string;
@@ -164,7 +165,7 @@ export class PdfExportService {
       for (const el of pageElements) {
         if (el.type === 'text') {
           const textEl = el as TextEditElement;
-          if (textEl.isPageTextLine && textEl.isEdited && !this.originalTextFullyRemoved(textEl, removal)) {
+          if (textEl.isPageTextLine && textEl.isEdited && !originalTextFullyRemoved(textEl, removal)) {
             this.eraseOriginalPageText(page, textEl, pageElements);
           }
         }
@@ -306,20 +307,6 @@ export class PdfExportService {
     return { x: cx - ew, y: cy - eh, width: ew * 2, height: eh * 2 };
   }
 
-  private originalLineBoxes(textEl: TextEditElement): RedactRect[] {
-    if (textEl.originalLines && textEl.originalLines.length > 0) {
-      return textEl.originalLines.map((l) => ({ x: l.xPt, y: l.yPt, width: l.widthPt, height: l.heightPt }));
-    }
-    return [
-      {
-        x: textEl.originalXPt ?? textEl.xPt,
-        y: textEl.originalYPt ?? textEl.yPt,
-        width: textEl.originalWidthPt ?? textEl.widthPt,
-        height: textEl.originalHeightPt ?? textEl.heightPt
-      }
-    ];
-  }
-
   private collectRemovalRegions(pageElements: EditElement[]): RemovalRegion[] {
     const regions: RemovalRegion[] = [];
     for (const el of pageElements) {
@@ -328,33 +315,10 @@ export class PdfExportService {
         regions.push({ id: wo.id, mode: wo.redact ? 'redact' : 'erase-text', rect: this.elementBounds(wo) });
       } else if (el.type === 'text') {
         const textEl = el as TextEditElement;
-        if (!textEl.isPageTextLine || !textEl.isEdited) continue;
-        for (const box of this.originalLineBoxes(textEl)) {
-          // Small padding so glyph centres on the line edge are still caught,
-          // but far less than a line pitch so neighbouring lines are never touched.
-          const padY = box.height * 0.15;
-          regions.push({
-            id: textEl.id,
-            mode: 'erase-text',
-            rect: { x: box.x - 1, y: box.y - padY, width: box.width + 2, height: box.height + padY * 2 }
-          });
-        }
+        if (textEl.isPageTextLine && textEl.isEdited) regions.push(...textRemovalRegions(textEl));
       }
     }
     return regions;
-  }
-
-  private originalTextFullyRemoved(textEl: TextEditElement, removal: RemovalResult | null): boolean {
-    if (!removal) return false;
-    const removed = removal.glyphsRemoved.get(textEl.id) ?? 0;
-    const source =
-      textEl.originalLines && textEl.originalLines.length > 0
-        ? textEl.originalLines.map((l) => l.text).join('')
-        : textEl.originalText ?? '';
-    const expected = source.replace(/\s+/g, '').length;
-    if (expected === 0) return removed > 0;
-    // Ligatures can make the glyph count slightly lower than the character count.
-    return removed >= Math.ceil(expected * 0.95);
   }
 
   private eraseOriginalPageText(page: PDFPage, textEl: TextEditElement, pageElements: EditElement[]): void {

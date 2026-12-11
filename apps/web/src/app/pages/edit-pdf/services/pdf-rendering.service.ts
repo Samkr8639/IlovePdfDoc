@@ -86,11 +86,12 @@ export class PdfRenderingService {
     return findPageImages(await pdfPage.getOperatorList(), OPS, Math.abs((x1 - x0) * (y1 - y0)));
   }
 
-  private async hiddenOperations(pdfPage: any, hidden: PageImageSource[]): Promise<Set<number>> {
+  /** `painted` is the page being drawn: `pdfPage` itself or its cleaned copy. */
+  private async hiddenOperations(pdfPage: any, painted: any, hidden: PageImageSource[]): Promise<Set<number>> {
     const ref = pdfPage.ref ? `${pdfPage.ref.num}R${pdfPage.ref.gen || ''}` : '';
     const own = hidden.filter(h => h.pageRef === ref);
     if (!own.length) return new Set();
-    return new Set((await this.pageImages(pdfPage)).filter(i => own.some(h => sameBox(i, h))).map(i => i.opIndex));
+    return new Set((await this.pageImages(painted)).filter(i => own.some(h => sameBox(i, h))).map(i => i.opIndex));
   }
 
   async renderPageToCanvas(
@@ -100,7 +101,9 @@ export class PdfRenderingService {
     dpr: number,
     zoom: number,
     /** Images of the page not to paint, because they were moved or deleted. */
-    hidden: PageImageSource[] = []
+    hidden: PageImageSource[] = [],
+    /** One-page document to paint in place of the page, with edited text removed. */
+    clean?: any
   ): Promise<CanvasRenderingContext2D | null> {
     const existingTask = this.activeRenderTasks.get(canvas);
     if (existingTask) {
@@ -118,17 +121,23 @@ export class PdfRenderingService {
     const scale = (display.width / unscaledViewport.width) * dpr;
     const viewport = pdfPage.getViewport({ scale, rotation: pageInfo.rotation || 0 });
 
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
+    // At an unchanged size, paint off screen so the old pixels stay until the new ones are ready.
+    const width = Math.floor(viewport.width);
+    const height = Math.floor(viewport.height);
+    const buffer = canvas.width === width && canvas.height === height ? document.createElement('canvas') : canvas;
+    buffer.width = width;
+    buffer.height = height;
     canvas.style.width = `${display.width}px`;
     canvas.style.height = `${display.height}px`;
 
     const ctx = canvas.getContext('2d');
-    if (ctx) {
+    const target = buffer === canvas ? ctx : buffer.getContext('2d');
+    if (ctx && target) {
       // 3 = ENABLE_STORAGE: annotations shown as editable elements are hidden through it.
-      const skip = await this.hiddenOperations(pdfPage, hidden);
-      const renderTask = pdfPage.render({
-        canvasContext: ctx,
+      const painted = clean ? await clean.getPage(1) : pdfPage;
+      const skip = await this.hiddenOperations(pdfPage, painted, hidden);
+      const renderTask = painted.render({
+        canvasContext: target,
         viewport,
         annotationMode: 3,
         ...(skip.size ? { operationsFilter: (i: number) => !skip.has(i) } : {})
@@ -146,6 +155,7 @@ export class PdfRenderingService {
           this.activeRenderTasks.delete(canvas);
         }
       }
+      if (buffer !== canvas) ctx.drawImage(buffer, 0, 0);
       return ctx;
     }
     return null;

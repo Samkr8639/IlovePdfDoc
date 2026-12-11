@@ -49,6 +49,7 @@ import type { FormFieldEditElement, FormFieldType } from './models/document-mode
 import { readFormFields } from './services/pdf-form-fields';
 import { isImportedElement, isImportedUnchanged, readAnnotations } from './services/pdf-annotations';
 import { isPageImage, isUntouchedPageImage } from './services/pdf-page-images';
+import { CleanPage, CleanPageService } from './services/clean-page.service';
 import { FormFieldPanelComponent } from './components/panels/form-field-panel/form-field-panel.component';
 import { CoordinateTransformService } from './services/coordinate-transform';
 import { CommandHistoryService, Command } from './services/command-history';
@@ -935,6 +936,51 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     for (const ref of this.annotationRefs) proxy.annotationStorage?.setValue(ref, { noView: true });
   }
 
+  // --- Original text removed from the on-screen page ----------------------------------
+
+  private readonly cleanPages = inject(CleanPageService);
+  /** Per page, the text blocks whose original glyphs the canvas currently leaves out. */
+  private readonly cleanTexts = signal<ReadonlyMap<number, ReadonlySet<string>>>(new Map());
+
+  isErasedOnCanvas(el: EditElement): boolean {
+    return !!this.cleanTexts().get(el.pageIndex)?.has(el.id);
+  }
+
+  private setCleanTexts(pageIndex: number, ids?: ReadonlySet<string>): void {
+    if (!ids?.size && !this.cleanTexts().has(pageIndex)) return;
+    const next = new Map(this.cleanTexts());
+    if (ids?.size) next.set(pageIndex, ids);
+    else next.delete(pageIndex);
+    this.cleanTexts.set(next);
+  }
+
+  /** Page text whose original must not show: edited blocks and the selected one. */
+  private erasedTexts(elements = this.elements()): TextEditElement[] {
+    const selected = this.selectedElementId();
+    return elements.filter(
+      (e): e is TextEditElement =>
+        e.type === 'text' && !!(e as TextEditElement).isPageTextLine && (!!(e as TextEditElement).isEdited || e.id === selected)
+    );
+  }
+
+  private erasedKey(texts: TextEditElement[]): string {
+    return texts.map(t => `${t.pageIndex}:${t.id}`).sort().join();
+  }
+
+  private readonly erasedTextKey = computed(() => this.erasedKey(this.erasedTexts()));
+  private readonly erasedTextEffect = effect(() => {
+    this.erasedTextKey();
+    untracked(() => void this.renderVisiblePages());
+  });
+
+  private openCleanPage(pageIndex: number, texts: TextEditElement[]): Promise<CleanPage | null> {
+    const bytes = this.currentPdfBytes();
+    if (!bytes || !texts.length) return Promise.resolve(null);
+    return this.cleanPages.get(bytes, pageIndex, texts, this.annotationRefs, data =>
+      (pdfjsLib as any).getDocument({ data, verbosity: 0, isEvalSupported: false }).promise
+    );
+  }
+
   /** Page images the user deleted. Undo brings the element back, which overrides the entry. */
   private removedImages = new Map<string, PageImageSource>();
   /** Set while the file picker is choosing a replacement for a page image. */
@@ -1109,6 +1155,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.history.clear();
     this.pageThumbnails.set(new Map());
     this.renderedKeys.clear();
+    this.cleanTexts.set(new Map());
     this.visibility.reset();
     this.areaSelectionService.clearSelection();
     this.ocrSummaryToast.set(null);
@@ -1375,6 +1422,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       const canvas = document.getElementById(`pdf-canvas-${i}`) as HTMLCanvasElement | null;
       if (canvas) this.pdfRendering.releaseCanvas(canvas);
       this.renderedKeys.delete(i);
+      this.setCleanTexts(i);
     }
   }
 
@@ -1410,31 +1458,39 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       if (!this.visibility.isStillNear(i, this.currentPageIndex())) continue;
       const pageInfo = this.pages()[i];
       if (!pageInfo) continue;
-      const key = `${generation}|${this.zoom()}|${dpr}|${this.hiddenImagesKey()}`;
+      const erased = this.erasedTexts().filter(t => t.pageIndex === i);
+      const erasedKey = this.erasedKey(erased);
+      const key = `${generation}|${this.zoom()}|${dpr}|${this.hiddenImagesKey()}|${erasedKey}`;
       if (this.renderedKeys.get(i) === key) continue;
       const canvas = document.getElementById(`pdf-canvas-${i}`) as HTMLCanvasElement | null;
       if (!canvas) continue;
 
       try {
-        const ctx = await this.pdfRendering.renderPageToCanvas(
-          this.cachedPdfDoc,
-          pageInfo,
-          canvas,
-          dpr,
-          this.zoom(),
-          this.hiddenImages()
+        const render = (clean?: any) => this.pdfRendering.renderPageToCanvas(
+          this.cachedPdfDoc, pageInfo, canvas, dpr, this.zoom(), this.hiddenImages(), clean
         );
+        const cover = (ctx: CanvasRenderingContext2D, texts: TextEditElement[]) => {
+          for (const textEl of texts) this.whiteoutOriginalTextOnCanvas(textEl, ctx, pageInfo, dpr);
+        };
 
+        // Colours are sampled from the original pixels, so paint those once for new blocks.
+        if (erased.some(t => !t.backgroundColor)) {
+          this.setCleanTexts(i);
+          const original = await render();
+          if (!original) continue;
+          cover(original, erased);
+        }
+
+        const clean = await this.openCleanPage(i, erased);
+        // The selection or an edit moved on meanwhile; the pass it started takes over.
+        if (generation !== this.renderGeneration) return;
+        if (this.erasedKey(this.erasedTexts().filter(t => t.pageIndex === i)) !== erasedKey) continue;
+
+        const ctx = await render(clean?.doc);
         if (ctx) {
-          // Erase original text on canvas for all page text blocks that are edited or currently selected
-          for (const el of this.elements()) {
-            if (el.pageIndex === i && el.type === 'text') {
-              const textEl = el as TextEditElement;
-              if (textEl.isPageTextLine && (textEl.isEdited || this.selectedElementId() === textEl.id)) {
-                this.whiteoutOriginalTextOnCanvas(textEl, ctx, pageInfo, dpr);
-              }
-            }
-          }
+          this.setCleanTexts(i);
+          cover(ctx, erased.filter(t => !clean?.removed.has(t.id)));
+          this.setCleanTexts(i, clean?.removed);
           this.renderedKeys.set(i, key);
         }
       } catch (err: any) {
@@ -1460,6 +1516,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     dprParam?: number
   ): void {
     const pageIndex = textEl.pageIndex;
+    if (this.isErasedOnCanvas(textEl)) return;
     const pageInfo = pageInfoParam || this.pages()[pageIndex];
     if (!pageInfo) return;
 
@@ -1669,6 +1726,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.selectedElementId.set(null);
     if (this.currentPageIndex() >= pages.length) this.currentPageIndex.set(Math.max(0, pages.length - 1));
     this.renderedKeys.clear();
+    this.cleanTexts.set(new Map());
     this.visibility.reset();
     this.searchCache.clear();
     void this.generateThumbnails();
@@ -2369,6 +2427,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.editorMode.set('annotate');
     this.activeTool.set('select');
     this.currentPdfBytes.set(null);
+    this.cleanPages.clear();
+    this.cleanTexts.set(new Map());
     this.currentFileName.set('document.pdf');
     this.pages.set([]);
     this.viewMode.set('upload');

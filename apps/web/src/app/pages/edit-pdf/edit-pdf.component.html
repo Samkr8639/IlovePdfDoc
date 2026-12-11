@@ -320,7 +320,7 @@
                   [style.min-width]="el.isPageTextLine ? getElementScreenRect(el).width : null"
                   [style.height]="el.isPageTextLine ? 'auto' : getElementScreenRect(el).height"
                   [style.min-height]="el.isPageTextLine ? getElementScreenRect(el).height : null"
-                  [style.background-color]="(el.isPageTextLine && !el.isEdited && selectedElementId() === el.id) ? (el.backgroundColor || '#ffffff') : null"
+                  [style.background-color]="(el.isPageTextLine && !el.isEdited && selectedElementId() === el.id && !isErasedOnCanvas(el)) ? (el.backgroundColor || '#ffffff') : null"
                   [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
                   (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
                   <div [id]="'text-editable-' + el.id"
