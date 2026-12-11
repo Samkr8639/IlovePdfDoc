@@ -132,6 +132,10 @@ import {
         (colorChange)="textColorChange.emit($event)" />
 
       <!-- Action Button -->
+      @if (canReflow()) {
+      <button type="button" class="btn-outline-sm" (click)="reflow.emit()"
+        title="Join the lines so the paragraph wraps to the box width">Reflow paragraph</button>
+      }
       <button type="button" class="btn-action-primary" (click)="addTextElement.emit()">
         <span>+ Add New Text Box</span>
       </button>
@@ -164,6 +168,8 @@ export class TextPanelComponent {
   readonly removeLink = output<void>();
   readonly closeLinkInput = output<void>();
   readonly addTextElement = output<void>();
+  readonly canReflow = input(false);
+  readonly reflow = output<void>();
 
   linkUrlModel = '';
 

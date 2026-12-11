@@ -83,6 +83,7 @@ import { WhiteoutPanelComponent } from './components/panels/whiteout-panel/white
 import { RedactPanelComponent } from './components/panels/redact-panel/redact-panel.component';
 import { PdfSourceStyleService } from './services/pdf-source-style.service';
 import { textLineHeightRatio } from './utils/text-layout';
+import { unwrapHtml, unwrapText } from './utils/reflow';
 import { AlignMode, alignElements, deleteElements, shiftElements } from './utils/multi-select';
 import { PageVisibilityTracker, VisibilityChange } from './services/page-visibility-tracker';
 import {
@@ -4619,6 +4620,29 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     }
 
     this.updateTextProperty('color', color);
+  }
+
+  readonly canReflow = computed(() => {
+    const el = this.selectedElement() as TextEditElement | null | undefined;
+    return !!el && el.type === 'text' && !!el.isPageTextLine && !el.reflow && !!el.text?.includes('\n');
+  });
+
+  /** Turns the selected paragraph's fixed lines into text that wraps to the box width. */
+  reflowSelectedParagraph(): void {
+    // A focused box is never rewritten, and not every browser moves focus to a clicked button.
+    (document.activeElement as HTMLElement | null)?.blur();
+    const el = this.selectedElement() as TextEditElement | null | undefined;
+    if (!el || !this.canReflow()) return;
+    const before = { text: el.text, html: el.html, isEdited: el.isEdited, reflow: el.reflow };
+    const after = {
+      text: unwrapText(el.text ?? ''),
+      html: el.html ? unwrapHtml(el.html) : el.html,
+      isEdited: true,
+      reflow: true
+    };
+    const set = (values: typeof before) =>
+      this.elements.update(list => list.map(e => (e.id === el.id ? ({ ...e, ...values } as TextEditElement) : e)));
+    this.history.execute({ description: 'Reflow paragraph', execute: () => set(after), undo: () => set(before) });
   }
 
   onTextContentChange(el: TextEditElement, val: string | { html: string; text: string }): void {

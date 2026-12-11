@@ -1003,7 +1003,7 @@ export class PdfExportService {
     const startY = el.baselineY !== undefined ? el.baselineY : el.yPt + el.heightPt - size;
     const letterSpacing = el.letterSpacingPt || 0;
     const boxWidth = Math.max(1, el.widthPt);
-    const wrapWidth = el.isPageTextLine ? Infinity : boxWidth;
+    const wrapWidth = el.isPageTextLine && !el.reflow ? Infinity : boxWidth;
     const align = el.align || 'left';
 
     type Piece = {

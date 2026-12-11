@@ -107,6 +107,8 @@ export interface TextEditElement extends BaseEditElement {
   isOcrLine?: boolean;
   isPageTextLine?: boolean;
   isEdited?: boolean;
+  /** Page paragraph whose line breaks were removed: it wraps at the box width. */
+  reflow?: boolean;
   originalText?: string;
   originalXPt?: number;
   originalYPt?: number;

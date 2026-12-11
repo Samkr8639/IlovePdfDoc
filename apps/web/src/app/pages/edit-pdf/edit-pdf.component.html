@@ -319,7 +319,7 @@
                   [class.single-line]="!(el.originalText || el.text || '').includes('\n')"
                   [class.in-edit-mode]="editorMode() === 'edit'" [class.is-user-edited]="el.isEdited"
                   [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
-                  [style.width]="el.isPageTextLine ? 'auto' : getElementScreenRect(el).width"
+                  [style.width]="el.isPageTextLine && !el.reflow ? 'auto' : getElementScreenRect(el).width"
                   [style.min-width]="el.isPageTextLine ? getElementScreenRect(el).width : null"
                   [style.height]="el.isPageTextLine ? 'auto' : getElementScreenRect(el).height"
                   [style.min-height]="el.isPageTextLine ? getElementScreenRect(el).height : null"
@@ -334,6 +334,8 @@
                     (mouseup)="onTextareaSelectionChange(el)"
                     (keyup)="onTextareaSelectionChange(el)"
                     (select)="onTextareaSelectionChange(el)"
+                    [style.white-space]="el.reflow ? 'pre-wrap' : null" [style.width]="el.reflow ? '100%' : null"
+                    [style.overflow-wrap]="el.reflow ? 'break-word' : null"
                     [style.font-family]="el.fontFamily || 'Inter'"
                     [style.font-size.px]="(el.fontSizePt || 14) * zoom()" [style.color]="el.color || 'var(--pt-navy)'"
                     [style.font-weight]="el.bold ? '700' : '400'" [style.font-style]="el.italic ? 'italic' : 'normal'"
@@ -686,6 +688,7 @@
             (applyLink)="applyTextLink($event)"
             (removeLink)="removeTextLink()"
             (closeLinkInput)="closeTextLinkInput()"
+            [canReflow]="canReflow()" (reflow)="reflowSelectedParagraph()"
             (addTextElement)="addTextElement()" />
         } @else if (activeTool() === 'draw' || (selectedElement() && selectedElement()?.type === 'draw')) {
           <app-draw-panel
