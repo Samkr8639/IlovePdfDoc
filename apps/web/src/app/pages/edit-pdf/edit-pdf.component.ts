@@ -30,7 +30,7 @@ import {
 } from '../../core/utils/upload-limits';
 import {
   EditToolType,
-  PageDimensions,
+  PageCrop, PageDimensions,
   EditElement,
   TextEditElement,
   TextLineBounds,
@@ -50,6 +50,9 @@ import { readFormFields } from './services/pdf-form-fields';
 import { isImportedElement, isImportedUnchanged, readAnnotations } from './services/pdf-annotations';
 import { isPageImage, isUntouchedPageImage } from './services/pdf-page-images';
 import { CleanPage, CleanPageService } from './services/clean-page.service';
+import { CropPanelComponent } from './components/panels/crop-panel/crop-panel.component';
+import { CropMaskComponent } from './components/crop-mask/crop-mask.component';
+import { POINTS_PER_MM, cropFits, fromVisualCrop, toVisualCrop } from './utils/page-crop';
 import { FormFieldPanelComponent } from './components/panels/form-field-panel/form-field-panel.component';
 import { CoordinateTransformService } from './services/coordinate-transform';
 import { CommandHistoryService, Command } from './services/command-history';
@@ -128,6 +131,8 @@ if (typeof window !== 'undefined' && pdfjsLib && (pdfjsLib as any).GlobalWorkerO
     HighlightPanelComponent,
     WhiteoutPanelComponent,
     RedactPanelComponent,
+    CropPanelComponent,
+    CropMaskComponent,
     PdfPasswordDialogComponent,
     FindBarComponent,
     ImagePanelComponent,
@@ -496,7 +501,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   readonly lastAutosaveAt = signal<number | null>(null);
 
   private pagesKey(pages: PageDimensions[]): string {
-    return pages.map(p => `${p.sourcePageIndex ?? p.pageIndex}:${p.rotation}`).join(',');
+    return pages
+      .map(p => `${p.sourcePageIndex ?? p.pageIndex}:${p.rotation}${p.crop ? ':' + Object.values(p.crop).join('/') : ''}`)
+      .join(',');
   }
 
   private readonly autosaveEffect = effect(() => {
@@ -1851,6 +1858,68 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       execute: () => this.elements.update(list => [...list, ...added]),
       undo: () => this.elements.update(list => list.filter(e => !ids.has(e.id)))
     });
+  }
+
+  // --- Crop ----------------------------------------------------------------------
+
+  /** The current page's crop as seen on screen, in millimetres. */
+  readonly currentCropMm = computed<PageCrop>(
+    () => {
+      const page = this.pages()[this.currentPageIndex()];
+      const crop = toVisualCrop(page?.crop ?? { top: 0, right: 0, bottom: 0, left: 0 }, page?.rotation ?? 0);
+      const mm = (pt: number) => Math.round((pt / POINTS_PER_MM) * 10) / 10;
+      return { top: mm(crop.top), right: mm(crop.right), bottom: mm(crop.bottom), left: mm(crop.left) };
+    },
+    // Equal margins on another page must not reset what is being typed.
+    { equal: (a, b) => a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left }
+  );
+
+  readonly currentPageSizeMm = computed(() => {
+    const page = this.pages()[this.currentPageIndex()];
+    if (!page) return { width: 0, height: 0 };
+    const turned = page.rotation % 180 !== 0;
+    return {
+      width: (turned ? page.heightPt : page.widthPt) / POINTS_PER_MM,
+      height: (turned ? page.widthPt : page.heightPt) / POINTS_PER_MM
+    };
+  });
+
+  /** Crop margins of `page` in CSS pixels, as seen on screen. */
+  cropInsets(page: PageDimensions): PageCrop {
+    const visual = toVisualCrop(page.crop!, page.rotation);
+    const scale = this.getPageDisplaySize(page).width / (page.rotation % 180 ? page.heightPt : page.widthPt);
+    return { top: visual.top * scale, right: visual.right * scale, bottom: visual.bottom * scale, left: visual.left * scale };
+  }
+
+  applyCrop({ margins, allPages }: { margins: PageCrop; allPages: boolean }): void {
+    const visual = {
+      top: margins.top * POINTS_PER_MM, right: margins.right * POINTS_PER_MM,
+      bottom: margins.bottom * POINTS_PER_MM, left: margins.left * POINTS_PER_MM
+    };
+    let skipped = 0;
+    this.setCrops(allPages, page => {
+      const crop = fromVisualCrop(visual, page.rotation);
+      if (cropFits(crop, page)) return crop;
+      skipped++;
+      return page.crop;
+    });
+    if (skipped) this.errorMessage.set(`${skipped} page(s) are too small for these margins and were not cropped.`);
+  }
+
+  removeCrop(): void {
+    this.setCrops(false, () => undefined);
+  }
+
+  private setCrops(allPages: boolean, next: (page: PageDimensions) => PageCrop | undefined): void {
+    const current = this.currentPageIndex();
+    const changes = new Map(
+      this.pages()
+        .filter(p => allPages || p.pageIndex === current)
+        .map(p => [p.pageIndex, { before: p.crop, after: next(p) }])
+    );
+    const set = (key: 'before' | 'after') =>
+      this.pages.update(list => list.map(p => (changes.has(p.pageIndex) ? { ...p, crop: changes.get(p.pageIndex)![key] } : p)));
+    this.history.execute({ description: 'Crop pages', execute: () => set('after'), undo: () => set('before') });
   }
 
   rotatePage(pageIndex: number): void {

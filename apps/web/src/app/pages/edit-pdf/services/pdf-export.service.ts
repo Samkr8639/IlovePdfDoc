@@ -31,6 +31,7 @@ import { createFormField, fillFormFields, removeRedactedFields } from './pdf-for
 import { isImportedElement, writeAnnotations } from './pdf-annotations';
 import { isPageImage, writePageImages } from './pdf-page-images';
 import { originalTextFullyRemoved, textRemovalRegions } from '../utils/text-removal';
+import { cropBox } from '../utils/page-crop';
 
 interface RichSpan {
   text: string;
@@ -136,6 +137,10 @@ export class PdfExportService {
       const pageDim = pageDimensions[i];
       if (pageDim && typeof pageDim.rotation === 'number') {
         page.setRotation(degrees(((pageDim.rotation % 360) + 360) % 360));
+      }
+      if (pageDim?.crop) {
+        const box = cropBox(page.getCropBox(), pageDim.crop);
+        page.setCropBox(box.x, box.y, box.width, box.height);
       }
       // Imported annotations and page images are already in place; they are not drawn a second time.
       const pageElements = (elementsByPage.get(i) || []).filter((e) => !isImportedElement(e) && !isPageImage(e));

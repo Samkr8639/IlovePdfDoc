@@ -176,6 +176,9 @@
               (touchend)="onCanvasTouchEnd()">
               <!-- Native PDF Page Render Canvas -->
               <canvas [id]="'pdf-canvas-' + i" class="pdf-page-canvas"></canvas>
+              @if (page.crop) {
+              <app-crop-mask [insets]="cropInsets(page)" />
+              }
               @if (findOpen()) {
               @for (m of findMatchesByPage().get(i) ?? []; track $index) {
               <div class="search-hit" [class.current]="isCurrentMatch(m)" [id]="'search-hit-' + matchIndex(m)"
@@ -611,7 +614,10 @@
 
       <!-- Section: PROPERTIES (Contextual for every tool) -->
       <div class="sidebar-section properties-section">
-        @if (selectedIds().size > 1) {
+        @if (activeTool() === 'crop') {
+          <app-crop-panel [margins]="currentCropMm()" [pageSize]="currentPageSizeMm()"
+            [hasCrop]="!!pages()[currentPageIndex()]?.crop" (apply)="applyCrop($event)" (remove)="removeCrop()" />
+        } @else if (selectedIds().size > 1) {
           <div class="section-badge-title">{{ selectedIds().size }} SELECTED</div>
           <div class="property-panel-card">
             <p class="property-tip">Drag any selected item to move them together. Shift-click adds or removes items.</p>

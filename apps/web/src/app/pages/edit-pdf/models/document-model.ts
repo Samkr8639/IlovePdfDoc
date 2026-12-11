@@ -7,6 +7,7 @@ export type EditToolType =
   | 'highlight'
   | 'whiteout'
   | 'redact'
+  | 'crop'
   | 'sign'
   | 'link'
   | 'note'
@@ -15,7 +16,17 @@ export type EditToolType =
 
 export type AreaDragMode = 'copy' | 'cut';
 
+/** Margins to cut off a page, in points of unrotated page space. */
+export interface PageCrop {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface PageDimensions {
+  /** Applied as the page's crop box on download; editing coordinates are unaffected. */
+  crop?: PageCrop;
   pageIndex: number;
   sourcePageIndex?: number;
   widthPt: number;

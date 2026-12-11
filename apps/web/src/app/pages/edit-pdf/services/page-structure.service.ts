@@ -38,10 +38,12 @@ export class PageStructureService {
     const used = new Set<number>();
     const newPages: PDFPage[] = [];
     const newElements: EditElement[] = [];
+    const crops: PageDimensions['crop'][] = [];
 
     for (let target = 0; target < plan.length; target++) {
       const item = plan[target];
       let page: PDFPage;
+      crops.push(item.kind === 'existing' ? pages[item.displayIndex]?.crop : undefined);
       if (item.kind === 'existing') {
         const dim = pages[item.displayIndex];
         if (!dim) throw new Error(`No page at position ${item.displayIndex + 1}`);
@@ -80,7 +82,7 @@ export class PageStructureService {
     const out = await doc.save({ useObjectStreams: false });
     const layout: PageDimensions[] = newPages.map((p, i) => {
       const { width, height } = p.getSize();
-      return { pageIndex: i, sourcePageIndex: i, widthPt: Math.round(width), heightPt: Math.round(height), rotation: p.getRotation().angle || 0 };
+      return { pageIndex: i, sourcePageIndex: i, widthPt: Math.round(width), heightPt: Math.round(height), rotation: p.getRotation().angle || 0, ...(crops[i] ? { crop: crops[i] } : {}) };
     });
     return { bytes: out, pages: layout, elements: newElements };
   }

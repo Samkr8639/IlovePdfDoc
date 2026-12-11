@@ -354,6 +354,18 @@ describe('PdfExportService', () => {
       expect(out.getTitle()).toBeUndefined();
     });
 
+    it('sets the crop box of cropped pages', async () => {
+      const pages = [{
+        pageIndex: 0, sourcePageIndex: 0, widthPt: 600, heightPt: 800, rotation: 0,
+        crop: { top: 10, right: 20, bottom: 30, left: 40 }
+      }];
+
+      const blob = await service.exportPdf(await sourcePdf(), pages, []);
+
+      const out = await PDFDocument.load(await blob.arrayBuffer());
+      expect(out.getPage(0).getCropBox()).toEqual({ x: 40, y: 30, width: 540, height: 760 });
+    });
+
     it('editing an existing line removes the original glyphs instead of covering them', async () => {
       const edited = {
         id: 'pt-1',
