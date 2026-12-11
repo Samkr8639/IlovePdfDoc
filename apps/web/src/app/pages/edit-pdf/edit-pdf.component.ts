@@ -52,6 +52,8 @@ import { isPageImage, isUntouchedPageImage } from './services/pdf-page-images';
 import { CleanPage, CleanPageService } from './services/clean-page.service';
 import { CropPanelComponent } from './components/panels/crop-panel/crop-panel.component';
 import { CropMaskComponent } from './components/crop-mask/crop-mask.component';
+import { HeaderFooterPanelComponent } from './components/panels/header-footer-panel/header-footer-panel.component';
+import { HeaderFooterSettings, buildHeaderFooter, isHeaderFooter } from './utils/header-footer';
 import { POINTS_PER_MM, cropFits, fromVisualCrop, toVisualCrop } from './utils/page-crop';
 import { FormFieldPanelComponent } from './components/panels/form-field-panel/form-field-panel.component';
 import { CoordinateTransformService } from './services/coordinate-transform';
@@ -133,6 +135,7 @@ if (typeof window !== 'undefined' && pdfjsLib && (pdfjsLib as any).GlobalWorkerO
     RedactPanelComponent,
     CropPanelComponent,
     CropMaskComponent,
+    HeaderFooterPanelComponent,
     PdfPasswordDialogComponent,
     FindBarComponent,
     ImagePanelComponent,
@@ -1831,32 +1834,35 @@ export class EditPdfComponent implements OnInit, OnDestroy {
 
   /** Adds editable "Page N of M" text boxes at the bottom centre of every page (one undo step). */
   addPageNumbers(format: 'n' | 'n-of-m' = 'n-of-m'): void {
-    const total = this.pages().length;
-    const added: TextEditElement[] = this.pages().map((p, i) => {
-      const swap = (p.rotation || 0) % 180 !== 0;
-      const w = swap ? p.heightPt : p.widthPt;
-      const text = format === 'n' ? `${i + 1}` : `Page ${i + 1} of ${total}`;
-      const boxW = 120;
-      return {
-        id: `pgnum-${i}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        pageIndex: i,
-        type: 'text',
-        xPt: (w - boxW) / 2,
-        yPt: 18,
-        widthPt: boxW,
-        heightPt: 16,
-        text,
-        fontFamily: 'Arial',
-        fontSizePt: 10,
-        color: '#4B5563',
-        align: 'center'
-      } as TextEditElement;
-    });
+    const footer = format === 'n' ? '{page}' : 'Page {page} of {total}';
+    // Own id prefix, so changing the header and footer leaves the numbers alone.
+    const added = buildHeaderFooter(this.pages(), { header: '', footer, align: 'center' })
+      .map(e => ({ ...e, id: `pgnum-${e.id}` }));
     const ids = new Set(added.map(e => e.id));
     this.history.execute({
       description: 'Add Page Numbers',
       execute: () => this.elements.update(list => [...list, ...added]),
       undo: () => this.elements.update(list => list.filter(e => !ids.has(e.id)))
+    });
+  }
+
+  // --- Header & footer -----------------------------------------------------------
+
+  readonly hasHeaderFooter = computed(() => this.elements().some(isHeaderFooter));
+
+  /** Replaces any earlier header and footer lines with the new ones. */
+  applyHeaderFooter(settings: HeaderFooterSettings): void {
+    this.setHeaderFooter(buildHeaderFooter(this.pages(), settings));
+  }
+
+  setHeaderFooter(added: TextEditElement[]): void {
+    const removed = this.elements().filter(isHeaderFooter);
+    const ids = new Set(added.map(e => e.id));
+    this.selectedElementId.set(null);
+    this.history.execute({
+      description: 'Header and footer',
+      execute: () => this.elements.update(list => [...list.filter(e => !isHeaderFooter(e)), ...added]),
+      undo: () => this.elements.update(list => [...list.filter(e => !ids.has(e.id)), ...removed])
     });
   }
 

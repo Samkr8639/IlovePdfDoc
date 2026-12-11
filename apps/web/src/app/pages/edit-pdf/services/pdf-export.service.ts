@@ -1,5 +1,17 @@
 import { Injectable } from '@angular/core';
-import { PDFDocument, rgb, StandardFonts, PDFPage, Color, PDFHexString, PDFString, degrees } from 'pdf-lib';
+import {
+  PDFDocument,
+  rgb,
+  StandardFonts,
+  PDFPage,
+  Color,
+  PDFHexString,
+  PDFString,
+  degrees,
+  concatTransformationMatrix,
+  popGraphicsState,
+  pushGraphicsState
+} from 'pdf-lib';
 import { COMPLEX_SCRIPT, ExportFontResolver, FontLoader, TextFace, defaultFontLoader } from './pdf-export-fonts';
 import { textLineHeightRatio } from '../utils/text-layout';
 import { normalizeSafeLinkUrl } from '../utils/rich-text-sanitizer';
@@ -205,7 +217,7 @@ export class PdfExportService {
               if (textEl.isPageTextLine && !textEl.isEdited) {
                 break;
               }
-              await this.renderText(page, textEl, fonts);
+              await this.renderUprightText(page, textEl, fonts);
               break;
             }
             case 'ocr-layer':
@@ -952,6 +964,38 @@ export class PdfExportService {
    *    existing page lines never wrap (`white-space: pre`), matching the on-screen behaviour;
    *  - alignment and letter spacing are applied as shown in the editor.
    */
+  /**
+   * Draws text the way the editor shows it: upright on a rotated page, and turned by the
+   * element's own rotation. Edited page text keeps its original placement.
+   */
+  private async renderUprightText(page: PDFPage, el: TextEditElement, fonts: ExportFontResolver): Promise<void> {
+    const pageTurn = page.getRotation().angle || 0;
+    const angle = pageTurn - (el.rotation || 0);
+    if (el.isPageTextLine || angle % 360 === 0) return this.renderText(page, el, fonts);
+
+    const cx = el.xPt + el.widthPt / 2;
+    const cy = el.yPt + el.heightPt / 2;
+    const sideways = Math.abs(pageTurn % 180) === 90;
+    const width = sideways ? el.heightPt : el.widthPt;
+    const height = sideways ? el.widthPt : el.heightPt;
+    const cos = Math.cos((angle * Math.PI) / 180);
+    const sin = Math.sin((angle * Math.PI) / 180);
+
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy)
+    );
+    try {
+      await this.renderText(
+        page,
+        { ...el, xPt: cx - width / 2, yPt: cy - height / 2, widthPt: width, heightPt: height, baselineY: undefined },
+        fonts
+      );
+    } finally {
+      page.pushOperators(popGraphicsState());
+    }
+  }
+
   private async renderText(page: PDFPage, el: TextEditElement, fonts: ExportFontResolver): Promise<void> {
     const baseColor = this.parseColor(el.color || '#14213D') || rgb(0.08, 0.13, 0.24);
     const size = el.fontSizePt || 14;

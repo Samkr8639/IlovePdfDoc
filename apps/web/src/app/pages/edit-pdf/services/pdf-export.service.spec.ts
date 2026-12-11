@@ -1,3 +1,6 @@
+import { buildHeaderFooter } from '../utils/header-footer';
+import { PdfContentRedactor } from './pdf-content-redactor';
+import { degrees } from 'pdf-lib';
 import { TestBed } from '@angular/core/testing';
 import { PdfExportService } from './pdf-export.service';
 import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, rgb, PDFDict, PDFHexString, PDFString } from 'pdf-lib';
@@ -352,6 +355,24 @@ describe('PdfExportService', () => {
       const out = await PDFDocument.load(await blob.arrayBuffer(), { updateMetadata: false });
       expect(out.catalog.has(PDFName.of('Outlines'))).toBe(false);
       expect(out.getTitle()).toBeUndefined();
+    });
+
+    it('writes footer text upright on a rotated page', async () => {
+      const doc = await PDFDocument.create();
+      doc.addPage([600, 800]).setRotation(degrees(90));
+      const pages = [{ pageIndex: 0, sourcePageIndex: 0, widthPt: 600, heightPt: 800, rotation: 90 }];
+      const lines = buildHeaderFooter(pages, { header: '', footer: 'Footer text', align: 'center' });
+
+      const blob = await service.exportPdf(await doc.save(), pages, lines);
+
+      const out = await PDFDocument.load(await blob.arrayBuffer());
+      const glyphs = await new PdfContentRedactor(out).probePage(out.getPage(0));
+      const xs = glyphs.map((g) => g.cx);
+      const ys = glyphs.map((g) => g.cy);
+      // Read on the turned page: along the right-hand edge, running upwards.
+      expect(Math.min(...xs)).toBeGreaterThan(560);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(1);
+      expect(ys.at(-1)!).toBeGreaterThan(ys[0] + 30);
     });
 
     it('sets the crop box of cropped pages', async () => {

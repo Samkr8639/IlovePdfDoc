@@ -614,7 +614,10 @@
 
       <!-- Section: PROPERTIES (Contextual for every tool) -->
       <div class="sidebar-section properties-section">
-        @if (activeTool() === 'crop') {
+        @if (activeTool() === 'header-footer') {
+          <app-header-footer-panel [hasLines]="hasHeaderFooter()" (apply)="applyHeaderFooter($event)"
+            (remove)="setHeaderFooter([])" />
+        } @else if (activeTool() === 'crop') {
           <app-crop-panel [margins]="currentCropMm()" [pageSize]="currentPageSizeMm()"
             [hasCrop]="!!pages()[currentPageIndex()]?.crop" (apply)="applyCrop($event)" (remove)="removeCrop()" />
         } @else if (selectedIds().size > 1) {

@@ -8,6 +8,7 @@ export type EditToolType =
   | 'whiteout'
   | 'redact'
   | 'crop'
+  | 'header-footer'
   | 'sign'
   | 'link'
   | 'note'

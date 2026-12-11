@@ -156,6 +156,22 @@ import { EditToolType } from '../../models/document-model';
           <span class="tool-tile-name">Crop</span>
         </button>
 
+        <button
+          type="button"
+          class="tool-tile"
+          [class.active]="activeTool() === 'header-footer'"
+          [attr.aria-pressed]="activeTool() === 'header-footer'"
+          aria-label="Header and footer tool"
+          (click)="selectTool.emit('header-footer')">
+          <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="2" width="16" height="20" rx="2" />
+            <path d="M8 6h8" />
+            <path d="M8 18h8" />
+          </svg>
+          <span class="tool-tile-name">Header</span>
+        </button>
+
         <!-- 8. Sign -->
         <button
           type="button"
