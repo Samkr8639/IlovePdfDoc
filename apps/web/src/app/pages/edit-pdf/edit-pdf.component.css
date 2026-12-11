@@ -3039,3 +3039,19 @@
     flex-shrink: 0;
   }
 }
+
+.edit-pdf-page .editor-workspace.is-hidden {
+  display: none;
+}
+
+.edit-pdf-page .completed-workspace-screen {
+  width: 100%;
+  padding: clamp(28px, 4vw, 48px) 16px 64px;
+  background: var(--color-eggshell, #fdfcfc);
+}
+
+.edit-pdf-page .result-container {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+}

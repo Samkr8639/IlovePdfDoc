@@ -101,7 +101,8 @@ export class MergePdfComponent implements OnInit, OnDestroy {
 
     for (const file of batchCheck.accepted) {
       const validated = await this.pdfService.validatePdf(file, {
-        maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes
+        maxFileSizeBytes: this.uploadLimits.maxFileSizeBytes,
+        rejectEncrypted: true
       });
       if (!this.workspace.isGeneration(gen)) {
         return;
@@ -184,6 +185,21 @@ export class MergePdfComponent implements OnInit, OnDestroy {
     list.splice(index, 0, item);
     this.selectedFiles.set(list);
     this.draggedIdx = null;
+  }
+
+  onDragEnd(): void {
+    this.draggedIdx = null;
+  }
+
+  /** Files dropped anywhere on the workspace are added instead of opened by the browser. */
+  onWorkspaceDragOver(event: DragEvent): void {
+    event.preventDefault();
+  }
+
+  onWorkspaceDrop(event: DragEvent): void {
+    event.preventDefault();
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length > 0) void this.onFilesAdded(files);
   }
 
   openGoogleDrive(event?: Event): void {

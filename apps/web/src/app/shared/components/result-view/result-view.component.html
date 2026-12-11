@@ -136,7 +136,7 @@
         </a>
 
         <!-- Start Over / Reset -->
-        <button type="button" class="action-pill-btn restart-btn" (click)="reset.emit()" title="Start over">
+        <button type="button" class="action-pill-btn restart-btn" (click)="reset.emit()" [attr.title]="restartLabel()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="1 4 1 10 7 10"></polyline>

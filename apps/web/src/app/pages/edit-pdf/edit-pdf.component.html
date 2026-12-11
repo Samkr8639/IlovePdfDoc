@@ -108,7 +108,7 @@
 
   <!-- VIEW 2: FULL-FEATURED CANVAS WORKSPACE -->
   @if (viewMode() === 'editor') {
-  <div class="editor-workspace">
+  <div class="editor-workspace" [class.is-hidden]="exportResult()">
     <!-- TOP CONTROL & MODE BAR — sticky bar anchored in the normal document flow, never overlaps PDF canvas -->
     <app-edit-pdf-top-nav
       [fileName]="displayFileName()"
@@ -879,6 +879,17 @@
     </div>
   </div>
   }
+</div>
+}
+
+@if (exportResult(); as result) {
+<div class="completed-workspace-screen">
+  <div class="result-container">
+    <app-result-view [result]="result" title="PDF Downloaded!"
+      subtitle="Your edited PDF has been built directly in your browser." downloadLabel="Download Edited PDF"
+      restartLabel="Back to Editing" privacyMessage="Your edited PDF was built directly in your browser."
+      (reset)="closeExportResult()"></app-result-view>
+  </div>
 </div>
 }
 

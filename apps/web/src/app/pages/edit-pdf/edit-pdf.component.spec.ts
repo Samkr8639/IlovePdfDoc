@@ -7,6 +7,7 @@ import { ServerActionGuard } from '../../core/guards/server-action.guard';
 import { OcrService } from './services/ocr.service';
 import { TextFormattingService } from './services/text-formatting.service';
 import { EditPdfOcrResult } from '@paperflow/contracts';
+import { MemorySessionBackend } from './services/edit-session-store.service';
 import { ShapeEditElement } from './models/document-model';
 
 describe('EditPdfComponent Integration Tests', () => {
@@ -1362,6 +1363,41 @@ describe('EditPdfComponent Integration Tests', () => {
       expect((component.elements()[0] as any).text).toBe('');
       component.history.redo();
       expect((component.elements()[0] as any).text).toBe('Hi');
+    });
+  });
+
+  describe('Save & Download', () => {
+    async function download(outcome: 'saved' | 'cancelled') {
+      const backend = new MemorySessionBackend();
+      backend.session = { fileName: 'a.pdf', fileHash: 'h', pdfBytes: new Uint8Array([1]), pages: [], elements: [], savedAt: Date.now() };
+      component.sessionStore.backend = backend;
+      vi.spyOn(component.exportService, 'exportPdf').mockResolvedValue(new Blob(['x'], { type: 'application/pdf' }));
+      vi.spyOn(component.fileDownload, 'saveFile').mockResolvedValue(outcome);
+      component.currentPdfBytes.set(new Uint8Array([1]));
+      component.pages.set([{ pageIndex: 0, widthPt: 600, heightPt: 800, rotation: 0 }]);
+      component.elements.set([]);
+      component.forms.addNoteElement(50, 700, 0);
+      await component.files.saveAndDownload();
+      return backend;
+    }
+
+    it('clears the autosaved copy, shows the result and stops warning until the next edit', async () => {
+      const backend = await download('saved');
+      expect(backend.session).toBeUndefined();
+      expect(component.exportResult()?.filename).toBe('document_edited.pdf');
+      expect(component.hasUnsavedEdits()).toBe(false);
+
+      component.closeExportResult();
+      expect(component.exportResult()).toBeNull();
+      component.forms.addNoteElement(80, 600, 0);
+      expect(component.hasUnsavedEdits()).toBe(true);
+    });
+
+    it('changes nothing when the Save As dialog is cancelled', async () => {
+      const backend = await download('cancelled');
+      expect(backend.session).toBeDefined();
+      expect(component.exportResult()).toBeNull();
+      expect(component.hasUnsavedEdits()).toBe(true);
     });
   });
 });

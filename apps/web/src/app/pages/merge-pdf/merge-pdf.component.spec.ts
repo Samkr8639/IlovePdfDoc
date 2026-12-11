@@ -88,7 +88,7 @@ describe('MergePdfComponent Integration Test', () => {
     const result = component.mergeResult();
     expect(result).not.toBeNull();
     expect(result!.pageCount).toBe(5); // 2 + 3 = 5
-    expect(result!.filename).toMatch(/^paperflow-merged-[\d-]+\.pdf$/);
+    expect(result!.filename).toMatch(/^pdftailor-merged-[\d-]+\.pdf$/);
     expect(result!.url).toMatch(/^blob:/);
     expect(result!.sizeBytes).toBeGreaterThan(0);
 
@@ -137,5 +137,28 @@ describe('MergePdfComponent Integration Test', () => {
     await component.onFilesAdded([oversized]);
     expect(component.selectedFiles().length).toBe(0);
     expect(component.errorMessage()).toContain('50 MB');
+  });
+
+  it('should reject a password-protected file by name', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([500, 350]);
+    doc.context.trailerInfo.Encrypt = doc.context.register(doc.context.obj({ Filter: 'Standard' }));
+    const bytes = await doc.save({ useObjectStreams: false });
+
+    await component.onFilesAdded([new File([bytes.buffer as ArrayBuffer], 'locked.pdf', { type: 'application/pdf' })]);
+
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.errorMessage()).toContain('"locked.pdf" is password-protected');
+  });
+
+  it('should add files dropped on the workspace instead of letting the browser open them', async () => {
+    const dropped = await createTestPdfFile(1, 'dropped.pdf');
+    const added = vi.spyOn(component, 'onFilesAdded').mockResolvedValue();
+    const preventDefault = vi.fn();
+
+    component.onWorkspaceDrop({ preventDefault, dataTransfer: { files: [dropped] } } as unknown as DragEvent);
+
+    expect(preventDefault).toHaveBeenCalled();
+    expect(added).toHaveBeenCalledWith([dropped]);
   });
 });

@@ -9,7 +9,8 @@ import { UploadConsentService } from '../../core/services/upload-consent.service
 import { SeoService } from '../../core/services/seo.service';
 import { LayoutService } from '../../core/services/layout.service';
 import { FileDownloadService } from '../../core/services/file-download.service';
-import { BrowserPdfService } from '../../core/services/browser-pdf.service';
+import { BrowserPdfService, MergeResult } from '../../core/services/browser-pdf.service';
+import { ResultViewComponent } from '../../shared/components/result-view/result-view.component';
 import { getToolUploadLimits } from '../../core/utils/upload-limits';
 import { EditToolType, PageDimensions, EditElement, TextEditElement, DrawEditElement, PageImageSource, LowConfidenceWord } from './models/document-model';
 import type { FormFieldEditElement, FormFieldType } from './models/document-model';
@@ -118,7 +119,8 @@ if (typeof window !== 'undefined' && pdfjsLib && (pdfjsLib as any).GlobalWorkerO
     ElementInfoPanelComponent,
     SelectionOverlayComponent,
     SelectionPanelComponent,
-    PtGuidedTourComponent
+    PtGuidedTourComponent,
+    ResultViewComponent
   ],
   templateUrl: './edit-pdf.component.html',
   styleUrl: './edit-pdf.component.css',
@@ -399,6 +401,25 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   /** Time of the last autosave, shown in the toolbar. */
   readonly lastAutosaveAt = signal<number | null>(null);
 
+  /** The downloaded PDF, shown in the result view over the (hidden) editor. */
+  readonly exportResult = signal<MergeResult | null>(null);
+  /** Edits and pages as they were last downloaded; any later change replaces these arrays. */
+  readonly downloadedState = signal<{ elements: EditElement[]; pages: PageDimensions[] } | null>(null);
+
+  hasUnsavedEdits(): boolean {
+    const done = this.downloadedState();
+    if (done && done.elements === this.elements() && done.pages === this.pages()) return false;
+    return this.files.hasUserEdits();
+  }
+
+  closeExportResult(): void {
+    const result = this.exportResult();
+    if (!result) return;
+    URL.revokeObjectURL(result.url);
+    this.exportResult.set(null);
+    this.layoutService.hideFooter();
+  }
+
   pagesKey(pages: PageDimensions[]): string {
     return pages
       .map(p => `${p.sourcePageIndex ?? p.pageIndex}:${p.rotation}${p.crop ? ':' + Object.values(p.crop).join('/') : ''}`)
@@ -412,6 +433,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     if (this.viewMode() !== 'editor' || !bytes || !this.currentFileHash) return;
     // Don't overwrite a session the user hasn't decided about yet.
     if (this.restoreOffer()) return;
+    // Nothing to keep until the document changes after a download.
+    const done = this.downloadedState();
+    if (done && done.elements === elements && done.pages === pages) return;
     const pagesChanged = this.pagesKey(pages) !== this.originalPagesKey;
     if (!this.files.hasUserEdits(elements) && !pagesChanged) return;
     const fileName = this.currentFileName();
@@ -451,6 +475,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.closeExportResult();
     this.pdfLoadSeq++;
     this.ocrRunSeq++;
     this.clearEditorTimers();
@@ -597,7 +622,7 @@ getPageDisplaySize(page: PageDimensions): { width: number; height: number } {
   dragStartBaseline: number | undefined;
 
   canDeactivate(): boolean {
-    if (this.viewMode() === 'editor' && this.files.hasUserEdits()) {
+    if (this.viewMode() === 'editor' && this.hasUnsavedEdits()) {
       return window.confirm('You have unsaved edits in your document. Are you sure you want to leave?');
     }
     return true;
@@ -607,7 +632,7 @@ getPageDisplaySize(page: PageDimensions): { width: number; height: number } {
   onBeforeUnload(event: BeforeUnloadEvent): void {
     // Best effort: persist the latest edits immediately (autosave is otherwise debounced).
     void this.sessionStore.flush();
-    if (this.viewMode() === 'editor' && this.files.hasUserEdits()) {
+    if (this.viewMode() === 'editor' && this.hasUnsavedEdits()) {
       event.preventDefault();
       event.returnValue = '';
     }

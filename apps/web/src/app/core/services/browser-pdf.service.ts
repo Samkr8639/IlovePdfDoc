@@ -103,7 +103,7 @@ export class BrowserPdfService {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
   }
 
-  async validatePdf(file: File, options?: { maxFileSizeBytes?: number }): Promise<ValidatedPdfFile> {
+  async validatePdf(file: File, options?: { maxFileSizeBytes?: number; rejectEncrypted?: boolean }): Promise<ValidatedPdfFile> {
     const id = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
     const maxFileSizeBytes = options?.maxFileSizeBytes ?? 50 * 1024 * 1024;
     const baseInfo = {
@@ -163,6 +163,15 @@ export class BrowserPdfService {
       const { PDFDocument } = await this.getPdfLib();
       const pdfDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
       const pageCount = pdfDoc.getPageCount();
+
+      if (options?.rejectEncrypted && pdfDoc.isEncrypted) {
+        return {
+          ...baseInfo,
+          pageCount,
+          isValid: false,
+          error: `"${file.name}" is password-protected. Remove the password and add it again.`
+        };
+      }
 
       return {
         ...baseInfo,
@@ -283,7 +292,7 @@ export class BrowserPdfService {
       mergedPdfBytes.byteOffset,
       mergedPdfBytes.byteOffset + mergedPdfBytes.byteLength
     ) as ArrayBuffer;
-    const filename = `paperflow-merged-${new Date().toISOString().slice(0, 10)}.pdf`;
+    const filename = `pdftailor-merged-${new Date().toISOString().slice(0, 10)}.pdf`;
     const blob = new File([pdfArrayBuffer], filename, { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
 

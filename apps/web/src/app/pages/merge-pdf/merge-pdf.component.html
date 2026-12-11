@@ -168,7 +168,7 @@
 
   <!-- ORGANIZE STATE: EXACT LAYOUT FROM USER SCREENSHOT (CANVAS + RIGHT SIDEBAR) -->
   @if (currentState() === 'organize') {
-    <div class="organize-workspace-screen">
+    <div class="organize-workspace-screen" (dragover)="onWorkspaceDragOver($event)" (drop)="onWorkspaceDrop($event)">
       <!-- MAIN CANVAS AREA (Left/Center) -->
       <div class="canvas-main-area">
         @if (errorMessage()) {
@@ -192,6 +192,7 @@
               (dragstart)="onDragStart(idx)"
               (dragover)="onDragOverCard($event, idx)"
               (drop)="onDropCard($event, idx)"
+              (dragend)="onDragEnd()"
               title="Drag to reorder"
             >
               <!-- Card Hover Controls -->

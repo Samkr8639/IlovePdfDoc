@@ -6,6 +6,7 @@ export class KeyboardController {
   constructor(private readonly editor: EditPdfComponent) {}
 
   onKeydown(event: KeyboardEvent): void {
+    if (this.editor.exportResult()) return;
     const target = event.target as HTMLElement | null;
     const isEditingText =
       target &&
