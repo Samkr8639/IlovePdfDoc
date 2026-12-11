@@ -66,6 +66,11 @@
   transform: translateY(-2px);
 }
 
+.pdf-document-card.drop-target {
+  outline: 2px solid var(--color-ink, #000000);
+  outline-offset: 2px;
+}
+
 .pdf-document-card:active {
   cursor: grabbing;
 }
@@ -872,4 +877,90 @@
   width: 100%;
   max-width: 1080px;
   margin: 0 auto;
+}
+
+/* CLEAR ALL CONFIRMATION MODAL (24px Eggshell Showcase Dialog) */
+.confirm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 25, 23, 0.45);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.confirm-modal-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--color-eggshell, #fdfcfc);
+  border: 1px solid var(--color-stone, #ebe8e4);
+  border-radius: var(--radius-large-cards, 24px);
+  box-shadow: var(--shadow-subtle);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.confirm-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.confirm-modal-title {
+  font-family: var(--font-waldenburg, var(--pt-font-heading));
+  font-size: 24px;
+  font-weight: 300;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--color-ink, #000000);
+  margin: 0;
+}
+
+.confirm-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-smoke, #777169);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.confirm-close-btn:hover {
+  background: var(--color-warm-taupe, #f5f3f1);
+  color: var(--color-ink, #000000);
+}
+
+.confirm-modal-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-smoke, #777169);
+}
+
+.confirm-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.confirm-danger-btn {
+  background: var(--pt-coral, #c53030);
+  border-color: var(--pt-coral, #c53030);
+}
+
+.confirm-danger-btn:hover {
+  background: var(--pt-coral-hover, #9b2c2c);
 }

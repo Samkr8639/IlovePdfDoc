@@ -63,7 +63,7 @@
               </svg>
             </div>
             <h3>100% In-Browser Privacy</h3>
-            <p>Your PDF documents never touch a third-party server. Everything is merged directly inside your browser memory using WebAssembly.</p>
+            <p>Your PDF documents never touch a third-party server. Everything is merged directly inside your browser memory.</p>
           </div>
 
           <div class="feature-item-card">
@@ -72,8 +72,8 @@
                 <polyline points="20 6 9 17 4 12"/>
               </svg>
             </div>
-            <h3>Lossless Quality</h3>
-            <p>Original vector graphics, fonts, margins, high-res images, and hyperlinks remain intact with zero degradation.</p>
+            <h3>Original Page Quality</h3>
+            <p>Pages are copied without re-compression, so graphics, fonts and images keep their quality. Bookmarks are not carried over, and form fields and internal links may stop working.</p>
           </div>
 
           <div class="feature-item-card">
@@ -116,7 +116,7 @@
           <div class="step-guide-card">
             <div class="step-num">01</div>
             <h3>Select documents</h3>
-            <p>Click "Select PDF files", drag and drop your files into the uploader, or open documents from Google Drive or Dropbox.</p>
+            <p>Click "Select PDF files" or drag and drop your files into the uploader.</p>
           </div>
 
           <div class="step-guide-card">
@@ -141,7 +141,7 @@
         <div class="faq-list">
           <div class="faq-card-item">
             <h4>Are my files uploaded to your servers when merging?</h4>
-            <p>No. PDFTailor operates with 100% in-browser WebAssembly. Your documents remain strictly inside your device's memory and are never transmitted across any network.</p>
+            <p>No. PDFTailor merges your files entirely in your browser. Your documents remain strictly inside your device's memory and are never transmitted across any network.</p>
           </div>
 
           <div class="faq-card-item">
@@ -155,8 +155,8 @@
           </div>
 
           <div class="faq-card-item">
-            <h4>Can I open files directly from Google Drive or Dropbox?</h4>
-            <p>Yes, simply click the Google Drive or Dropbox shortcut buttons next to the Select Files button to open your cloud storage in one click.</p>
+            <h4>Can I add files from Google Drive or Dropbox?</h4>
+            <p>Not directly. The shortcut buttons open Google Drive or Dropbox in a new tab. Download your PDFs from there, then add them here.</p>
           </div>
         </div>
       </div>
@@ -188,6 +188,7 @@
           @for (file of selectedFiles(); track file.id; let idx = $index; let first = $first; let last = $last) {
             <div
               class="pdf-document-card"
+              [class.drop-target]="dropTargetIdx() === idx"
               draggable="true"
               (dragstart)="onDragStart(idx)"
               (dragover)="onDragOverCard($event, idx)"
@@ -299,8 +300,8 @@
               type="button"
               class="dock-icon-btn drive-action"
               (click)="openGoogleDrive($event)"
-              title="Google Drive"
-              aria-label="Add from Google Drive"
+              title="Open Google Drive"
+              aria-label="Open Google Drive"
             >
               <svg width="24" height="21" viewBox="0 0 87.3 78" fill="none">
                 <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H0c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
@@ -311,7 +312,7 @@
                 <path d="M73.4 26.5l-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28h27.5c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
               </svg>
             </button>
-            <span class="dock-tooltip-label">Google Drive</span>
+            <span class="dock-tooltip-label">Open Google Drive</span>
           </div>
 
           <!-- 4. Dropbox (Authentic Blue Logo) -->
@@ -320,14 +321,14 @@
               type="button"
               class="dock-icon-btn dropbox-action"
               (click)="openDropbox($event)"
-              title="Dropbox"
-              aria-label="Add from Dropbox"
+              title="Open Dropbox"
+              aria-label="Open Dropbox"
             >
               <svg width="22" height="20" viewBox="0 0 24 22" fill="#0061FF">
                 <path d="M6 1.8L0 5.7L6 9.6L12 5.7L6 1.8ZM18 1.8L12 5.7L18 9.6L24 5.7L18 1.8ZM0 13.5L6 17.4L12 13.5L6 9.6L0 13.5ZM24 13.5L18 9.6L12 13.5L18 17.4L24 13.5ZM6 18.7L12 22.6L18 18.7L12 14.8L6 18.7Z"/>
               </svg>
             </button>
-            <span class="dock-tooltip-label">Dropbox</span>
+            <span class="dock-tooltip-label">Open Dropbox</span>
           </div>
 
           <input
@@ -382,8 +383,7 @@
             </svg>
             <div class="info-text">
               @if (selectedFiles().length < 2) {
-                Please, select more PDF files by clicking again on 'Select PDF files'.
-                Select multiple files by maintaining pressed 'Ctrl'
+                Add at least one more PDF with the + button. Hold Ctrl (Cmd on Mac) to select several files at once.
               } @else {
                 To reorder your files, drag and drop them or click the arrows below each card.
                 Files will merge in the exact sequence shown.
@@ -396,7 +396,7 @@
             <span class="details-count">
               <strong>{{ selectedFiles().length }}</strong> {{ selectedFiles().length === 1 ? 'file' : 'files' }} ready
             </span>
-            <button type="button" class="sidebar-reset-link" (click)="resetWorkspace()">
+            <button type="button" class="sidebar-reset-link" (click)="requestClearAll()">
               Clear all
             </button>
           </div>
@@ -451,6 +451,31 @@
             <line x1="8" y1="12" x2="16" y2="12"></line>
           </svg>
         </button>
+      </div>
+    </div>
+  }
+
+  <!-- CLEAR ALL CONFIRMATION -->
+  @if (showClearConfirm() && currentState() === 'organize') {
+    <div class="confirm-modal-backdrop" (click)="cancelClearAll()" role="presentation">
+      <div #confirmDialog class="confirm-modal-card" role="dialog" aria-modal="true" aria-labelledby="clear-confirm-title"
+        aria-describedby="clear-confirm-desc" (keydown)="onConfirmKeyDown($event)" (click)="$event.stopPropagation()">
+        <div class="confirm-modal-header">
+          <h3 id="clear-confirm-title" class="confirm-modal-title">Remove all files?</h3>
+          <button type="button" class="confirm-close-btn" (click)="cancelClearAll()" aria-label="Close confirmation dialog">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <p id="clear-confirm-desc" class="confirm-modal-desc">
+          This will remove {{ selectedFiles().length === 1 ? 'the file' : 'all ' + selectedFiles().length + ' files' }} from the workspace and return to the upload screen.
+        </p>
+        <div class="confirm-modal-actions">
+          <button #confirmCancel type="button" class="el-btn-secondary" (click)="cancelClearAll()">Keep files</button>
+          <button type="button" class="el-btn-primary confirm-danger-btn" (click)="resetWorkspace()">Clear all</button>
+        </div>
       </div>
     </div>
   }

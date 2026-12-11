@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy, signal } from '@angular/core';
+import { Component, ElementRef, effect, inject, OnInit, OnDestroy, signal, viewChild, HostListener } from '@angular/core';
 import { BrowserPdfService, ValidatedPdfFile, MergeResult } from '../../core/services/browser-pdf.service';
 import { ToolRegistryService } from '../../core/services/tool-registry.service';
 import { SeoService } from '../../core/services/seo.service';
@@ -41,7 +41,16 @@ export class MergePdfComponent implements OnInit, OnDestroy {
   errorMessage = signal<string | null>(null);
   mergeResult = signal<MergeResult | null>(null);
   draggedIdx: number | null = null;
+  /** Card the dragged file would move to if released now. */
+  readonly dropTargetIdx = signal<number | null>(null);
   readonly uploadLimits = getToolUploadLimits('merge-pdf');
+
+  readonly showClearConfirm = signal(false);
+  private readonly confirmDialog = viewChild<ElementRef<HTMLElement>>('confirmDialog');
+  private readonly confirmCancel = viewChild<ElementRef<HTMLButtonElement>>('confirmCancel');
+  private focusBeforeConfirm: HTMLElement | null = null;
+  /** Focus the safe choice as soon as the dialog appears. */
+  private readonly focusConfirm = effect(() => this.confirmCancel()?.nativeElement.focus());
 
   /** Controls the mobile slide-in settings panel */
   readonly isSidePanelOpen = this.workspace.isSidePanelOpen;
@@ -175,10 +184,13 @@ export class MergePdfComponent implements OnInit, OnDestroy {
 
   onDragOverCard(event: DragEvent, index: number): void {
     event.preventDefault();
+    const reordering = this.draggedIdx !== null && this.draggedIdx !== index;
+    this.dropTargetIdx.set(reordering ? index : null);
   }
 
   onDropCard(event: DragEvent, index: number): void {
     event.preventDefault();
+    this.dropTargetIdx.set(null);
     if (this.draggedIdx === null || this.draggedIdx === index) return;
     const list = [...this.selectedFiles()];
     const item = list.splice(this.draggedIdx, 1)[0];
@@ -189,6 +201,7 @@ export class MergePdfComponent implements OnInit, OnDestroy {
 
   onDragEnd(): void {
     this.draggedIdx = null;
+    this.dropTargetIdx.set(null);
   }
 
   /** Files dropped anywhere on the workspace are added instead of opened by the browser. */
@@ -226,7 +239,32 @@ export class MergePdfComponent implements OnInit, OnDestroy {
     this.isSidePanelOpen.set(false);
   }
 
+  requestClearAll(): void {
+    this.focusBeforeConfirm = document.activeElement as HTMLElement | null;
+    this.showClearConfirm.set(true);
+  }
+
+  @HostListener('window:keydown.escape')
+  cancelClearAll(): void {
+    if (!this.showClearConfirm()) return;
+    this.showClearConfirm.set(false);
+    this.focusBeforeConfirm?.focus();
+  }
+
+  /** Keeps Tab inside the dialog. */
+  onConfirmKeyDown(event: KeyboardEvent): void {
+    const buttons = this.confirmDialog()?.nativeElement.querySelectorAll('button');
+    if (event.key !== 'Tab' || !buttons?.length) return;
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (document.activeElement === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
+
   resetWorkspace(): void {
+    this.showClearConfirm.set(false);
     this.workspace.reset(() => {
       this.selectedFiles.set([]);
       this.mergeResult.set(null);

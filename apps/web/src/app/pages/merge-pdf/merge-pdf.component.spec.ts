@@ -161,4 +161,27 @@ describe('MergePdfComponent Integration Test', () => {
     expect(preventDefault).toHaveBeenCalled();
     expect(added).toHaveBeenCalledWith([dropped]);
   });
+
+  it('should ask before clearing all files', async () => {
+    await component.onFilesAdded([await createTestPdfFile(1, 'a.pdf')]);
+
+    component.requestClearAll();
+    component.cancelClearAll();
+    expect(component.selectedFiles().length).toBe(1);
+
+    component.requestClearAll();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.confirm-danger-btn').click();
+    expect(component.selectedFiles().length).toBe(0);
+    expect(component.showClearConfirm()).toBe(false);
+  });
+
+  it('should mark where a dragged card will land', () => {
+    const over = { preventDefault: vi.fn() } as unknown as DragEvent;
+    component.onDragStart(0);
+    component.onDragOverCard(over, 2);
+    expect(component.dropTargetIdx()).toBe(2);
+    component.onDragEnd();
+    expect(component.dropTargetIdx()).toBeNull();
+  });
 });
