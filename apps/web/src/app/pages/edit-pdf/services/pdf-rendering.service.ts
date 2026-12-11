@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { PageDimensions, TextEditElement } from '../models/document-model';
+import { FoundImage, findPageImages, sameBox } from './pdf-page-images';
+import { PageDimensions, PageImageSource, TextEditElement } from '../models/document-model';
 import { CoordinateTransformService } from './coordinate-transform';
 
 @Injectable({
@@ -78,12 +79,28 @@ export class PdfRenderingService {
     return thumbs;
   }
 
+  /** Images the page paints itself, in PDF user space. */
+  async pageImages(pdfPage: any): Promise<FoundImage[]> {
+    const [x0, y0, x1, y1] = pdfPage.view;
+    const { OPS } = (await import('pdfjs-dist')) as any; // loaded on demand: it needs a browser
+    return findPageImages(await pdfPage.getOperatorList(), OPS, Math.abs((x1 - x0) * (y1 - y0)));
+  }
+
+  private async hiddenOperations(pdfPage: any, hidden: PageImageSource[]): Promise<Set<number>> {
+    const ref = pdfPage.ref ? `${pdfPage.ref.num}R${pdfPage.ref.gen || ''}` : '';
+    const own = hidden.filter(h => h.pageRef === ref);
+    if (!own.length) return new Set();
+    return new Set((await this.pageImages(pdfPage)).filter(i => own.some(h => sameBox(i, h))).map(i => i.opIndex));
+  }
+
   async renderPageToCanvas(
     pdfDoc: any,
     pageInfo: PageDimensions,
     canvas: HTMLCanvasElement,
     dpr: number,
-    zoom: number
+    zoom: number,
+    /** Images of the page not to paint, because they were moved or deleted. */
+    hidden: PageImageSource[] = []
   ): Promise<CanvasRenderingContext2D | null> {
     const existingTask = this.activeRenderTasks.get(canvas);
     if (existingTask) {
@@ -109,7 +126,13 @@ export class PdfRenderingService {
     const ctx = canvas.getContext('2d');
     if (ctx) {
       // 3 = ENABLE_STORAGE: annotations shown as editable elements are hidden through it.
-      const renderTask = pdfPage.render({ canvasContext: ctx, viewport, annotationMode: 3 });
+      const skip = await this.hiddenOperations(pdfPage, hidden);
+      const renderTask = pdfPage.render({
+        canvasContext: ctx,
+        viewport,
+        annotationMode: 3,
+        ...(skip.size ? { operationsFilter: (i: number) => !skip.has(i) } : {})
+      });
       this.activeRenderTasks.set(canvas, renderTask);
       try {
         await renderTask.promise;

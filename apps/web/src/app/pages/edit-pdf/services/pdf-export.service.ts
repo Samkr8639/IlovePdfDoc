@@ -15,6 +15,7 @@ import {
   SignEditElement,
   LinkEditElement,
   NoteEditElement,
+  PageImageSource,
   FormFieldEditElement,
   OcrTextLayerElement
 } from '../models/document-model';
@@ -27,6 +28,7 @@ import {
 } from './pdf-content-redactor';
 import { createFormField, fillFormFields, removeRedactedFields } from './pdf-form-fields';
 import { isImportedElement, writeAnnotations } from './pdf-annotations';
+import { isPageImage, writePageImages } from './pdf-page-images';
 
 interface RichSpan {
   text: string;
@@ -57,6 +59,8 @@ export class PdfExportService {
       onProgress?: (done: number, total: number) => void;
       /** Annotations of the PDF that were opened for editing (see readAnnotations). */
       annotationRefs?: ReadonlySet<string>;
+      /** Images of the pages that were deleted in the editor. */
+      removedImages?: PageImageSource[];
     } = {}
   ): Promise<Blob> {
     const srcDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
@@ -72,10 +76,12 @@ export class PdfExportService {
       });
     await fillFormFields(srcDoc, elements, removeRedactedFields(srcDoc, redactions));
 
-    // Edited and deleted annotations are rewritten in place, also before pages are copied.
+    // Edited and deleted annotations and page images are rewritten in place, also before pages are copied.
+    const onSourcePages = elements.map((e) => ({ ...e, pageIndex: pageDimensions[e.pageIndex]?.sourcePageIndex ?? e.pageIndex }));
+    writePageImages(srcDoc, onSourcePages, options.removedImages ?? []);
     writeAnnotations(
       srcDoc,
-      elements.map((e) => ({ ...e, pageIndex: pageDimensions[e.pageIndex]?.sourcePageIndex ?? e.pageIndex })),
+      onSourcePages,
       options.annotationRefs ?? new Set(),
       (color) => {
         const c = color ? this.parseColor(color) : undefined;
@@ -129,8 +135,8 @@ export class PdfExportService {
       if (pageDim && typeof pageDim.rotation === 'number') {
         page.setRotation(degrees(((pageDim.rotation % 360) + 360) % 360));
       }
-      // Imported annotations are already in the file; they are not drawn a second time.
-      const pageElements = (elementsByPage.get(i) || []).filter((e) => !isImportedElement(e));
+      // Imported annotations and page images are already in place; they are not drawn a second time.
+      const pageElements = (elementsByPage.get(i) || []).filter((e) => !isImportedElement(e) && !isPageImage(e));
 
       // 1. Truly remove original content from the page content streams:
       //    redaction blocks remove everything underneath, whiteout blocks and edited

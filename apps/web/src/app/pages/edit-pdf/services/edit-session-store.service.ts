@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { EditElement, PageDimensions } from '../models/document-model';
+import { EditElement, PageDimensions, PageImageSource } from '../models/document-model';
 
 /**
  * Autosave for the PDF editor.
@@ -18,6 +18,8 @@ export interface EditSession {
   elements: EditElement[];
   /** Annotations of the PDF that were opened for editing. */
   annotationRefs?: string[];
+  /** Page images deleted in the editor. */
+  removedImages?: PageImageSource[];
   savedAt: number;
 }
 

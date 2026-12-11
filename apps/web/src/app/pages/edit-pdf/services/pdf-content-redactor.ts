@@ -656,7 +656,7 @@ class ResourceScope {
 // Stream helpers
 // ---------------------------------------------------------------------------
 
-function streamBytes(stream: PDFObject | undefined): Uint8Array | null {
+export function streamBytes(stream: PDFObject | undefined): Uint8Array | null {
   try {
     if (stream instanceof PDFRawStream) {
       const filter = stream.dict.lookup(PDFName.of('Filter'));

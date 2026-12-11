@@ -458,13 +458,14 @@
               </div>
               }
 
-              @if (el.type === 'image') {
+              @if (el.type === 'image' && (editorMode() === 'edit' || !isUntouchedPageImage(el))) {
               <div class="canvas-element image-element" [class.selected]="selectedIds().has(el.id)"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
                 (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
-                <img [src]="el.dataUrl" alt="Inserted image" class="inserted-image-tag" />
+                <!-- An untouched page image is already painted on the canvas below. -->
+                <img [src]="el.dataUrl" alt="Inserted image" class="inserted-image-tag" [style.opacity]="isUntouchedPageImage(el) ? 0 : null" />
                 <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
               </div>
               }
@@ -603,7 +604,7 @@
         [activeTool]="activeTool()"
         (selectTool)="selectTool($event)" />
 
-      <input #fileInputImage type="file" accept="image/*" style="display: none"
+      <input #fileInputImage type="file" accept="image/*" style="display: none" (cancel)="replaceImageId = null"
         (change)="onImageFileSelected($event)" />
 
 
@@ -714,7 +715,7 @@
             (bringForward)="bringToFront()"
             (delete)="deleteSelectedElement()" />
         } @else if (activeTool() === 'image') {
-          <app-image-panel (chooseImage)="fileInputImage.click()" />
+          <app-image-panel (chooseImage)="replaceImageId = null; fileInputImage.click()" />
         } @else if (activeTool() === 'sign' || (selectedElement() && selectedElement()?.type === 'sign')) {
           <app-sign-panel
             [signatureTab]="signatureTab()"
@@ -806,7 +807,8 @@
             [pageDimensionsText]="getPageDimensionsText()"
             (duplicate)="duplicateSelectedElement()"
             (bringForward)="bringToFront()"
-            (delete)="deleteSelectedElement()" />
+            (delete)="deleteSelectedElement()"
+            (replaceImage)="replaceImageId = selectedElementId(); fileInputImage.click()" />
         }
       </div>
       <!-- Section: Footer Note & CTA -->

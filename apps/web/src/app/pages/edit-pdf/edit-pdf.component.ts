@@ -1,16 +1,4 @@
-import {
-  Component,
-  inject,
-  OnInit,
-  OnDestroy,
-  signal,
-  computed,
-  ElementRef,
-  ViewChild,
-  HostListener,
-  ViewEncapsulation,
-  effect
-} from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, signal, computed, ElementRef, ViewChild, HostListener, ViewEncapsulation, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -51,6 +39,7 @@ import {
   WhiteoutEditElement,
   DrawEditElement,
   ImageEditElement,
+  PageImageSource,
   SignEditElement,
   LinkEditElement,
   OcrTextLayerElement,
@@ -59,6 +48,7 @@ import {
 import type { FormFieldEditElement, FormFieldType } from './models/document-model';
 import { readFormFields } from './services/pdf-form-fields';
 import { isImportedElement, isImportedUnchanged, readAnnotations } from './services/pdf-annotations';
+import { isPageImage, isUntouchedPageImage } from './services/pdf-page-images';
 import { FormFieldPanelComponent } from './components/panels/form-field-panel/form-field-panel.component';
 import { CoordinateTransformService } from './services/coordinate-transform';
 import { CommandHistoryService, Command } from './services/command-history';
@@ -521,7 +511,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const fileHash = this.currentFileHash;
     this.sessionStore.scheduleSave(() => {
       this.lastAutosaveAt.set(Date.now());
-      return { fileName, fileHash, pdfBytes: bytes, pages, elements, annotationRefs: [...this.annotationRefs], savedAt: Date.now() };
+      return { fileName, fileHash, pdfBytes: bytes, pages, elements, annotationRefs: [...this.annotationRefs], removedImages: this.deletedImages(elements), savedAt: Date.now() };
     });
   });
 
@@ -545,6 +535,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       this.restoreOffer.set(null);
       // The session's own bytes include any structural page changes (inserted/moved pages).
       if (s && s.fileHash === this.currentFileHash) {
+        this.removedImages = new Map((s.removedImages ?? []).map(r => [r.id, r]));
         void this.swapDocument(s.pdfBytes, s.pages, s.elements).then(() => {
           this.history.clear();
           this.lastAutosaveAt.set(s.savedAt);
@@ -944,15 +935,120 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     for (const ref of this.annotationRefs) proxy.annotationStorage?.setValue(ref, { noView: true });
   }
 
+  /** Page images the user deleted. Undo brings the element back, which overrides the entry. */
+  private removedImages = new Map<string, PageImageSource>();
+  /** Set while the file picker is choosing a replacement for a page image. */
+  replaceImageId: string | null = null;
+  readonly isUntouchedPageImage = isUntouchedPageImage;
+
+  private deletedImages(elements = this.elements()): PageImageSource[] {
+    const present = new Set(elements.map(e => e.id));
+    return [...this.removedImages.values()].filter(source => !present.has(source.id));
+  }
+
+  private rememberRemovedImage(el: EditElement): void {
+    if (isPageImage(el)) this.removedImages.set(el.id, el.pageImage!);
+  }
+
+  /** Page images the canvas must not paint: moved or deleted ones. */
+  private readonly hiddenImages = computed(() => {
+    const elements = this.elements();
+    const moved = elements.filter(isPageImage).filter(e => !isUntouchedPageImage(e)).map(e => e.pageImage!);
+    return [...moved, ...this.deletedImages(elements)];
+  });
+  private readonly hiddenImagesKey = computed(() => this.hiddenImages().map(s => s.id).sort().join());
+  private readonly hiddenImagesEffect = effect(() => {
+    this.hiddenImagesKey();
+    untracked(() => void this.renderVisiblePages());
+  });
+
+  /** The page's own images as editable elements, skipping ones already added or deleted. */
+  private async extractPageImages(page: PageDimensions): Promise<ImageEditElement[]> {
+    try {
+      const pdfPage = await this.cachedPdfDoc.getPage(page.pageIndex + 1);
+      if (!pdfPage.ref) return [];
+      const pageRef = `${pdfPage.ref.num}R${pdfPage.ref.gen || ''}`;
+      const known = new Set([...this.elements().map(e => e.id), ...this.removedImages.keys()]);
+      const result: ImageEditElement[] = [];
+      for (const [n, found] of (await this.pdfRendering.pageImages(pdfPage)).entries()) {
+        const id = `pimg-${pageRef}-${n}`;
+        const preview = known.has(id) ? null : await this.imagePreview(pdfPage, found.objId);
+        if (!preview) continue;
+        const { xPt, yPt, widthPt, heightPt } = found;
+        const box = { xPt, yPt, widthPt, heightPt };
+        result.push({ id, type: 'image', pageIndex: page.pageIndex, ...box, ...preview, pageImage: { id, pageRef, ...box } });
+      }
+      return result;
+    } catch (err) {
+      console.warn(`Could not read the images of page ${page.pageIndex + 1}:`, err);
+      return [];
+    }
+  }
+
+  /** A picture of the decoded image, shown while it is being moved. */
+  private async imagePreview(pdfPage: any, objId: string) {
+    const store = objId.startsWith('g_') ? pdfPage.commonObjs : pdfPage.objs;
+    // The timeout keeps a picture pdf.js never delivers from stalling the editor.
+    const image: any = await new Promise(resolve => {
+      setTimeout(resolve, 5000, null);
+      store.get(objId, resolve);
+    });
+    if (!image?.width || !image.height) return null;
+    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    let source: CanvasImageSource | undefined = image.bitmap;
+    if (!source && image.data) {
+      const full = document.createElement('canvas');
+      full.width = image.width;
+      full.height = image.height;
+      const pixels = new ImageData(image.width, image.height);
+      const channels = image.data.length / (image.width * image.height);
+      if (channels !== 3 && channels !== 4) return null;
+      for (let p = 0, q = 0; q < image.data.length; p += 4, q += channels) {
+        pixels.data.set(image.data.subarray(q, q + 3), p);
+        pixels.data[p + 3] = channels === 4 ? image.data[q + 3] : 255;
+      }
+      full.getContext('2d')!.putImageData(pixels, 0, 0);
+      source = full;
+    }
+    if (!source) return null;
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return { dataUrl: canvas.toDataURL('image/png'), naturalWidth: image.width as number, naturalHeight: image.height as number };
+  }
+
+  /** Swaps a page image for the chosen picture: the original goes, a normal image takes its place. */
+  private replacePageImage(targetId: string, picture: ImageEditElement): void {
+    const old = this.elements().find(e => e.id === targetId);
+    if (!old) return;
+    const { xPt, yPt, widthPt, heightPt, rotation, pageIndex } = old;
+    const next: ImageEditElement = { ...picture, xPt, yPt, widthPt, heightPt, rotation, pageIndex };
+    this.history.execute({
+      description: 'Replace Image',
+      execute: () => {
+        this.rememberRemovedImage(old);
+        this.elements.update(list => list.map(e => (e.id === old.id ? next : e)));
+        this.selectedElementId.set(next.id);
+      },
+      undo: () => {
+        this.elements.update(list => list.map(e => (e.id === next.id ? old : e)));
+        this.selectedElementId.set(old.id);
+      }
+    });
+  }
+
   /** True once the user has changed something; what was read from the file doesn't count. */
   private hasUserEdits(elements = this.elements()): boolean {
     const kept = new Set(elements.filter(isImportedElement).map(e => e.annot!.ref));
-    return kept.size < this.annotationRefs.size || elements.some(e =>
+    return kept.size < this.annotationRefs.size || this.deletedImages(elements).length > 0 || elements.some(e =>
       e.type === 'form-field'
         ? !e.existing || e.value !== e.originalValue
         : e.type === 'text' && (e as TextEditElement).isPageTextLine
           ? !!(e as TextEditElement).isEdited
-          : !isImportedUnchanged(e)
+          : !isImportedUnchanged(e) && !isUntouchedPageImage(e)
     );
   }
 
@@ -1008,6 +1104,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const annotations = readAnnotations(doc);
     // A saved session's bytes can hold copies (duplicated or imported pages) that stay as they are.
     this.annotationRefs = new Set(session ? session.annotationRefs ?? [] : annotations.map(e => e.annot!.ref));
+    this.removedImages = new Map((session?.removedImages ?? []).map(s => [s.id, s]));
     this.elements.set([...readFormFields(doc), ...annotations]);
     this.history.clear();
     this.pageThumbnails.set(new Map());
@@ -1313,7 +1410,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       if (!this.visibility.isStillNear(i, this.currentPageIndex())) continue;
       const pageInfo = this.pages()[i];
       if (!pageInfo) continue;
-      const key = `${generation}|${this.zoom()}|${dpr}`;
+      const key = `${generation}|${this.zoom()}|${dpr}|${this.hiddenImagesKey()}`;
       if (this.renderedKeys.get(i) === key) continue;
       const canvas = document.getElementById(`pdf-canvas-${i}`) as HTMLCanvasElement | null;
       if (!canvas) continue;
@@ -1324,7 +1421,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
           pageInfo,
           canvas,
           dpr,
-          this.zoom()
+          this.zoom(),
+          this.hiddenImages()
         );
 
         if (ctx) {
@@ -3679,6 +3777,13 @@ export class EditPdfComponent implements OnInit, OnDestroy {
             dataUrl
           };
 
+          const replaceId = this.replaceImageId;
+          this.replaceImageId = null;
+          if (replaceId) {
+            this.replacePageImage(replaceId, newElement);
+            return;
+          }
+
           const cmd: Command = {
             description: 'Add Image',
             execute: () => {
@@ -3765,6 +3870,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       this.elements()
         .filter(e => e.pageIndex === page && (this.editorMode() === 'edit' || !(e as TextEditElement).isPageTextLine))
         .filter(e => !(e.type === 'form-field' && e.existing))
+        .filter(e => this.editorMode() === 'edit' || !isUntouchedPageImage(e))
         .map(e => e.id)
     );
   }
@@ -3795,6 +3901,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       return;
     }
     const before = this.elements();
+    before.filter(e => this.selectedIds().has(e.id)).forEach(e => this.rememberRemovedImage(e));
     this.commitElements('Delete Elements', before, deleteElements(before, this.selectedIds()));
     this.setSelection([]);
   }
@@ -3986,6 +4093,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     const cmd: Command = {
       description: `Delete ${el.type}`,
       execute: () => {
+        this.rememberRemovedImage(el);
         this.elements.update(list => this.elementOps.deleteElement(list, el.id));
         this.selectedElementId.set(null);
       },
@@ -4497,7 +4605,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       page.sourcePageIndex ?? page.pageIndex,
       pageElements
     );
-    return pageElements;
+    // Images go first so that text lines on top of them stay clickable.
+    return [...(await this.extractPageImages(page)), ...pageElements] as TextEditElement[];
   }
 
   /** Pages currently being extracted in the background (edit mode on large documents). */
@@ -4592,7 +4701,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         return;
       }
 
-      if (allGeneratedElements.length === 0) {
+      if (!allGeneratedElements.some(e => e.type === 'text')) {
+        if (allGeneratedElements.length) this.elements.update(list => [...list, ...allGeneratedElements]);
         if (lazy) {
           // Nearby pages may be scans while later pages have text: stay in edit mode and keep
           // extracting as the user scrolls instead of jumping straight to OCR.
@@ -4814,6 +4924,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
       this.exportProgress.set(0);
       const exportedBlob = await this.exportService.exportPdf(bytes, this.pages(), this.elements(), {
         annotationRefs: this.annotationRefs,
+        removedImages: this.deletedImages(),
         onProgress: (done, total) => this.exportProgress.set(Math.round((done / Math.max(1, total)) * 100))
       });
 

@@ -127,11 +127,24 @@ export interface ImageEditElement extends BaseEditElement {
   dataUrl: string;
   naturalWidth: number;
   naturalHeight: number;
+  /** Set when the element stands for an image already on the page. */
+  pageImage?: PageImageSource;
 }
 
 export interface DrawPoint {
   xPt: number;
   yPt: number;
+}
+
+/** Where an image already on a page is painted, to find it again in the PDF. */
+export interface PageImageSource {
+  id: string;
+  /** Object reference of its page, e.g. "5R". */
+  pageRef: string;
+  xPt: number;
+  yPt: number;
+  widthPt: number;
+  heightPt: number;
 }
 
 export interface DrawEditElement extends BaseEditElement {

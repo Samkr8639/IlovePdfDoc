@@ -3,6 +3,7 @@ import { PDFDocument, PDFPage, degrees } from 'pdf-lib';
 import { EditElement, PageDimensions } from '../models/document-model';
 import { removeUnreachableObjects } from './pdf-content-redactor';
 import { isImportedElement } from './pdf-annotations';
+import { isPageImage } from './pdf-page-images';
 
 /** One page of the new layout. */
 export type PagePlanItem =
@@ -56,7 +57,7 @@ export class PageStructureService {
           if (el.pageIndex !== item.displayIndex) continue;
           const isCopy = item.copyEdits === true;
           // A duplicated page already carries copies of its original fields and annotations.
-          if (isCopy && ((el.type === 'form-field' && el.existing) || isImportedElement(el))) continue;
+          if (isCopy && ((el.type === 'form-field' && el.existing) || isImportedElement(el) || isPageImage(el))) continue;
           newElements.push(
             isCopy
               ? { ...structuredClone(el), id: `${el.id}-dup-${target}-${Math.random().toString(36).slice(2, 6)}`, pageIndex: target }
