@@ -7,21 +7,16 @@ import { STAGE, advance, launch } from './download-shot';
 describe('Download success slam dunk', () => {
   afterEach(() => delete window.showSaveFilePicker);
 
-  it('throws the file through the middle of the rim, then bounces it to rest', () => {
+  it('throws the file through the middle of the rim, then lets it vanish', () => {
     const shot = launch();
     let scoredAt: number | null = null;
-    let bounces = 0;
-    for (let i = 0; i < 600 && !shot.resting; i++) {
-      const event = advance(shot, 1 / 120);
-      if (event === 'score') scoredAt = shot.x;
-      if (event === 'bounce') bounces++;
+    for (let i = 0; i < 600 && shot.opacity > 0; i++) {
+      if (advance(shot, 1 / 120) === 'score') scoredAt = shot.x;
     }
 
     expect(Math.abs(scoredAt! - STAGE.rimX)).toBeLessThan(3);
-    expect(bounces).toBeGreaterThan(0);
-    expect(shot.resting).toBe(true);
-    expect(shot.rot % 360 === 0).toBe(true);
-    expect(shot.y).toBeLessThan(STAGE.floorY);
+    expect(shot.opacity).toBe(0);
+    expect(shot.y).toBeLessThan(STAGE.rimY + STAGE.netH);
   });
 
   it('plays in the result screen instead of the corner card while one is open', () => {

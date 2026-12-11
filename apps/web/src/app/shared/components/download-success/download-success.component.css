@@ -19,7 +19,7 @@
   position: relative;
   flex: none;
   width: 320px;
-  height: 400px;
+  height: 350px;
   overflow: hidden;
   background: var(--color-eggshell, #fdfcfc);
   border: 1px solid var(--color-stone, #ebe8e4);
@@ -106,16 +106,6 @@
 
 .scored .burst {
   animation: burst 0.5s ease-out forwards;
-}
-
-.tick {
-  display: none;
-  top: 276px;
-  left: 128px;
-}
-
-.still .tick {
-  display: block;
 }
 
 .label {

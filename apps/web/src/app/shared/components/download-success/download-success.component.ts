@@ -3,8 +3,8 @@ import { DownloadSuccessService } from '../../../core/services/download-success.
 import { buildNetPaths } from '../../utils/hoop-net';
 import { advance, launch } from './download-shot';
 
-const HOLD_MS = 1200; // how long "Saved" stays after the file lands
-const STILL_MS = 2000; // reduced motion: show the tick only
+const HOLD_MS = 1200; // how long "Saved" stays after the file is gone
+const STILL_MS = 2000; // reduced motion: hoop and label, no throw
 
 /**
  * Slam dunk played after a download. Inline it takes the place of the wrapped success tick and stays;
@@ -64,8 +64,8 @@ export class DownloadSuccessComponent implements OnInit {
         if (advance(shot, dt) === 'score') stage.classList.add('scored');
         file.style.transform =
           `translate(${shot.x}px, ${shot.y}px) translate(-50%, -50%) rotate(${shot.rot}deg) scaleX(${shot.sx})`;
-        file.style.opacity = '1';
-        if (shot.resting) {
+        file.style.opacity = String(shot.opacity);
+        if (shot.opacity === 0) {
           stage.classList.add('landed');
           dismissAfter(HOLD_MS);
         } else {
