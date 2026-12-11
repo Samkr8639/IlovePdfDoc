@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { UploadRejectionEvent, validateUploadBatch } from '../../../core/utils/upload-limits';
-import { EditElement, PageDimensions, TextEditElement } from '../models/document-model';
+import { PageDimensions, TextEditElement } from '../models/document-model';
 import { readFormFields } from '../services/pdf-form-fields';
 import { isImportedElement, isImportedUnchanged, readAnnotations } from '../services/pdf-annotations';
 import { isUntouchedPageImage } from '../services/pdf-page-images';
@@ -9,7 +9,7 @@ import { PdfPasswordRequiredError, PdfUnsupportedEncryptionError, decryptPdf, is
 import { EditSession, EditSessionStoreService } from '../services/edit-session-store.service';
 import type { EditPdfComponent } from '../edit-pdf.component';
 
-/** Opening, unlocking, replacing and downloading the document. */
+/** Opening, unlocking, replacing and exporting the document. */
 export class FileController {
   constructor(private readonly editor: EditPdfComponent) {}
 
@@ -338,11 +338,7 @@ export class FileController {
       });
 
       const baseName = this.editor.currentFileName().replace(/\.pdf$/i, '');
-      const filename = `${baseName}_edited.pdf`;
-      const pages = this.editor.pages();
-      const elements = this.editor.elements();
-      const outcome = await this.editor.fileDownload.saveFile(exportedBlob, filename, 'application/pdf');
-      if (outcome !== 'cancelled') await this.finishDownload(exportedBlob, filename, pages, elements);
+      this.showExportResult(exportedBlob, `${baseName}_edited.pdf`);
     } catch (err) {
       console.error('Failed to export edited PDF document:', err);
       this.editor.errorMessage.set('Failed to export edited PDF document.');
@@ -351,24 +347,27 @@ export class FileController {
     }
   }
 
-  /** Forgets the autosaved copy and shows the result view. */
-  private async finishDownload(blob: Blob, filename: string, pages: PageDimensions[], elements: EditElement[]): Promise<void> {
-    this.editor.downloadedState.set({ elements, pages });
-    // An undecided restore offer holds earlier work that is not part of this download.
-    if (!this.editor.restoreOffer()) {
-      await this.editor.sessionStore.clear();
-      this.editor.lastAutosaveAt.set(null);
-    }
+  /** The file is written only when the user presses Download on the result view. */
+  private showExportResult(blob: Blob, filename: string): void {
     if (this.editor.guidedTourService.isActive()) this.editor.guidedTourService.skipTour();
     this.editor.selectedElementId.set(null);
     this.editor.exportResult.set({
       blob,
       url: URL.createObjectURL(blob),
       filename,
-      pageCount: pages.length,
+      pageCount: this.editor.pages().length,
       sizeBytes: blob.size,
       formattedSize: this.editor.browserPdf.formatBytes(blob.size)
     });
     this.editor.layoutService.showFooter();
+  }
+
+  /** Forgets the autosaved copy once the file has been downloaded. */
+  async markDownloaded(): Promise<void> {
+    this.editor.downloadedState.set({ elements: this.editor.elements(), pages: this.editor.pages() });
+    // An undecided restore offer holds earlier work that is not part of this download.
+    if (this.editor.restoreOffer()) return;
+    await this.editor.sessionStore.clear();
+    this.editor.lastAutosaveAt.set(null);
   }
 }

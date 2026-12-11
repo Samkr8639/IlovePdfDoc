@@ -1367,36 +1367,37 @@ describe('EditPdfComponent Integration Tests', () => {
   });
 
   describe('Save & Download', () => {
-    async function download(outcome: 'saved' | 'cancelled') {
+    async function exportPdf() {
       const backend = new MemorySessionBackend();
       backend.session = { fileName: 'a.pdf', fileHash: 'h', pdfBytes: new Uint8Array([1]), pages: [], elements: [], savedAt: Date.now() };
       component.sessionStore.backend = backend;
       vi.spyOn(component.exportService, 'exportPdf').mockResolvedValue(new Blob(['x'], { type: 'application/pdf' }));
-      vi.spyOn(component.fileDownload, 'saveFile').mockResolvedValue(outcome);
+      const saveFile = vi.spyOn(component.fileDownload, 'saveFile');
       component.currentPdfBytes.set(new Uint8Array([1]));
       component.pages.set([{ pageIndex: 0, widthPt: 600, heightPt: 800, rotation: 0 }]);
       component.elements.set([]);
       component.forms.addNoteElement(50, 700, 0);
       await component.files.saveAndDownload();
-      return backend;
+      return { backend, saveFile };
     }
 
-    it('clears the autosaved copy, shows the result and stops warning until the next edit', async () => {
-      const backend = await download('saved');
-      expect(backend.session).toBeUndefined();
+    it('shows the result without saving a file or dropping the autosaved copy', async () => {
+      const { backend, saveFile } = await exportPdf();
       expect(component.exportResult()?.filename).toBe('document_edited.pdf');
+      expect(saveFile).not.toHaveBeenCalled();
+      expect(backend.session).toBeDefined();
+      expect(component.hasUnsavedEdits()).toBe(true);
+    });
+
+    it('clears the autosaved copy once downloaded and stops warning until the next edit', async () => {
+      const { backend } = await exportPdf();
+      await component.files.markDownloaded();
+      expect(backend.session).toBeUndefined();
       expect(component.hasUnsavedEdits()).toBe(false);
 
       component.closeExportResult();
       expect(component.exportResult()).toBeNull();
       component.forms.addNoteElement(80, 600, 0);
-      expect(component.hasUnsavedEdits()).toBe(true);
-    });
-
-    it('changes nothing when the Save As dialog is cancelled', async () => {
-      const backend = await download('cancelled');
-      expect(backend.session).toBeDefined();
-      expect(component.exportResult()).toBeNull();
       expect(component.hasUnsavedEdits()).toBe(true);
     });
   });

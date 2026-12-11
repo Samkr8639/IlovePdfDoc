@@ -74,6 +74,8 @@ export class ResultViewComponent {
   privacyMessage = input<string | null>(null);
   nextActionHint = input<string>('Choose another operation to perform on your PDF');
   reset = output<void>();
+  /** The main file was saved; not emitted when the Save As dialog is cancelled. */
+  downloaded = output<void>();
 
   effectivePrivacyTitle = computed<string>(() => {
     if (this.privacyTitle()) return this.privacyTitle()!;
@@ -180,7 +182,8 @@ export class ResultViewComponent {
     if (!res) return;
 
     try {
-      await this.fileDownload.saveFile(res.blob || res.url, res.filename);
+      const outcome = await this.fileDownload.saveFile(res.blob || res.url, res.filename);
+      if (outcome !== 'cancelled') this.downloaded.emit();
     } catch {
       // Keep UI quiet — browser may block downloads without a user gesture
     }

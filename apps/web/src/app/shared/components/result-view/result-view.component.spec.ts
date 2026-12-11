@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { ResultViewComponent } from './result-view.component';
+import { FileDownloadService } from '../../../core/services/file-download.service';
 import { MergeResult } from '../../../core/services/browser-pdf.service';
 
 describe('ResultViewComponent with Document Layout Viewer', () => {
@@ -171,5 +172,19 @@ describe('ResultViewComponent with Document Layout Viewer', () => {
     const recs = scopedFixture.componentInstance.recommendedTools();
     expect(recs.length).toBe(4);
     expect(recs.some(t => t.route === '/compress-pdf')).toBe(false);
+  });
+
+  it('reports a download only when the file was actually saved', async () => {
+    const saveFile = vi.spyOn(TestBed.inject(FileDownloadService), 'saveFile');
+    const downloaded = vi.fn();
+    component.downloaded.subscribe(downloaded);
+
+    saveFile.mockResolvedValue('cancelled');
+    await component.downloadFile();
+    expect(downloaded).not.toHaveBeenCalled();
+
+    saveFile.mockResolvedValue('saved');
+    await component.downloadFile();
+    expect(downloaded).toHaveBeenCalledTimes(1);
   });
 });

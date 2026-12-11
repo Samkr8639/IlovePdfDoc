@@ -92,7 +92,7 @@ export function editPdfTourSteps(editor: TourHost): TourStep[] {
   {
     id: 'step-save-download',
     title: 'Save & Download Your PDF',
-    content: 'When finished, click "Save & Download" to compile your edited PDF privately in your browser with zero server uploads and download it immediately.',
+    content: 'When finished, click "Save & Download" to compile your edited PDF privately in your browser with zero server uploads, then choose where to save it.',
     targetSelector: '.btn-save-download',
     placement: 'top',
     actionBeforeStep: () => {

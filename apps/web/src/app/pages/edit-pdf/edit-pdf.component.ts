@@ -401,7 +401,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   /** Time of the last autosave, shown in the toolbar. */
   readonly lastAutosaveAt = signal<number | null>(null);
 
-  /** The downloaded PDF, shown in the result view over the (hidden) editor. */
+  /** The exported PDF, shown in the result view over the (hidden) editor. */
   readonly exportResult = signal<MergeResult | null>(null);
   /** Edits and pages as they were last downloaded; any later change replaces these arrays. */
   readonly downloadedState = signal<{ elements: EditElement[]; pages: PageDimensions[] } | null>(null);
