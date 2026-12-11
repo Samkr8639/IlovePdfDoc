@@ -1,7 +1,7 @@
 <div class="tool-page edit-pdf-page">
   @if (passwordPrompt(); as prompt) {
   <app-pdf-password-dialog [fileName]="prompt.fileName" [error]="prompt.error" [busy]="prompt.busy"
-    (submitPassword)="submitPdfPassword($event)" (cancel)="cancelPdfPassword()" />
+    (submitPassword)="files.submitPdfPassword($event)" (cancel)="files.cancelPdfPassword()" />
   }
 
   @if (protectedFileNotice()) {
@@ -22,11 +22,11 @@
   @if (resumeOffer(); as offer) {
   <div class="error-banner info-banner" role="status">
     <div class="error-content session-offer">
-      <span>You have unsaved edits to <strong>{{ offer.fileName }}</strong> ({{ timeAgo(offer.savedAt) }}),
+      <span>You have unsaved edits to <strong>{{ offer.fileName }}</strong> ({{ session.timeAgo(offer.savedAt) }}),
         kept privately in this browser.</span>
       <span class="session-offer-actions">
-        <button type="button" class="session-btn primary" (click)="resumeSession()">Continue editing</button>
-        <button type="button" class="session-btn" (click)="discardSavedSession()">Discard</button>
+        <button type="button" class="session-btn primary" (click)="session.resumeSession()">Continue editing</button>
+        <button type="button" class="session-btn" (click)="session.discardSavedSession()">Discard</button>
       </span>
     </div>
   </div>
@@ -36,10 +36,10 @@
   <div class="error-banner info-banner" role="status">
     <div class="error-content session-offer">
       <span>We found {{ offer.edits }} earlier edit{{ offer.edits === 1 ? '' : 's' }} to this file
-        ({{ timeAgo(offer.savedAt) }}). Restore them?</span>
+        ({{ session.timeAgo(offer.savedAt) }}). Restore them?</span>
       <span class="session-offer-actions">
-        <button type="button" class="session-btn primary" (click)="restoreEditsForCurrentFile()">Restore</button>
-        <button type="button" class="session-btn" (click)="discardSavedSession()">Start fresh</button>
+        <button type="button" class="session-btn primary" (click)="session.restoreEditsForCurrentFile()">Restore</button>
+        <button type="button" class="session-btn" (click)="session.discardSavedSession()">Start fresh</button>
       </span>
     </div>
   </div>
@@ -79,7 +79,7 @@
         </svg>
         <span class="toast-title">Text Recognition Complete</span>
       </div>
-      <button type="button" class="toast-close" (click)="dismissToast()" aria-label="Close notification">
+      <button type="button" class="toast-close" (click)="textLayer.dismissToast()" aria-label="Close notification">
         ×
       </button>
     </div>
@@ -102,8 +102,8 @@
        =================================================================== -->
   @if (viewMode() === 'upload') {
     <app-edit-pdf-hero
-      (filesSelected)="onFilesSelected($event)"
-      (validationRejected)="onUploadRejected($event)" />
+      (filesSelected)="files.onFilesSelected($event)"
+      (validationRejected)="files.onUploadRejected($event)" />
   }
 
   <!-- VIEW 2: FULL-FEATURED CANVAS WORKSPACE -->
@@ -118,15 +118,15 @@
       [canUndo]="history.canUndo()"
       [canRedo]="history.canRedo()"
       [zoom]="zoom()"
-      (modeChange)="setEditorMode($event)"
+      (modeChange)="textLayer.setEditorMode($event)"
       (undo)="history.undo()"
       (redo)="history.redo()"
-      (zoomIn)="zoomIn()"
-      (zoomOut)="zoomOut()"
-      (resetZoom)="resetZoom()"
+      (zoomIn)="viewport.zoomIn()"
+      (zoomOut)="viewport.zoomOut()"
+      (resetZoom)="viewport.resetZoom()"
       (help)="startGuidedTour(true)"
       (find)="find.show()"
-      (changeFile)="changeFile()" />
+      (changeFile)="files.changeFile()" />
 
     <!-- MAIN WORKSPACE ROW -->
     <div class="workspace-main">
@@ -137,15 +137,15 @@
         [pageThumbnails]="pageThumbnails()"
         [isCollapsed]="isLeftSidebarCollapsed()"
         (toggleCollapse)="toggleLeftSidebar()"
-        (selectPage)="setPageIndex($event)"
-        (rotatePage)="rotatePage($event)"
-        (deletePage)="deletePage($event)"
+        (selectPage)="viewport.setPageIndex($event)"
+        (rotatePage)="pageOps.rotatePage($event)"
+        (deletePage)="pageOps.deletePage($event)"
         [busy]="isRestructuring()"
-        (duplicatePage)="duplicatePage($event)"
-        (insertBlank)="insertBlankPage($event)"
-        (insertPdf)="chooseInsertPdf($event)"
-        (addPageNumbers)="addPageNumbers()"
-        (movePage)="movePage($event.from, $event.to)" />
+        (duplicatePage)="pageOps.duplicatePage($event)"
+        (insertBlank)="pageOps.insertBlankPage($event)"
+        (insertPdf)="pageOps.chooseInsertPdf($event)"
+        (addPageNumbers)="pageOps.addPageNumbers()"
+        (movePage)="pageOps.movePage($event.from, $event.to)" />
 
       <!-- 2. CENTER CANVAS VIEWPORT (Continuous Smooth Multi-Page Document) -->
       <div class="canvas-viewport-wrapper">
@@ -158,8 +158,8 @@
             (next)="find.goToMatch(find.findIndex() + 1)" (prev)="find.goToMatch(find.findIndex() - 1)"
             (replaceOne)="find.replaceCurrentMatch()" (replaceAll)="find.replaceAllMatches()" (close)="find.close()" />
           }
-        <main class="canvas-viewport" #canvasViewport (scroll)="onViewportScroll()"
-          (click)="selectedElementId.set(null)" (mouseup)="onCanvasMouseUp()" (touchend)="onCanvasTouchEnd()">
+        <main class="canvas-viewport" #canvasViewport (scroll)="viewport.onViewportScroll()"
+          (click)="selectedElementId.set(null)" (mouseup)="pointer.onCanvasMouseUp()" (touchend)="pointer.onCanvasTouchEnd()">
           <div class="pages-vertical-stack">
             @for (page of pages(); track page.pageIndex; let i = $index) {
             <div class="paper-canvas-container" [id]="'pdf-page-' + i" [class.active-page]="currentPageIndex() === i"
@@ -169,11 +169,11 @@
               [class.custom-shape-mode]="activeTool() === 'shapes' && shapeType() === 'polygon'"
               [style.width.px]="getPageDisplaySize(page).width" [style.height.px]="getPageDisplaySize(page).height"
               [style.background-image]="pagePlaceholder(page, i)"
-              (click)="onPageClick(i, $event)" (dblclick)="onPageDblClick(i, $event)"
-              (mouseleave)="draftPolygonCursor.set(null)" (mousedown)="onPageMouseDown(i, $event)"
-              (mousemove)="onPageMouseMove(i, $event)" (mouseup)="onCanvasMouseUp()"
-              (touchstart)="onPageTouchStart(i, $event)" (touchmove)="onPageTouchMove(i, $event)"
-              (touchend)="onCanvasTouchEnd()">
+              (click)="pointer.onPageClick(i, $event)" (dblclick)="pointer.onPageDblClick(i, $event)"
+              (mouseleave)="draftPolygonCursor.set(null)" (mousedown)="pointer.onPageMouseDown(i, $event)"
+              (mousemove)="pointer.onPageMouseMove(i, $event)" (mouseup)="pointer.onCanvasMouseUp()"
+              (touchstart)="pointer.onPageTouchStart(i, $event)" (touchmove)="pointer.onPageTouchMove(i, $event)"
+              (touchend)="pointer.onCanvasTouchEnd()">
               <!-- Native PDF Page Render Canvas -->
               <canvas [id]="'pdf-canvas-' + i" class="pdf-page-canvas"></canvas>
               @if (page.crop) {
@@ -192,9 +192,9 @@
                 [pageIndex]="i"
                 [page]="page"
                 [zoom]="zoom()"
-                (moveSelection)="onAreaSelectionMoved($event)"
-                (deleteArea)="deleteAreaSelection()"
-                (duplicateArea)="duplicateAreaSelection()" />
+                (moveSelection)="selection.onAreaSelectionMoved($event)"
+                (deleteArea)="selection.deleteAreaSelection()"
+                (duplicateArea)="selection.duplicateAreaSelection()" />
 
               <!-- Real-time Live Drawing Stroke Layer -->
               @if (isDrawingActive() && activeDrawingPageIndex() === i && activeDrawingPath()) {
@@ -213,7 +213,7 @@
                 [style.top.px]="liveHighlightRect()!.y"
                 [style.width.px]="liveHighlightRect()!.width"
                 [style.height.px]="liveHighlightRect()!.height"
-                [style.background-color]="resolveColorToCss(highlightColor())"
+                [style.background-color]="textStyle.resolveColorToCss(highlightColor())"
                 [style.opacity]="highlightOpacity()">
               </div>
               }
@@ -226,17 +226,17 @@
                 style="position: absolute; top: 0; left: 0; pointer-events: none; z-index: 25; overflow: visible;">
                 <!-- Plotted polyline -->
                 <polyline
-                  [attr.points]="getDraftPolylinePoints(page)"
+                  [attr.points]="shapes.getDraftPolylinePoints(page)"
                   stroke="var(--pt-teal-700, #0d9488)"
                   stroke-width="2"
                   stroke-dasharray="4,4"
                   fill="none" />
 
                 <!-- Rubber band line to mouse cursor -->
-                @if (draftPolygonCursor() && getDraftLastScreenPoint(page)) {
+                @if (draftPolygonCursor() && shapes.getDraftLastScreenPoint(page)) {
                   <line
-                    [attr.x1]="getDraftLastScreenPoint(page)!.x"
-                    [attr.y1]="getDraftLastScreenPoint(page)!.y"
+                    [attr.x1]="shapes.getDraftLastScreenPoint(page)!.x"
+                    [attr.y1]="shapes.getDraftLastScreenPoint(page)!.y"
                     [attr.x2]="draftPolygonCursor()!.xScreen"
                     [attr.y2]="draftPolygonCursor()!.yScreen"
                     stroke="var(--pt-teal-700, #0d9488)"
@@ -245,7 +245,7 @@
                 }
 
                 <!-- Plotted vertex dots -->
-                @for (pt of getDraftScreenPoints(page); track $index) {
+                @for (pt of shapes.getDraftScreenPoints(page); track $index) {
                   <circle
                     [attr.cx]="pt.x"
                     [attr.cy]="pt.y"
@@ -256,12 +256,12 @@
                 }
 
                 <!-- Target ring on start point if >= 2 points plotted -->
-                @if (draftPolygonPoints().length >= 2 && getDraftFirstScreenPoint(page)) {
+                @if (draftPolygonPoints().length >= 2 && shapes.getDraftFirstScreenPoint(page)) {
                   <circle
-                    [attr.cx]="getDraftFirstScreenPoint(page)!.x"
-                    [attr.cy]="getDraftFirstScreenPoint(page)!.y"
-                    [attr.r]="isDraftCursorNearStart(page) ? 10 : 8"
-                    [attr.fill]="isDraftCursorNearStart(page) ? 'rgba(16, 185, 129, 0.35)' : 'none'"
+                    [attr.cx]="shapes.getDraftFirstScreenPoint(page)!.x"
+                    [attr.cy]="shapes.getDraftFirstScreenPoint(page)!.y"
+                    [attr.r]="shapes.isDraftCursorNearStart(page) ? 10 : 8"
+                    [attr.fill]="shapes.isDraftCursorNearStart(page) ? 'rgba(16, 185, 129, 0.35)' : 'none'"
                     stroke="#10b981"
                     stroke-width="2"
                     class="pulse-close-ring" />
@@ -273,18 +273,18 @@
               <div class="canvas-elements-overlay" [class.no-select-tool]="activeTool() !== 'select'">
                 <ng-template #resizeHandles let-el="el">
                   @if (selectedElementId() === el.id) {
-                  <div class="resize-handle handle-nw" (mousedown)="onResizeHandleMouseDown(el, 'nw', $event)"></div>
-                  <div class="resize-handle handle-n" (mousedown)="onResizeHandleMouseDown(el, 'n', $event)"></div>
-                  <div class="resize-handle handle-ne" (mousedown)="onResizeHandleMouseDown(el, 'ne', $event)"></div>
-                  <div class="resize-handle handle-e" (mousedown)="onResizeHandleMouseDown(el, 'e', $event)"></div>
-                  <div class="resize-handle handle-se" (mousedown)="onResizeHandleMouseDown(el, 'se', $event)"></div>
-                  <div class="resize-handle handle-s" (mousedown)="onResizeHandleMouseDown(el, 's', $event)"></div>
-                  <div class="resize-handle handle-sw" (mousedown)="onResizeHandleMouseDown(el, 'sw', $event)"></div>
-                  <div class="resize-handle handle-w" (mousedown)="onResizeHandleMouseDown(el, 'w', $event)"></div>
+                  <div class="resize-handle handle-nw" (mousedown)="pointer.onResizeHandleMouseDown(el, 'nw', $event)"></div>
+                  <div class="resize-handle handle-n" (mousedown)="pointer.onResizeHandleMouseDown(el, 'n', $event)"></div>
+                  <div class="resize-handle handle-ne" (mousedown)="pointer.onResizeHandleMouseDown(el, 'ne', $event)"></div>
+                  <div class="resize-handle handle-e" (mousedown)="pointer.onResizeHandleMouseDown(el, 'e', $event)"></div>
+                  <div class="resize-handle handle-se" (mousedown)="pointer.onResizeHandleMouseDown(el, 'se', $event)"></div>
+                  <div class="resize-handle handle-s" (mousedown)="pointer.onResizeHandleMouseDown(el, 's', $event)"></div>
+                  <div class="resize-handle handle-sw" (mousedown)="pointer.onResizeHandleMouseDown(el, 'sw', $event)"></div>
+                  <div class="resize-handle handle-w" (mousedown)="pointer.onResizeHandleMouseDown(el, 'w', $event)"></div>
                   <button
                     type="button"
                     class="element-quick-delete-btn"
-                    (click)="deleteSelectedElement(); $event.stopPropagation()"
+                    (click)="selection.deleteSelectedElement(); $event.stopPropagation()"
                     (mousedown)="$event.stopPropagation()"
                     title="Delete (or press Delete key)"
                     aria-label="Delete element"
@@ -298,7 +298,7 @@
                   <button
                     type="button"
                     class="element-quick-rotate-btn"
-                    (mousedown)="onRotateHandleMouseDown(el, $event)"
+                    (mousedown)="pointer.onRotateHandleMouseDown(el, $event)"
                     (click)="$event.stopPropagation()"
                     title="Drag to rotate (or click to rotate 90°)"
                     aria-label="Rotate element"
@@ -323,17 +323,17 @@
                   [style.min-width]="el.isPageTextLine ? getElementScreenRect(el).width : null"
                   [style.height]="el.isPageTextLine ? 'auto' : getElementScreenRect(el).height"
                   [style.min-height]="el.isPageTextLine ? getElementScreenRect(el).height : null"
-                  [style.background-color]="(el.isPageTextLine && !el.isEdited && selectedElementId() === el.id && !isErasedOnCanvas(el)) ? (el.backgroundColor || '#ffffff') : null"
+                  [style.background-color]="(el.isPageTextLine && !el.isEdited && selectedElementId() === el.id && !painting.isErasedOnCanvas(el)) ? (el.backgroundColor || '#ffffff') : null"
                   [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                  (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
+                  (mousedown)="pointer.onElementMouseDown(el, $event)" (click)="selection.selectElement(el, $event)">
                   <div [id]="'text-editable-' + el.id"
                     class="canvas-text-area canvas-text-content"
                     contenteditable="true"
                     [appContentEditableModel]="{ html: el.html, text: el.text }"
-                    (contentChange)="onTextContentChange(el, $event)"
-                    (mouseup)="onTextareaSelectionChange(el)"
-                    (keyup)="onTextareaSelectionChange(el)"
-                    (select)="onTextareaSelectionChange(el)"
+                    (contentChange)="textStyle.onTextContentChange(el, $event)"
+                    (mouseup)="textStyle.onTextareaSelectionChange(el)"
+                    (keyup)="textStyle.onTextareaSelectionChange(el)"
+                    (select)="textStyle.onTextareaSelectionChange(el)"
                     [style.white-space]="el.reflow ? 'pre-wrap' : null" [style.width]="el.reflow ? '100%' : null"
                     [style.overflow-wrap]="el.reflow ? 'break-word' : null"
                     [style.font-family]="el.fontFamily || 'Inter'"
@@ -342,7 +342,7 @@
                     [style.text-decoration]="(el.underline && el.strikeout) ? 'underline line-through' : (el.underline ? 'underline' : (el.strikeout ? 'line-through' : 'none'))"
                     [style.text-align]="el.align || 'left'" [style.line-height]="lineHeightRatio(el)"
                     [style.letter-spacing.px]="el.letterSpacingPt ? el.letterSpacingPt * zoom() : null"
-                    (focus)="selectElement(el, $event)" (mousedown)="onTextareaMouseDown($event, el)"
+                    (focus)="selection.selectElement(el, $event)" (mousedown)="textStyle.onTextareaMouseDown($event, el)"
                     (click)="$event.stopPropagation()"></div>
                   <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
                   @if (el.isOcrLine && el.ocrConfidence && el.ocrConfidence < 60) { <div class="ocr-low-conf-badge"
@@ -361,7 +361,7 @@
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
                 [style.background-color]="el.fillColor || 'var(--pt-surface-white)'"
-                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
+                (mousedown)="pointer.onElementMouseDown(el, $event)" (click)="selection.selectElement(el, $event)">
                 <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
               </div>
               }
@@ -371,7 +371,7 @@
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
+                (mousedown)="pointer.onElementMouseDown(el, $event)" (click)="selection.selectElement(el, $event)">
                 @if (el.shapeType === 'rectangle') {
                 <div class="shape-inner rect" [style.border-color]="el.strokeColor || 'var(--pt-navy)'"
                   [style.border-width.px]="el.strokeWidth || 2"
@@ -407,7 +407,7 @@
                 } @else if (el.shapeType === 'polygon') {
                 <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style="overflow: visible;">
                   <polygon
-                    [attr.points]="getPolygonPoints(el)"
+                    [attr.points]="shapes.getPolygonPoints(el)"
                     [attr.stroke]="el.strokeColor || 'var(--pt-navy)'"
                     [attr.stroke-width]="el.strokeWidth || 2"
                     vector-effect="non-scaling-stroke"
@@ -423,8 +423,8 @@
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                [style.background-color]="resolveColorToCss(el.color || 'var(--pt-amber)')" [style.opacity]="el.opacity || 0.35"
-                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
+                [style.background-color]="textStyle.resolveColorToCss(el.color || 'var(--pt-amber)')" [style.opacity]="el.opacity || 0.35"
+                (mousedown)="pointer.onElementMouseDown(el, $event)" (click)="selection.selectElement(el, $event)">
                 <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
               </div>
               }
@@ -434,7 +434,7 @@
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
+                (mousedown)="pointer.onElementMouseDown(el, $event)" (click)="selection.selectElement(el, $event)">
                 <svg class="draw-element" width="100%" height="100%"
                   [attr.viewBox]="'0 0 ' + el.widthPt + ' ' + el.heightPt">
                   <path [attr.d]="getDrawPath(el)" [attr.stroke]="el.strokeColor || 'var(--pt-teal-700)'"
@@ -450,7 +450,7 @@
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
+                (mousedown)="pointer.onElementMouseDown(el, $event)" (click)="selection.selectElement(el, $event)">
                 @if (el.dataUrl && el.dataUrl.startsWith('data:image')) {
                 <img draggable="false" [src]="el.dataUrl" alt="Signature" class="signature-img" />
                 } @else {
@@ -468,7 +468,7 @@
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
+                (mousedown)="pointer.onElementMouseDown(el, $event)" (click)="selection.selectElement(el, $event)">
                 <!-- An untouched page image is already painted on the canvas below. -->
                 <img draggable="false" [src]="el.dataUrl" alt="Inserted image" class="inserted-image-tag" [style.opacity]="isUntouchedPageImage(el) ? 0 : null" />
                 <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
@@ -480,8 +480,8 @@
                 [attr.title]="el.text || 'Empty note'" role="button" tabindex="0" aria-label="Sticky note"
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
-                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)"
-                (keydown.enter)="selectElement(el, $event)">
+                (mousedown)="pointer.onElementMouseDown(el, $event)" (click)="selection.selectElement(el, $event)"
+                (keydown.enter)="selection.selectElement(el, $event)">
                 <svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -495,22 +495,22 @@
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                [style.font-size.px]="fieldFontSize(el)"
-                (mousedown)="el.existing ? $event.stopPropagation() : onElementMouseDown(el, $event)"
-                (click)="el.existing ? $event.stopPropagation() : selectElement(el, $event)">
+                [style.font-size.px]="forms.fieldFontSize(el)"
+                (mousedown)="el.existing ? $event.stopPropagation() : pointer.onElementMouseDown(el, $event)"
+                (click)="el.existing ? $event.stopPropagation() : selection.selectElement(el, $event)">
                 @switch (el.fieldType) {
                 @case ('checkbox') {
                 <input type="checkbox" [attr.aria-label]="el.name" [checked]="!!el.value"
-                  (change)="updateFormField(el, { value: $any($event.target).checked ? 'on' : '' }); endFieldEdit()" />
+                  (change)="forms.updateFormField(el, { value: $any($event.target).checked ? 'on' : '' }); forms.endFieldEdit()" />
                 }
                 @case ('radio') {
                 <input type="radio" [name]="'field-' + el.name" [attr.aria-label]="el.name + ': ' + el.exportValue"
                   [checked]="el.value === el.exportValue"
-                  (change)="updateFormField(el, { value: el.exportValue! }); endFieldEdit()" />
+                  (change)="forms.updateFormField(el, { value: el.exportValue! }); forms.endFieldEdit()" />
                 }
                 @case ('dropdown') {
                 <select [attr.aria-label]="el.name"
-                  (change)="updateFormField(el, { value: $any($event.target).value }); endFieldEdit()">
+                  (change)="forms.updateFormField(el, { value: $any($event.target).value }); forms.endFieldEdit()">
                   <option value="" [selected]="!el.value"></option>
                   @for (option of el.options; track $index) {
                   <option [value]="option" [selected]="option === el.value">{{ option }}</option>
@@ -520,12 +520,12 @@
                 @default {
                 @if (el.multiline) {
                 <textarea [attr.aria-label]="el.name" [value]="el.value" [attr.maxlength]="el.maxLength"
-                  [readOnly]="!el.existing" (input)="updateFormField(el, { value: $any($event.target).value })"
-                  (blur)="endFieldEdit()"></textarea>
+                  [readOnly]="!el.existing" (input)="forms.updateFormField(el, { value: $any($event.target).value })"
+                  (blur)="forms.endFieldEdit()"></textarea>
                 } @else {
                 <input type="text" [attr.aria-label]="el.name" [value]="el.value" [attr.maxlength]="el.maxLength"
-                  [readOnly]="!el.existing" (input)="updateFormField(el, { value: $any($event.target).value })"
-                  (blur)="endFieldEdit()" />
+                  [readOnly]="!el.existing" (input)="forms.updateFormField(el, { value: $any($event.target).value })"
+                  (blur)="forms.endFieldEdit()" />
                 }
                 }
                 }
@@ -538,9 +538,9 @@
                 [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
                 [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
                 [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
-                (mousedown)="onElementMouseDown(el, $event)" (click)="selectElement(el, $event)">
+                (mousedown)="pointer.onElementMouseDown(el, $event)" (click)="selection.selectElement(el, $event)">
                 <a [href]="el.url" target="_blank" rel="noopener noreferrer" class="link-anchor"
-                  (click)="$event.preventDefault(); selectElement(el, $event)">
+                  (click)="$event.preventDefault(); selection.selectElement(el, $event)">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
                     <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
@@ -561,7 +561,7 @@
           }
       </div>
 
-      <input #fileInputAddMore type="file" hidden accept=".pdf,application/pdf" (change)="onAddMoreFiles($event)" />
+      <input #fileInputAddMore type="file" hidden accept=".pdf,application/pdf" (change)="files.onAddMoreFiles($event)" />
       </main>
 
       <!-- BOTTOM FLOATING CAPSULE BAR (Multi-page navigation) -->
@@ -570,9 +570,9 @@
         [showZoom]="false"
         [currentPageIndex]="currentPageIndex()"
         [totalPages]="pages().length"
-        (prevPage)="prevPage()"
-        (nextPage)="nextPage()"
-        (goToPage)="setPageIndex($event)" />
+        (prevPage)="viewport.prevPage()"
+        (nextPage)="viewport.nextPage()"
+        (goToPage)="viewport.setPageIndex($event)" />
       }
     </div>
 
@@ -607,10 +607,10 @@
       <!-- Section: TOOLS Grid -->
       <app-tools-grid
         [activeTool]="activeTool()"
-        (selectTool)="selectTool($event)" />
+        (selectTool)="pointer.selectTool($event)" />
 
       <input #fileInputImage type="file" accept="image/*" style="display: none" (cancel)="replaceImageId = null"
-        (change)="onImageFileSelected($event)" />
+        (change)="images.onImageFileSelected($event)" />
 
 
 
@@ -627,17 +627,17 @@
           <div class="property-panel-card">
             <p class="property-tip">Drag any selected item to move them together. Shift-click adds or removes items.</p>
             <div class="element-action-buttons">
-              <button type="button" class="el-action-btn" (click)="alignSelection('left')">Left</button>
-              <button type="button" class="el-action-btn" (click)="alignSelection('center')">Center</button>
-              <button type="button" class="el-action-btn" (click)="alignSelection('right')">Right</button>
+              <button type="button" class="el-action-btn" (click)="selection.alignSelection('left')">Left</button>
+              <button type="button" class="el-action-btn" (click)="selection.alignSelection('center')">Center</button>
+              <button type="button" class="el-action-btn" (click)="selection.alignSelection('right')">Right</button>
             </div>
             <div class="element-action-buttons">
-              <button type="button" class="el-action-btn" (click)="alignSelection('top')">Top</button>
-              <button type="button" class="el-action-btn" (click)="alignSelection('middle')">Middle</button>
-              <button type="button" class="el-action-btn" (click)="alignSelection('bottom')">Bottom</button>
+              <button type="button" class="el-action-btn" (click)="selection.alignSelection('top')">Top</button>
+              <button type="button" class="el-action-btn" (click)="selection.alignSelection('middle')">Middle</button>
+              <button type="button" class="el-action-btn" (click)="selection.alignSelection('bottom')">Bottom</button>
             </div>
             <div class="element-action-buttons">
-              <button type="button" class="el-action-btn danger" (click)="deleteSelection()">Delete</button>
+              <button type="button" class="el-action-btn danger" (click)="selection.deleteSelection()">Delete</button>
             </div>
           </div>
         } @else if (activeTool() === 'shapes' || (selectedElement() && selectedElement()?.type === 'shape')) {
@@ -648,17 +648,17 @@
             [strokeWidth]="strokeWidth()"
             [isElementSelected]="!!(selectedElement() && selectedElement()?.type === 'shape')"
             [draftPolygonPointCount]="draftPolygonPoints().length"
-            (shapeTypeChange)="setShapeType($event)"
-            (strokeColorChange)="setStrokeColor($event)"
-            (fillColorChange)="setFillColor($event)"
-            (strokeWidthChange)="setStrokeWidth($event)"
-            (addShape)="addShapeElement()"
-            (rotate)="rotateSelectedElement(90)"
-            (duplicate)="duplicateSelectedElement()"
-            (bringForward)="bringToFront()"
-            (delete)="deleteSelectedElement()"
-            (completeCustomShape)="finishPolygonShape()"
-            (cancelCustomShape)="cancelPolygonShape()" />
+            (shapeTypeChange)="shapes.setShapeType($event)"
+            (strokeColorChange)="shapes.setStrokeColor($event)"
+            (fillColorChange)="shapes.setFillColor($event)"
+            (strokeWidthChange)="shapes.setStrokeWidth($event)"
+            (addShape)="shapes.addShapeElement()"
+            (rotate)="pointer.rotateSelectedElement(90)"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (bringForward)="selection.bringToFront()"
+            (delete)="selection.deleteSelectedElement()"
+            (completeCustomShape)="shapes.finishPolygonShape()"
+            (cancelCustomShape)="shapes.cancelPolygonShape()" />
         } @else if (
           activeTool() === 'text' ||
           (selectedElement() && selectedElement()?.type === 'text') ||
@@ -676,56 +676,56 @@
             [showTextLinkInput]="showTextLinkInput()"
             [textLinkUrl]="textLinkUrl()"
             [isTextLinked]="isTextLinked()"
-            (textFontChange)="setTextFont($event)"
-            (textSizeChange)="setTextSize($event)"
-            (textColorChange)="setTextColor($event)"
-            (toggleBold)="toggleTextBold()"
-            (toggleItalic)="toggleTextItalic()"
-            (toggleUnderline)="toggleTextUnderline()"
-            (toggleStrikeout)="toggleTextStrikeout()"
-            (textAlignChange)="setTextAlign($event)"
-            (toggleLinkInput)="toggleTextLinkInput()"
-            (applyLink)="applyTextLink($event)"
-            (removeLink)="removeTextLink()"
-            (closeLinkInput)="closeTextLinkInput()"
-            [canReflow]="canReflow()" (reflow)="reflowSelectedParagraph()"
-            (addTextElement)="addTextElement()" />
+            (textFontChange)="textStyle.setTextFont($event)"
+            (textSizeChange)="textStyle.setTextSize($event)"
+            (textColorChange)="textStyle.setTextColor($event)"
+            (toggleBold)="textStyle.toggleTextBold()"
+            (toggleItalic)="textStyle.toggleTextItalic()"
+            (toggleUnderline)="textStyle.toggleTextUnderline()"
+            (toggleStrikeout)="textStyle.toggleTextStrikeout()"
+            (textAlignChange)="textStyle.setTextAlign($event)"
+            (toggleLinkInput)="textStyle.toggleTextLinkInput()"
+            (applyLink)="textStyle.applyTextLink($event)"
+            (removeLink)="textStyle.removeTextLink()"
+            (closeLinkInput)="textStyle.closeTextLinkInput()"
+            [canReflow]="canReflow()" (reflow)="textStyle.reflowSelectedParagraph()"
+            (addTextElement)="creators.addTextElement()" />
         } @else if (activeTool() === 'draw' || (selectedElement() && selectedElement()?.type === 'draw')) {
           <app-draw-panel
             [strokeWidth]="drawStrokeWidth()"
             [color]="drawColor()"
             [isElementSelected]="!!(selectedElement() && selectedElement()?.type === 'draw')"
-            (strokeWidthChange)="setDrawStrokeWidth($event)"
-            (colorChange)="setDrawColor($event)"
-            (duplicate)="duplicateSelectedElement()"
-            (bringForward)="bringToFront()"
-            (delete)="deleteSelectedElement()" />
+            (strokeWidthChange)="creators.setDrawStrokeWidth($event)"
+            (colorChange)="creators.setDrawColor($event)"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (bringForward)="selection.bringToFront()"
+            (delete)="selection.deleteSelectedElement()" />
         } @else if (activeTool() === 'highlight' || (selectedElement() && selectedElement()?.type === 'highlight')) {
           <app-highlight-panel
             [color]="highlightColor()"
             [opacity]="highlightOpacity()"
             [isElementSelected]="!!(selectedElement() && selectedElement()?.type === 'highlight')"
-            (colorChange)="setHighlightColor($event)"
-            (opacityChange)="setHighlightOpacity($event)"
-            (placeBox)="addHighlightElement(100, 100)"
-            (duplicate)="duplicateSelectedElement()"
-            (bringForward)="bringToFront()"
-            (delete)="deleteSelectedElement()" />
-        } @else if (activeTool() === 'redact' || isRedactSelected()) {
+            (colorChange)="strokes.setHighlightColor($event)"
+            (opacityChange)="strokes.setHighlightOpacity($event)"
+            (placeBox)="strokes.addHighlightElement(100, 100)"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (bringForward)="selection.bringToFront()"
+            (delete)="selection.deleteSelectedElement()" />
+        } @else if (activeTool() === 'redact' || creators.isRedactSelected()) {
           <app-redact-panel
-            [isElementSelected]="isRedactSelected()"
-            (placeBlock)="addRedactElement(100, 100)"
-            (duplicate)="duplicateSelectedElement()"
-            (delete)="deleteSelectedElement()" />
+            [isElementSelected]="creators.isRedactSelected()"
+            (placeBlock)="creators.addRedactElement(100, 100)"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (delete)="selection.deleteSelectedElement()" />
         } @else if (activeTool() === 'whiteout' || (selectedElement() && selectedElement()?.type === 'whiteout')) {
           <app-whiteout-panel
             [fillColor]="whiteoutColor()"
             [isElementSelected]="!!(selectedElement() && selectedElement()?.type === 'whiteout')"
-            (fillColorChange)="setWhiteoutColor($event)"
-            (placeBlock)="addWhiteoutElement(100, 100)"
-            (duplicate)="duplicateSelectedElement()"
-            (bringForward)="bringToFront()"
-            (delete)="deleteSelectedElement()" />
+            (fillColorChange)="creators.setWhiteoutColor($event)"
+            (placeBlock)="creators.addWhiteoutElement(100, 100)"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (bringForward)="selection.bringToFront()"
+            (delete)="selection.deleteSelectedElement()" />
         } @else if (activeTool() === 'image') {
           <app-image-panel (chooseImage)="replaceImageId = null; fileInputImage.click()" />
         } @else if (activeTool() === 'sign' || (selectedElement() && selectedElement()?.type === 'sign')) {
@@ -737,45 +737,45 @@
             [signatureSize]="signatureSize()"
             [signatureDrawnDataUrl]="signatureDrawnDataUrl()"
             [isElementSelected]="!!(selectedElement() && selectedElement()?.type === 'sign')"
-            (setSignatureTab)="setSignatureTab($event)"
-            (setSignatureText)="setSignatureText($event)"
-            (setSignatureFont)="setSignatureFont($event)"
-            (setSignatureColor)="setSignatureColor($event)"
-            (setSignatureSize)="setSignatureSize($event)"
+            (setSignatureTab)="creators.setSignatureTab($event)"
+            (setSignatureText)="creators.setSignatureText($event)"
+            (setSignatureFont)="creators.setSignatureFont($event)"
+            (setSignatureColor)="creators.setSignatureColor($event)"
+            (setSignatureSize)="creators.setSignatureSize($event)"
             (drawnDataUrlChange)="signatureDrawnDataUrl.set($event)"
-            (addSignatureElement)="addSignatureElement()"
-            (duplicate)="duplicateSelectedElement()"
-            (bringForward)="bringToFront()"
-            (delete)="deleteSelectedElement()" />
+            (addSignatureElement)="creators.addSignatureElement()"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (bringForward)="selection.bringToFront()"
+            (delete)="selection.deleteSelectedElement()" />
         } @else if (activeTool() === 'link' || (selectedElement() && selectedElement()?.type === 'link')) {
           <app-link-panel
             [linkUrl]="linkUrl()"
             [isElementSelected]="!!(selectedElement() && selectedElement()?.type === 'link')"
-            (linkUrlChange)="setLinkUrl($event)"
-            (placeLink)="addLinkElement(100, 100)"
-            (openLink)="openSelectedLink()"
-            (duplicate)="duplicateSelectedElement()"
-            (bringForward)="bringToFront()"
-            (delete)="deleteSelectedElement()" />
+            (linkUrlChange)="creators.setLinkUrl($event)"
+            (placeLink)="creators.addLinkElement(100, 100)"
+            (openLink)="creators.openSelectedLink()"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (bringForward)="selection.bringToFront()"
+            (delete)="selection.deleteSelectedElement()" />
         } @else if (activeTool() === 'note' || selectedElement()?.type === 'note') {
           <app-note-panel
             [text]="selectedNoteText()"
-            (textChange)="setNoteText($event)"
-            (editEnd)="endNoteEdit()"
-            (addNote)="addNoteElement()"
-            (duplicate)="duplicateSelectedElement()"
-            (bringForward)="bringToFront()"
-            (delete)="deleteSelectedElement()" />
+            (textChange)="forms.setNoteText($event)"
+            (editEnd)="forms.endNoteEdit()"
+            (addNote)="forms.addNoteElement()"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (bringForward)="selection.bringToFront()"
+            (delete)="selection.deleteSelectedElement()" />
         } @else if (activeTool() === 'form' || selectedFormField()) {
           <app-form-field-panel
             [field]="selectedFormField()"
             [newType]="newFieldType()"
             (newTypeChange)="newFieldType.set($event)"
-            (addField)="addFormField()"
-            (fieldChange)="updateFormField(selectedFormField()!, $event)"
-            (editEnd)="endFieldEdit()"
-            (duplicate)="duplicateSelectedElement()"
-            (delete)="deleteSelectedElement()" />
+            (addField)="forms.addFormField()"
+            (fieldChange)="forms.updateFormField(selectedFormField()!, $event)"
+            (editEnd)="forms.endFieldEdit()"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (delete)="selection.deleteSelectedElement()" />
         } @else if (activeTool() === 'ocr') {
           <app-ocr-panel
             [pageRange]="ocrPageRange()"
@@ -791,24 +791,24 @@
             [lowConfidenceReviewWords]="lowConfidenceReviewWords()"
             (pageRangeChange)="ocrPageRange.set($event)"
             (customRangeChange)="ocrCustomRange.set($event)"
-            (validatePageRange)="validateOcrPageRange()"
-            (toggleLanguage)="toggleOcrLanguage($event)"
+            (validatePageRange)="textLayer.validateOcrPageRange()"
+            (toggleLanguage)="textLayer.toggleOcrLanguage($event)"
             (deskewChange)="ocrDeskew.set($event)"
             (modeChange)="ocrMode.set($event)"
-            (startRecognition)="startOcrRecognition()"
-            (jumpToWord)="jumpToLowConfidenceWord($event)" />
+            (startRecognition)="textLayer.startOcrRecognition()"
+            (jumpToWord)="textLayer.jumpToLowConfidenceWord($event)" />
         } @else if (areaSelectionService.hasSelection() || ((activeTool() === 'select' || activeTool() === null) && !selectedElement() && areaSelectionService.canPaste())) {
           <app-selection-panel
             [selection]="areaSelectionService.selection()"
             [canPaste]="areaSelectionService.canPaste()"
             [dragMode]="areaSelectionService.dragMode()"
             (dragModeChange)="areaSelectionService.dragMode.set($event)"
-            (copy)="copyAreaSelection()"
-            (paste)="pasteAreaSelection()"
-            (cut)="cutAreaSelection()"
-            (duplicate)="duplicateAreaSelection()"
-            (bringForward)="bringToFront()"
-            (delete)="deleteAreaSelection()" />
+            (copy)="selection.copyAreaSelection()"
+            (paste)="selection.pasteAreaSelection()"
+            (cut)="selection.cutAreaSelection()"
+            (duplicate)="selection.duplicateAreaSelection()"
+            (bringForward)="selection.bringToFront()"
+            (delete)="selection.deleteAreaSelection()" />
         } @else {
           <app-element-info-panel
             [selectedElement]="selectedElement()"
@@ -817,9 +817,9 @@
             [elementsOnPage]="visibleUserAnnotationCount()"
             [zoom]="zoom()"
             [pageDimensionsText]="getPageDimensionsText()"
-            (duplicate)="duplicateSelectedElement()"
-            (bringForward)="bringToFront()"
-            (delete)="deleteSelectedElement()"
+            (duplicate)="selection.duplicateSelectedElement()"
+            (bringForward)="selection.bringToFront()"
+            (delete)="selection.deleteSelectedElement()"
             (replaceImage)="replaceImageId = selectedElementId(); fileInputImage.click()" />
         }
 
@@ -828,20 +828,20 @@
           <div class="section-badge-title">PAGE TOOLS</div>
           <div class="element-action-buttons">
             <button type="button" class="el-action-btn" [disabled]="isRestructuring()"
-              (click)="insertBlankPage(); closeMobilePanel()">Blank page</button>
+              (click)="pageOps.insertBlankPage(); closeMobilePanel()">Blank page</button>
             <button type="button" class="el-action-btn" [disabled]="isRestructuring()"
-              (click)="chooseInsertPdf(); closeMobilePanel()">Import PDF</button>
+              (click)="pageOps.chooseInsertPdf(); closeMobilePanel()">Import PDF</button>
             <button type="button" class="el-action-btn"
-              (click)="addPageNumbers(); closeMobilePanel()">Number pages</button>
+              (click)="pageOps.addPageNumbers(); closeMobilePanel()">Number pages</button>
           </div>
         </div>
       </div>
       <!-- Section: Footer Note & CTA -->
       <div class="sidebar-footer-area">
         @if (lastAutosaveAt()) {
-        <p class="autosave-status" aria-live="polite">Edits autosaved in this browser · {{ timeAgo(lastAutosaveAt()) }}</p>
+        <p class="autosave-status" aria-live="polite">Edits autosaved in this browser · {{ session.timeAgo(lastAutosaveAt()) }}</p>
         }
-        <button type="button" class="btn-save-download" [disabled]="isExporting()" (click)="saveAndDownload()">
+        <button type="button" class="btn-save-download" [disabled]="isExporting()" (click)="files.saveAndDownload()">
           @if (isExporting()) {
           <span>Saving PDF… {{ exportProgress() }}%</span>
           } @else {
@@ -873,7 +873,7 @@
         <div class="progress-bar-fill" [style.width.%]="ocrProgress()"></div>
       </div>
       <div class="progress-percent-label">{{ ocrProgress() }}%</div>
-      <button type="button" class="btn-cancel-ocr" (click)="cancelOcr()">
+      <button type="button" class="btn-cancel-ocr" (click)="textLayer.cancelOcr()">
         Cancel
       </button>
     </div>
