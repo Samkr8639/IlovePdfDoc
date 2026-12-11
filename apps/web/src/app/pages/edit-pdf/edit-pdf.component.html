@@ -149,8 +149,6 @@
 
       <!-- 2. CENTER CANVAS VIEWPORT (Continuous Smooth Multi-Page Document) -->
       <div class="canvas-viewport-wrapper">
-        <main class="canvas-viewport" #canvasViewport (scroll)="onViewportScroll()"
-          (click)="selectedElementId.set(null)" (mouseup)="onCanvasMouseUp()" (touchend)="onCanvasTouchEnd()">
           @if (find.findOpen()) {
           <app-find-bar (click)="$event.stopPropagation()" [query]="find.findQuery()" [replacement]="find.replaceText()"
             [total]="find.findMatches().length" [current]="find.findIndex()" [searching]="find.isSearching()"
@@ -160,6 +158,8 @@
             (next)="find.goToMatch(find.findIndex() + 1)" (prev)="find.goToMatch(find.findIndex() - 1)"
             (replaceOne)="find.replaceCurrentMatch()" (replaceAll)="find.replaceAllMatches()" (close)="find.close()" />
           }
+        <main class="canvas-viewport" #canvasViewport (scroll)="onViewportScroll()"
+          (click)="selectedElementId.set(null)" (mouseup)="onCanvasMouseUp()" (touchend)="onCanvasTouchEnd()">
           <div class="pages-vertical-stack">
             @for (page of pages(); track page.pageIndex; let i = $index) {
             <div class="paper-canvas-container" [id]="'pdf-page-' + i" [class.active-page]="currentPageIndex() === i"
@@ -822,6 +822,19 @@
             (delete)="deleteSelectedElement()"
             (replaceImage)="replaceImageId = selectedElementId(); fileInputImage.click()" />
         }
+
+        <!-- Phones: the thumbnails panel is hidden, so its page tools live here -->
+        <div class="mobile-page-tools">
+          <div class="section-badge-title">PAGE TOOLS</div>
+          <div class="element-action-buttons">
+            <button type="button" class="el-action-btn" [disabled]="isRestructuring()"
+              (click)="insertBlankPage(); closeMobilePanel()">Blank page</button>
+            <button type="button" class="el-action-btn" [disabled]="isRestructuring()"
+              (click)="chooseInsertPdf(); closeMobilePanel()">Import PDF</button>
+            <button type="button" class="el-action-btn"
+              (click)="addPageNumbers(); closeMobilePanel()">Number pages</button>
+          </div>
+        </div>
       </div>
       <!-- Section: Footer Note & CTA -->
       <div class="sidebar-footer-area">

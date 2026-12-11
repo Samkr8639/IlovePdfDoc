@@ -79,6 +79,13 @@ d:\PDF-Tool/
    ```
    *Open in browser:* `http://localhost:4200`
 
+5. **Share a public tunnel (optional):**
+   With API + web already running (or `npm run dev`), expose both through one Cloudflare Quick Tunnel URL:
+   ```bash
+   npm run tunnel
+   ```
+   Requires [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/install-and-setup/installation/) on your PATH. The tunnel targets `http://localhost:4200` (frontend + `/api` proxy to `:4000`). Optional flags: `npm run tunnel -- --port 4200` · `npm run tunnel -- --skip-checks`.
+
 ---
 
 ## 🧪 Automated Testing

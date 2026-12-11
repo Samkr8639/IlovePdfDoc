@@ -12,17 +12,7 @@ import { PageDimensions } from '../../models/document-model';
       [class.collapsed]="isCollapsed()"
       aria-label="Pages thumbnail list">
       <div class="thumbnails-header">
-        <span class="thumbnails-count-title">{{ pages().length }} Pages</span>
-        @if (!isCollapsed()) {
-          <span class="page-tools" role="group" aria-label="Page tools">
-            <button type="button" class="page-tool-btn" (click)="insertBlank.emit(currentPageIndex())" [disabled]="busy()"
-              title="Insert blank page after the current page" aria-label="Insert blank page">+ Blank</button>
-            <button type="button" class="page-tool-btn" (click)="insertPdf.emit(currentPageIndex())" [disabled]="busy()"
-              title="Insert pages from another PDF after the current page" aria-label="Insert pages from another PDF">+ PDF</button>
-            <button type="button" class="page-tool-btn" (click)="addPageNumbers.emit()"
-              title="Add page numbers to every page" aria-label="Add page numbers"># Numbers</button>
-          </span>
-        }
+        <span class="thumbnails-count-title">{{ pages().length }} {{ pages().length === 1 ? 'Page' : 'Pages' }}</span>
         <button
           type="button"
           class="collapse-toggle-btn"
@@ -116,15 +106,54 @@ import { PageDimensions } from '../../models/document-model';
           </div>
         }
       </div>
+      @if (!isCollapsed()) {
+        <div class="page-tools" role="group" aria-label="Page tools">
+          <span class="page-tools-title">Page tools</span>
+          <button type="button" class="page-tool-btn" (click)="insertBlank.emit(currentPageIndex())" [disabled]="busy()"
+            title="Insert a blank page after the current page" aria-label="Insert blank page">
+            <svg class="lucide-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M9 15h6" /><path d="M12 18v-6" />
+            </svg>
+            <span>Blank page</span>
+          </button>
+          <button type="button" class="page-tool-btn" (click)="insertPdf.emit(currentPageIndex())" [disabled]="busy()"
+            title="Insert pages from another PDF after the current page" aria-label="Insert pages from another PDF">
+            <svg class="lucide-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M12 12v6" /><path d="m9 15 3-3 3 3" />
+            </svg>
+            <span>Import PDF</span>
+          </button>
+          <button type="button" class="page-tool-btn" (click)="addPageNumbers.emit()"
+            title="Print a page number on every page" aria-label="Add page numbers">
+            <svg class="lucide-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" x2="20" y1="9" y2="9" /><line x1="4" x2="20" y1="15" y2="15" /><line x1="10" x2="8" y1="3" y2="21" /><line x1="16" x2="14" y1="3" y2="21" />
+            </svg>
+            <span>Number pages</span>
+          </button>
+        </div>
+      }
     </aside>
   `,
   styles: [`
-    .page-tools { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 6px; }
-    .page-tool-btn { border: 1px solid #e5e7eb; background: #fff; border-radius: 6px; padding: 2px 6px;
-      font-size: 11px; font-weight: 600; cursor: pointer; color: var(--pt-navy, #14213d); white-space: nowrap; }
-    .page-tool-btn:hover:not(:disabled) { background: var(--pt-teal-50, #e6f5f3); border-color: var(--pt-teal-700, #0f766e); }
+    .page-tools { display: flex; flex-direction: column; gap: 6px; padding: 10px 8px;
+      border-top: 1px solid var(--color-stone, #ebe8e4); }
+    .page-tools-title { font-family: var(--font-geist-mono, monospace); font-size: 0.6875rem; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--color-smoke, #777169); text-align: center; }
+    .page-tool-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%;
+      min-height: 30px; padding: 4px 6px; border: 1px solid var(--color-btn-border, #e5e5e5); border-radius: 9999px;
+      background: var(--color-eggshell, #fdfcfc); color: var(--color-ink, #000); font-family: var(--font-inter, Inter, sans-serif);
+      font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+    .page-tool-btn:hover:not(:disabled) { background: var(--color-warm-taupe, #f5f3f1); border-color: var(--color-ink, #000); }
     .page-tool-btn:disabled { opacity: .5; cursor: progress; }
-    .thumbnail-card.drop-target { outline: 2px dashed var(--pt-teal-700, #0f766e); outline-offset: 2px; }
+    @media (max-width: 1024px) {
+      .page-tools { padding: 8px 4px; }
+      .page-tool-btn { font-size: 11px; padding: 4px 2px; white-space: normal; line-height: 1.2; }
+      .page-tool-btn svg { display: none; }
+    }
+    .thumbnail-card.drop-target { outline: 2px dashed var(--color-ink, #000); outline-offset: 2px; }
     .thumbnail-card[draggable='true'] { cursor: grab; }
   `]
 })

@@ -3347,3 +3347,47 @@
     font-size: 11px;
   }
 }
+@media (max-width: 1280px) {
+  .find-label-long {
+    display: none;
+  }
+}
+
+.mobile-page-tools {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mobile-page-tools {
+    display: block;
+    margin-top: 16px;
+  }
+}
+
+/* Narrow desktop/tablet: keep the file name readable (page count is shown in the thumbnails panel) */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .top-toolbar-strip .doc-pages-chip,
+  .top-toolbar-strip .toolbar-divider,
+  .top-toolbar-strip .mode-pill-star {
+    display: none;
+  }
+
+  .top-toolbar-inner {
+    gap: 8px;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 900px) {
+  .top-toolbar-strip .history-btn span,
+  .top-toolbar-strip .mode-pill-tab span {
+    display: none;
+  }
+
+  .top-toolbar-strip .mode-pill-tab {
+    min-width: 40px;
+  }
+
+  .top-toolbar-strip .workspace-mode-capsule {
+    flex-shrink: 0;
+  }
+}
