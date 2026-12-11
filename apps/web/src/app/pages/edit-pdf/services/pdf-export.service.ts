@@ -15,6 +15,7 @@ import {
   SignEditElement,
   LinkEditElement,
   NoteEditElement,
+  FormFieldEditElement,
   OcrTextLayerElement
 } from '../models/document-model';
 import {
@@ -24,6 +25,7 @@ import {
   RemovalResult,
   removeUnreachableObjects
 } from './pdf-content-redactor';
+import { createFormField, fillFormFields, removeRedactedFields } from './pdf-form-fields';
 
 interface RichSpan {
   text: string;
@@ -55,6 +57,17 @@ export class PdfExportService {
     } = {}
   ): Promise<Blob> {
     const srcDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
+
+    // Fill the PDF's own fields first: their page numbers match the source layout, and the
+    // appearances travel with the pages if those are copied below.
+    const redactions = elements
+      .filter((e) => e.type === 'whiteout' && e.redact)
+      .map((e) => {
+        const r = this.elementBounds(e);
+        const source = pageDimensions[e.pageIndex]?.sourcePageIndex ?? e.pageIndex;
+        return { ...e, pageIndex: source, xPt: r.x, yPt: r.y, widthPt: r.width, heightPt: r.height };
+      });
+    await fillFormFields(srcDoc, elements, removeRedactedFields(srcDoc, redactions));
 
     let pdfDoc = srcDoc;
     if (pageDimensions && pageDimensions.length > 0) {
@@ -180,6 +193,11 @@ export class PdfExportService {
             case 'note':
               this.addNoteAnnotation(page, el as NoteEditElement);
               break;
+            case 'form-field': {
+              const field = el as FormFieldEditElement;
+              if (!field.existing) await createFormField(pdfDoc, page, field);
+              break;
+            }
           }
         } catch (elErr) {
           console.warn(`Error rendering element ${el.id} (${el.type}) on export:`, elErr);

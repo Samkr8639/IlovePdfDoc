@@ -4,6 +4,8 @@ import {
   HighlightEditElement,
   ImageEditElement,
   LinkEditElement,
+  FormFieldEditElement,
+  FormFieldType,
   NoteEditElement,
   PageDimensions,
   ShapeEditElement,
@@ -237,6 +239,29 @@ export class ElementOperationsService {
     };
   }
 
+  /** Places a new form field whose top-left corner is at the given point. */
+  createFormFieldElement(
+    page: PageDimensions,
+    params: { xPt: number; yPt: number; fieldType: FormFieldType; name: string }
+  ): FormFieldEditElement {
+    const isBox = params.fieldType === 'checkbox';
+    const width = isBox ? 16 : 160;
+    const height = isBox ? 16 : 22;
+    return {
+      id: `field-new-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      pageIndex: page.pageIndex,
+      type: 'form-field',
+      fieldType: params.fieldType,
+      name: params.name,
+      value: '',
+      ...(params.fieldType === 'dropdown' ? { options: ['Option 1', 'Option 2'] } : {}),
+      xPt: params.xPt,
+      yPt: params.yPt - height,
+      widthPt: width,
+      heightPt: height
+    };
+  }
+
   createImageElement(
     page: PageDimensions,
     params: {
@@ -293,7 +318,8 @@ export class ElementOperationsService {
       id,
       xPt: el.xPt + offset,
       yPt: el.yPt - offset,
-      ...(el.type === 'text' ? { isPageTextLine: false } : {})
+      ...(el.type === 'text' ? { isPageTextLine: false } : {}),
+      ...(el.type === 'form-field' ? { name: `${el.name}_copy` } : {})
     };
   }
 

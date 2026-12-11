@@ -137,7 +137,7 @@ export class AreaSelectionService {
     const capturedElementIds = elementsOnPage
       .filter(el => {
         // Exclude whiteout elements to prevent re-capturing background whiteouts
-        if (el.type === 'whiteout') return false;
+        if (el.type === 'whiteout' || (el.type === 'form-field' && el.existing)) return false;
         const overlapX = Math.max(0, Math.min(el.xPt + el.widthPt, pdfRect.xPt + pdfRect.widthPt) - Math.max(el.xPt, pdfRect.xPt));
         const overlapY = Math.max(0, Math.min(el.yPt + el.heightPt, pdfRect.yPt + pdfRect.heightPt) - Math.max(el.yPt, pdfRect.yPt));
         const elArea = el.widthPt * el.heightPt;

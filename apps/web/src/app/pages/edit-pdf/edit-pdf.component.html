@@ -291,6 +291,7 @@
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                     </svg>
                   </button>
+                  @if (el.type !== 'form-field') {
                   <button
                     type="button"
                     class="element-quick-rotate-btn"
@@ -303,6 +304,7 @@
                       <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
                     </svg>
                   </button>
+                  }
                   }
                 </ng-template>
 
@@ -478,6 +480,50 @@
                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                 </svg>
+              </div>
+              }
+
+              @if (el.type === 'form-field') {
+              <div class="canvas-element form-field-element" [class.selected]="selectedIds().has(el.id)"
+                [class.existing-field]="el.existing" [class.fillable]="el.existing ? canFillFields() : activeTool() === 'form'"
+                [style.left]="getElementScreenRect(el).left" [style.top]="getElementScreenRect(el).top"
+                [style.width]="getElementScreenRect(el).width" [style.height]="getElementScreenRect(el).height"
+                [style.transform]="getElementScreenRect(el).transform" [style.transform-origin]="'center center'"
+                [style.font-size.px]="fieldFontSize(el)"
+                (mousedown)="el.existing ? $event.stopPropagation() : onElementMouseDown(el, $event)"
+                (click)="el.existing ? $event.stopPropagation() : selectElement(el, $event)">
+                @switch (el.fieldType) {
+                @case ('checkbox') {
+                <input type="checkbox" [attr.aria-label]="el.name" [checked]="!!el.value"
+                  (change)="updateFormField(el, { value: $any($event.target).checked ? 'on' : '' }); endFieldEdit()" />
+                }
+                @case ('radio') {
+                <input type="radio" [name]="'field-' + el.name" [attr.aria-label]="el.name + ': ' + el.exportValue"
+                  [checked]="el.value === el.exportValue"
+                  (change)="updateFormField(el, { value: el.exportValue! }); endFieldEdit()" />
+                }
+                @case ('dropdown') {
+                <select [attr.aria-label]="el.name"
+                  (change)="updateFormField(el, { value: $any($event.target).value }); endFieldEdit()">
+                  <option value="" [selected]="!el.value"></option>
+                  @for (option of el.options; track $index) {
+                  <option [value]="option" [selected]="option === el.value">{{ option }}</option>
+                  }
+                </select>
+                }
+                @default {
+                @if (el.multiline) {
+                <textarea [attr.aria-label]="el.name" [value]="el.value" [attr.maxlength]="el.maxLength"
+                  [readOnly]="!el.existing" (input)="updateFormField(el, { value: $any($event.target).value })"
+                  (blur)="endFieldEdit()"></textarea>
+                } @else {
+                <input type="text" [attr.aria-label]="el.name" [value]="el.value" [attr.maxlength]="el.maxLength"
+                  [readOnly]="!el.existing" (input)="updateFormField(el, { value: $any($event.target).value })"
+                  (blur)="endFieldEdit()" />
+                }
+                }
+                }
+                <ng-container *ngTemplateOutlet="resizeHandles; context: { el: el }"></ng-container>
               </div>
               }
 
@@ -706,6 +752,16 @@
             (addNote)="addNoteElement()"
             (duplicate)="duplicateSelectedElement()"
             (bringForward)="bringToFront()"
+            (delete)="deleteSelectedElement()" />
+        } @else if (activeTool() === 'form' || selectedFormField()) {
+          <app-form-field-panel
+            [field]="selectedFormField()"
+            [newType]="newFieldType()"
+            (newTypeChange)="newFieldType.set($event)"
+            (addField)="addFormField()"
+            (fieldChange)="updateFormField(selectedFormField()!, $event)"
+            (editEnd)="endFieldEdit()"
+            (duplicate)="duplicateSelectedElement()"
             (delete)="deleteSelectedElement()" />
         } @else if (activeTool() === 'ocr') {
           <app-ocr-panel

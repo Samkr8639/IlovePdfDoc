@@ -56,6 +56,9 @@ import {
   OcrTextLayerElement,
   LowConfidenceWord
 } from './models/document-model';
+import type { FormFieldEditElement, FormFieldType } from './models/document-model';
+import { readFormFields } from './services/pdf-form-fields';
+import { FormFieldPanelComponent } from './components/panels/form-field-panel/form-field-panel.component';
 import { CoordinateTransformService } from './services/coordinate-transform';
 import { CommandHistoryService, Command } from './services/command-history';
 import { PdfExportService } from './services/pdf-export.service';
@@ -138,7 +141,7 @@ if (typeof window !== 'undefined' && pdfjsLib && (pdfjsLib as any).GlobalWorkerO
     ImagePanelComponent,
     SignPanelComponent,
     LinkPanelComponent,
-    NotePanelComponent,
+    NotePanelComponent, FormFieldPanelComponent,
     OcrPanelComponent,
     ElementInfoPanelComponent,
     SelectionOverlayComponent,
@@ -512,7 +515,11 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     // Don't overwrite a session the user hasn't decided about yet.
     if (this.restoreOffer()) return;
     const pagesChanged = this.pagesKey(pages) !== this.originalPagesKey;
-    const userEdits = elements.filter(e => !(e as TextEditElement).isPageTextLine || (e as TextEditElement).isEdited);
+    const userEdits = elements.filter(e =>
+      e.type === 'form-field'
+        ? !e.existing || e.value !== e.originalValue
+        : !(e as TextEditElement).isPageTextLine || (e as TextEditElement).isEdited
+    );
     if (userEdits.length === 0 && !pagesChanged) return;
     const fileName = this.currentFileName();
     const fileHash = this.currentFileHash;
@@ -982,7 +989,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         this.viewportNav.computeFitWidthZoom(this.transform.getPageDisplaySize(firstPg, 1.0).width)
       );
     }
-    this.elements.set([]);
+    this.elements.set(readFormFields(doc));
     this.history.clear();
     this.pageThumbnails.set(new Map());
     this.renderedKeys.clear();
@@ -1880,6 +1887,9 @@ export class EditPdfComponent implements OnInit, OnDestroy {
         break;
       case 'note':
         this.addNoteElement(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
+        break;
+      case 'form':
+        this.addFormField(pdfPt.xPt, pdfPt.yPt, page.pageIndex);
         break;
     }
   }
@@ -3423,6 +3433,83 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   /** Undo step for the typing currently in progress, so one edit is one step. */
   private noteEdit: { id: string; text: string } | null = null;
 
+  /** Type of the field the Form tool places next. */
+  readonly newFieldType = signal<FormFieldType>('text');
+  readonly selectedFormField = computed<FormFieldEditElement | null>(() => {
+    const el = this.selectedElement();
+    return el?.type === 'form-field' ? el : null;
+  });
+  /** Undo step for the field typing in progress, so one edit is one step. */
+  private fieldEdit: { key: string; patch: Partial<FormFieldEditElement> } | null = null;
+
+  /** Fields accept input unless another tool is placing or drawing on the page. */
+  readonly canFillFields = computed(() => {
+    const tool = this.activeTool();
+    return tool === null || tool === 'select' || tool === 'form';
+  });
+
+  fieldFontSize(field: FormFieldEditElement): number {
+    return (field.multiline ? 11 : Math.min(field.heightPt * 0.6, 14)) * this.zoom();
+  }
+
+  addFormField(xPt?: number, yPt?: number, targetPageIndex?: number): void {
+    const pageIndex = targetPageIndex ?? this.currentPageIndex();
+    const page = this.pages()[pageIndex] || this.currentPage();
+    if (!page) return;
+    const names = new Set(this.elements().flatMap(e => (e.type === 'form-field' ? [e.name] : [])));
+    let n = 1;
+    while (names.has(`${this.newFieldType()}_${n}`)) n++;
+    const field = this.elementOps.createFormFieldElement(page, {
+      xPt: xPt ?? 100,
+      yPt: yPt ?? page.heightPt - 100,
+      fieldType: this.newFieldType(),
+      name: `${this.newFieldType()}_${n}`
+    });
+    this.history.execute({
+      description: 'Add Form Field',
+      execute: () => {
+        this.elements.update(list => [...list, field]);
+        this.selectedElementId.set(field.id);
+      },
+      undo: () => {
+        this.elements.update(list => list.filter(e => e.id !== field.id));
+        this.selectedElementId.set(null);
+      }
+    });
+  }
+
+  /** Changes a field's properties or value. Widgets of one existing field change together. */
+  updateFormField(field: FormFieldEditElement, patch: Partial<FormFieldEditElement>): void {
+    const current = this.elements().find((e): e is FormFieldEditElement => e.id === field.id && e.type === 'form-field');
+    if (!current) return;
+    const keys = Object.keys(patch) as (keyof FormFieldEditElement)[];
+    if (keys.every(k => current[k] === patch[k])) return;
+    const matches = (e: EditElement): boolean =>
+      e.id === current.id || (!!current.existing && e.type === 'form-field' && !!e.existing && e.name === current.name);
+    const apply = (change: Partial<FormFieldEditElement>) =>
+      this.elements.update(list => list.map(e => (matches(e) ? ({ ...e, ...change } as FormFieldEditElement) : e)));
+    const before = Object.fromEntries(keys.map(k => [k, current[k]])) as Partial<FormFieldEditElement>;
+    const key = `${current.id}:${keys.join()}`;
+    const pending = this.fieldEdit;
+    // Keep extending the current step unless the field changed some other way (e.g. undo).
+    if (pending?.key === key && keys.every(k => pending.patch[k] === current[k])) {
+      Object.assign(pending.patch, patch);
+      apply(patch);
+      return;
+    }
+    const edit = { key, patch: { ...patch } };
+    this.fieldEdit = edit;
+    this.history.execute({
+      description: 'Edit Form Field',
+      execute: () => apply(edit.patch),
+      undo: () => apply(before)
+    });
+  }
+
+  endFieldEdit(): void {
+    this.fieldEdit = null;
+  }
+
   addNoteElement(xPt?: number, yPt?: number, targetPageIndex?: number): void {
     const pageIndex = targetPageIndex ?? this.currentPageIndex();
     const page = this.pages()[pageIndex] || this.currentPage();
@@ -3655,6 +3742,7 @@ export class EditPdfComponent implements OnInit, OnDestroy {
     this.setSelection(
       this.elements()
         .filter(e => e.pageIndex === page && (this.editorMode() === 'edit' || !(e as TextEditElement).isPageTextLine))
+        .filter(e => !(e.type === 'form-field' && e.existing))
         .map(e => e.id)
     );
   }
@@ -3708,7 +3796,8 @@ export class EditPdfComponent implements OnInit, OnDestroy {
   }
 
   selectElement(el: EditElement, event?: Event): void {
-    if (this.activeTool() !== 'select') return;
+    // The Form tool also selects the fields it places, instead of adding another on top.
+    if (this.activeTool() !== 'select' && !(this.activeTool() === 'form' && el.type === 'form-field')) return;
     if (this.editorMode() === 'annotate' && (el as TextEditElement).isPageTextLine) return;
     event?.stopPropagation();
     // Shift/Ctrl clicks are handled on mousedown; members of a group keep the group.

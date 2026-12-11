@@ -54,6 +54,8 @@ export class PageStructureService {
         for (const el of elements) {
           if (el.pageIndex !== item.displayIndex) continue;
           const isCopy = item.copyEdits === true;
+          // A duplicated page's copy of an original field is not a separate field.
+          if (isCopy && el.type === 'form-field' && el.existing) continue;
           newElements.push(
             isCopy
               ? { ...structuredClone(el), id: `${el.id}-dup-${target}-${Math.random().toString(36).slice(2, 6)}`, pageIndex: target }

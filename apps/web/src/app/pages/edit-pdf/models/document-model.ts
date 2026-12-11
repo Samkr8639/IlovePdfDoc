@@ -10,6 +10,7 @@ export type EditToolType =
   | 'sign'
   | 'link'
   | 'note'
+  | 'form'
   | 'ocr';
 
 export type AreaDragMode = 'copy' | 'cut';
@@ -35,6 +36,7 @@ export type ElementType =
   | 'sign'
   | 'link'
   | 'note'
+  | 'form-field'
   | 'ocr-layer';
 
 export interface BaseEditElement {
@@ -174,6 +176,25 @@ export interface NoteEditElement extends BaseEditElement {
   text: string;
 }
 
+export type FormFieldType = 'text' | 'checkbox' | 'radio' | 'dropdown';
+
+/** A fillable (AcroForm) field: one already in the PDF, or one created in the editor. */
+export interface FormFieldEditElement extends BaseEditElement {
+  type: 'form-field';
+  fieldType: FormFieldType;
+  name: string;
+  /** Text or selected option; 'on' or '' for a checkbox. */
+  value: string;
+  options?: string[];
+  multiline?: boolean;
+  maxLength?: number;
+  /** The value this radio button stands for. */
+  exportValue?: string;
+  /** Already in the source PDF: it can be filled but not moved or deleted. */
+  existing?: boolean;
+  originalValue?: string;
+}
+
 export interface OcrWordItem {
   text: string;
   bbox: [number, number, number, number];
@@ -206,6 +227,7 @@ export type EditElement =
   | SignEditElement
   | LinkEditElement
   | NoteEditElement
+  | FormFieldEditElement
   | OcrTextLayerElement;
 
 export interface AreaSelectionState {

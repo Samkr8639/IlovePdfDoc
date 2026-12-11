@@ -1678,6 +1678,49 @@
   outline-offset: 2px;
 }
 
+/* Form fields: created fields are dragged like other elements (new checkboxes and
+   dropdowns still take a click to set their default); original fields are only filled. */
+.form-field-element {
+  cursor: move;
+}
+
+.form-field-element.selected {
+  outline: 2px solid #000000;
+  outline-offset: 2px;
+}
+
+.form-field-element > input,
+.form-field-element > select,
+.form-field-element > textarea {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 3px;
+  background: #ffffff;
+  color: #000000;
+  font: inherit;
+  border: 1px solid var(--color-stone, #ebe8e4);
+  border-radius: var(--radius-inputs, 4px);
+  accent-color: #000000;
+  resize: none;
+}
+
+.form-field-element:not(.existing-field) > input[type='text'],
+.form-field-element:not(.existing-field) > textarea,
+.form-field-element.existing-field:not(.fillable) > * {
+  pointer-events: none;
+}
+
+.form-field-element > :focus-visible {
+  outline: 2px solid #000000;
+  outline-offset: 2px;
+}
+
+.form-field-element.existing-field {
+  cursor: default;
+}
+
 /* Bottom Floating Capsule Navigation & Zoom */
 .bottom-floating-bar {
   position: absolute;
@@ -3156,6 +3199,11 @@
 .canvas-elements-overlay.no-select-tool .canvas-element {
   pointer-events: none !important;
   cursor: default !important;
+}
+
+/* Form fields stay usable with the Form tool, and original ones can be filled with no tool active. */
+.canvas-elements-overlay .canvas-element.form-field-element.fillable {
+  pointer-events: auto !important;
 }
 
 /* ===================================================================
