@@ -24,6 +24,18 @@ describe('Download success slam dunk', () => {
     expect(shot.y).toBeLessThan(STAGE.floorY);
   });
 
+  it('plays in the result screen instead of the corner card while one is open', () => {
+    const success = TestBed.inject(DownloadSuccessService);
+    const corner = TestBed.createComponent(DownloadSuccessComponent);
+    const leave = success.host();
+    success.celebrate('a.zip', true);
+    corner.detectChanges();
+    expect(corner.nativeElement.querySelector('.stage')).toBeNull();
+
+    leave();
+    expect(success.current()).toBeNull();
+  });
+
   it('celebrates a saved file, but not a cancelled one', async () => {
     const downloads = TestBed.inject(FileDownloadService);
     const success = TestBed.inject(DownloadSuccessService);

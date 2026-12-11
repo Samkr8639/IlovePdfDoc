@@ -6,6 +6,7 @@
  * Multi-File Processing with ZIP export, Processing State, and Result View.
  */
 
+import { DownloadSuccessComponent } from '../../shared/components/download-success/download-success.component';
 import {
   Component,
   ElementRef,
@@ -130,6 +131,7 @@ export const AVAILABLE_FONTS: FontOption[] = [
   selector: 'app-watermark-pdf',
   standalone: true,
   imports: [
+    DownloadSuccessComponent,
     CommonModule,
     FormsModule,
     WatermarkPreviewComponent,

@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, effect, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, DestroyRef, OnInit, computed, effect, inject, input, viewChild } from '@angular/core';
 import { DownloadSuccessService } from '../../../core/services/download-success.service';
 import { buildNetPaths } from '../../utils/hoop-net';
 import { advance, launch } from './download-shot';
@@ -6,22 +6,31 @@ import { advance, launch } from './download-shot';
 const HOLD_MS = 1200; // how long "Saved" stays after the file lands
 const STILL_MS = 2000; // reduced motion: show the tick only
 
-/** Slam dunk played over the page after a download. Never takes clicks or focus. */
+/**
+ * Slam dunk played after a download. Inline it takes the place of the wrapped success tick and stays;
+ * otherwise it is a corner card that closes itself. Never takes clicks or focus.
+ */
 @Component({
   selector: 'app-download-success',
   templateUrl: './download-success.component.html',
   styleUrl: './download-success.component.css'
 })
-export class DownloadSuccessComponent {
+export class DownloadSuccessComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly service = inject(DownloadSuccessService);
+  readonly inline = input(false);
   /** A one-item list, so a new download rebuilds the stage from scratch. */
   readonly shots = computed(() => {
     const current = this.service.current();
-    return current ? [current] : [];
+    return current && (this.inline() || this.service.hosts() === 0) ? [current] : [];
   });
   readonly net = buildNetPaths();
 
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
+
+  ngOnInit(): void {
+    if (this.inline()) this.destroyRef.onDestroy(this.service.host());
+  }
 
   constructor() {
     effect(onCleanup => {
@@ -35,8 +44,9 @@ export class DownloadSuccessComponent {
         cancelAnimationFrame(frame);
         clearTimeout(timer);
       });
-      const dismissAfter = (ms: number) =>
-        (timer = window.setTimeout(() => this.service.dismiss(current.id), ms));
+      const dismissAfter = (ms: number) => {
+        if (!this.inline()) timer = window.setTimeout(() => this.service.dismiss(current.id), ms);
+      };
 
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         stage.classList.add('still', 'landed');

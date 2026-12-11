@@ -3,7 +3,14 @@
   inset: 0;
   z-index: 1200;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.inline {
+  display: flex;
   justify-content: center;
   pointer-events: none;
 }
@@ -19,6 +26,18 @@
   border-radius: var(--radius-large-cards, 24px);
   box-shadow: var(--shadow-subtle);
   animation: stage-in 0.2s ease-out;
+  zoom: 0.6;
+}
+
+/* In the result header: no card around it, and it takes the place of the tick. */
+.inline .stage {
+  margin: -60px 0 8px;
+  overflow: visible;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  animation: none;
+  zoom: 0.65;
 }
 
 .stage > * {
@@ -100,14 +119,14 @@
 }
 
 .label {
-  bottom: 14px;
+  bottom: 6px;
   left: 50%;
   translate: -50% 0;
-  padding: 8px 18px;
+  padding: 12px 28px;
   border-radius: var(--radius-full, 9999px);
   background: var(--color-ink, #000000);
   color: var(--color-eggshell, #fdfcfc);
-  font: 500 14px var(--font-inter, 'Inter', sans-serif);
+  font: 500 22px var(--font-inter, 'Inter', sans-serif);
   white-space: nowrap;
   opacity: 0;
 }

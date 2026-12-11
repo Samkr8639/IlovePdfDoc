@@ -13,6 +13,17 @@ export interface DownloadCelebration {
 export class DownloadSuccessService {
   private count = 0;
   readonly current = signal<DownloadCelebration | null>(null);
+  /** Screens that show the animation in the page itself; the corner card stays away while any exists. */
+  readonly hosts = signal(0);
+
+  /** Registers such a screen. The returned function removes it and forgets its download. */
+  host(): () => void {
+    this.hosts.update(n => n + 1);
+    return () => {
+      this.hosts.update(n => n - 1);
+      this.current.set(null);
+    };
+  }
 
   celebrate(filename: string, confirmed: boolean): void {
     const extension = filename.includes('.') ? filename.split('.').pop()! : 'file';

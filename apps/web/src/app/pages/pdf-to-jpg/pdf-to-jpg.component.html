@@ -922,11 +922,13 @@
       <div class="container result-container">
         <!-- SUCCESS STATUS HEADER -->
         <div class="result-header-block">
-          <div class="success-badge-circle" aria-hidden="true">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-          </div>
+          <app-download-success [inline]="true">
+            <div class="success-badge-circle" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+          </app-download-success>
           <h1 class="result-h2">
             {{ res.mode === 'convert_pages' ? 'PDF Has Been Converted to JPG!' : 'Images Extracted Successfully!' }}
           </h1>

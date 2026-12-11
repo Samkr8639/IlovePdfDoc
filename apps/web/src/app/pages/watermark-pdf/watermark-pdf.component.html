@@ -1229,12 +1229,14 @@
         <!-- MULTI-FILE RESULT VIEW (R-038) -->
         <div class="multi-result-container">
           <div class="multi-result-header">
-            <div class="success-icon-badge">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                <polyline points="22 4 12 14.01 9 11.01"></polyline>
-              </svg>
-            </div>
+            <app-download-success [inline]="true">
+              <div class="success-icon-badge">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+              </div>
+            </app-download-success>
             <h2 class="multi-result-title">PDFs Watermarked Successfully!</h2>
             <p class="multi-result-subtitle">
               All {{ multiFileResults().length }} documents have been watermarked and archived into a single ZIP file.

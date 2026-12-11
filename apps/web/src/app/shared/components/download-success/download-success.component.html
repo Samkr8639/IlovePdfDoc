@@ -1,4 +1,7 @@
-<div class="overlay" role="status">
+@if (inline() && !shots().length) {
+  <ng-content />
+}
+<div [class]="inline() ? 'inline' : 'overlay'" role="status">
   @for (shot of shots(); track shot.id) {
     <div class="stage" #stage [attr.data-shot]="shot.id">
       <span class="sr-only">{{ shot.confirmed ? 'File saved' : 'Download started' }}</span>

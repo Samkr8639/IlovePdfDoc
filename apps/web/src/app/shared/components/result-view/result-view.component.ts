@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import { MergeResult } from '../../../core/services/browser-pdf.service';
 import { FileDownloadService } from '../../../core/services/file-download.service';
+import { DownloadSuccessComponent } from '../download-success/download-success.component';
 
 export interface NextToolRecommendation {
   route: string;
@@ -52,7 +53,7 @@ const NEXT_TOOL_POOL: NextToolRecommendation[] = [
 
 @Component({
   selector: 'app-result-view',
-  imports: [RouterLink],
+  imports: [DownloadSuccessComponent, RouterLink],
   templateUrl: './result-view.component.html',
   styleUrl: './result-view.component.css'
 })

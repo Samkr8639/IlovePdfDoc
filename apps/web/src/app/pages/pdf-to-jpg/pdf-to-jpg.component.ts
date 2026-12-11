@@ -1,3 +1,4 @@
+import { DownloadSuccessComponent } from '../../shared/components/download-success/download-success.component';
 import {
   Component,
   inject,
@@ -58,6 +59,7 @@ export interface SelectedPdfFile {
   selector: 'app-pdf-to-jpg',
   standalone: true,
   imports: [
+    DownloadSuccessComponent,
     CommonModule,
     FormsModule,
     RouterLink,
