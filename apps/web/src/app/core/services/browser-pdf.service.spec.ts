@@ -169,6 +169,24 @@ describe('BrowserPdfService', () => {
       expect(res.outputFiles[2].filename).toBe('invoices_page_3.pdf');
     });
 
+    it('should keep every file when ranges repeat, and keep non-ASCII names', async () => {
+      const file = await createTestPdf(3, 'रिपोर्ट.pdf');
+      const res = await service.splitPdf(file, {
+        mode: 'custom_ranges',
+        ranges: [{ from: 1, to: 1 }, { from: 1, to: 1 }]
+      });
+
+      expect(res.outputFiles.map(f => f.filename)).toEqual(['रिपोर्ट_page_1.pdf', 'रिपोर्ट_page_1_2.pdf']);
+      expect(res.filename).toBe('रिपोर्ट_split_files.zip');
+    });
+
+    it('should round a decimal chunk size down instead of failing', async () => {
+      const file = await createTestPdf(5, 'decimal.pdf');
+      const res = await service.splitPdf(file, { mode: 'fixed_ranges', fixedPageCount: 2.5 });
+
+      expect(res.outputFiles.map(f => f.pageCount)).toEqual([2, 2, 1]);
+    });
+
     it('should extract pages matching a page expression', async () => {
       const file = await createTestPdf(8, 'magazine.pdf');
       const res = await service.splitPdf(file, {

@@ -333,7 +333,7 @@ export class BrowserPdfService {
         targetChunks.push({ from: p, to: p });
       }
     } else if (options.mode === 'fixed_ranges' || (options.fixedPageCount && options.fixedPageCount > 0)) {
-      const chunkSize = Math.max(1, options.fixedPageCount || 1);
+      const chunkSize = Math.max(1, Math.floor(options.fixedPageCount || 1));
       targetChunks = SplitRangeParser.generateFixedRanges(totalPages, chunkSize);
     } else if (options.ranges && options.ranges.length > 0) {
       targetChunks = options.ranges.filter(r => r.from >= 1 && r.to >= r.from && r.from <= totalPages);
@@ -352,7 +352,7 @@ export class BrowserPdfService {
       throw new Error('No valid page ranges specified for splitting.');
     }
 
-    const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_\-]/g, '_');
+    const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[^\p{L}\p{M}\p{N}_\-]/gu, '_');
     const mergeOutput = !!options.mergeOutput || targetChunks.length === 1;
 
     // 2. Scenario A: Single merged output PDF
@@ -404,6 +404,7 @@ export class BrowserPdfService {
     const JSZipClass = await this.getJSZip();
     const zip = new JSZipClass();
     const outputFiles: SplitPdfOutputFile[] = [];
+    const nameCounts = new Map<string, number>();
 
     for (let i = 0; i < targetChunks.length; i++) {
       const chunk = targetChunks[i];
@@ -420,9 +421,13 @@ export class BrowserPdfService {
       copied.forEach(p => chunkDoc.addPage(p));
 
       const bytes = await chunkDoc.save();
-      const partFilename = start === end
-        ? `${baseName}_page_${start}.pdf`
-        : `${baseName}_split_${start}-${end}.pdf`;
+      const stem = start === end
+        ? `${baseName}_page_${start}`
+        : `${baseName}_split_${start}-${end}`;
+      // Repeated ranges must not overwrite each other inside the ZIP
+      const copyNumber = (nameCounts.get(stem) || 0) + 1;
+      nameCounts.set(stem, copyNumber);
+      const partFilename = copyNumber === 1 ? `${stem}.pdf` : `${stem}_${copyNumber}.pdf`;
 
       zip.file(partFilename, bytes);
 

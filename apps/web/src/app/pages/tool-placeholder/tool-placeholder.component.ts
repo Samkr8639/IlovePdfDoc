@@ -135,11 +135,19 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     return { errors, hasError, firstErrorMessage };
   });
 
+  fixedCountError = computed<string | null>(() => {
+    const count = this.splitFixedCount();
+    return Number.isInteger(count) && count >= 1 ? null : 'Enter a whole number of 1 or more.';
+  });
+
   isSplitActionDisabled = computed<boolean>(() => {
     const t = this.tool();
     if (t?.id !== 'split-pdf') return false;
     if (this.splitMainTab() === 'range' && this.splitRangeMode() === 'custom') {
       return this.customRangesValidation().hasError;
+    }
+    if (this.splitMainTab() === 'range' && this.splitRangeMode() === 'fixed') {
+      return this.fixedCountError() !== null;
     }
     return false;
   });
@@ -657,7 +665,8 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     for (const f of batchCheck.accepted) {
       if (f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf') {
         const res = await this.pdfService.validatePdf(f, {
-          maxFileSizeBytes: limits.maxFileSizeBytes
+          maxFileSizeBytes: limits.maxFileSizeBytes,
+          rejectEncrypted: this.tool()?.id === 'split-pdf'
         });
         if (!this.workspace.isGeneration(gen)) return;
         if (res.isValid) {
@@ -685,7 +694,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         this.selectedFiles.set([validated[0]]);
         const totalP = validated[0].pageCount || 1;
         this.customRanges.set([
-          { id: '1', from: 1, to: Math.min(totalP, 1) }
+          { id: '1', from: 1, to: totalP }
         ]);
       } else {
         this.selectedFiles.update(cur => [...cur, ...validated]);
@@ -821,6 +830,8 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         return;
       }
     }
+
+    if (t?.id === 'split-pdf' && this.isSplitActionDisabled()) return;
 
     const run = this.workspace.beginRun();
     if (!run) return;
