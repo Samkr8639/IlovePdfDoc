@@ -85,19 +85,26 @@ export class SharedPdfjsService {
   async renderFirstPage(data: ArrayBuffer, maxWidth: number, maxHeight: number): Promise<string> {
     const doc = await this.loadDocument(data);
     try {
-      const page = await doc.getPage(1);
-      const { width, height } = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: Math.min(maxWidth / width, maxHeight / height) });
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(viewport.width);
-      canvas.height = Math.round(viewport.height);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Could not obtain canvas 2D rendering context');
-      await page.render({ canvasContext: ctx, viewport }).promise;
-      return canvas.toDataURL('image/jpeg', 0.85);
+      return await this.renderPage(doc, 1, maxWidth, maxHeight);
     } finally {
       await this.destroyDocument(doc);
     }
+  }
+
+  /**
+   * Renders one page of a loaded document to a JPEG data URL that fits inside the given box.
+   */
+  async renderPage(doc: any, pageNumber: number, maxWidth: number, maxHeight: number): Promise<string> {
+    const page = await doc.getPage(pageNumber);
+    const { width, height } = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: Math.min(maxWidth / width, maxHeight / height) });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not obtain canvas 2D rendering context');
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    return canvas.toDataURL('image/jpeg', 0.85);
   }
 
   /**

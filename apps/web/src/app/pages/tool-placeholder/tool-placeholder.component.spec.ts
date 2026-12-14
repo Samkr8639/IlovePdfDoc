@@ -175,4 +175,42 @@ describe('ToolPlaceholderComponent Integration Test', () => {
     await component.onFilesAdded([tooMany[0], tooMany[1]]);
     expect(component.errorMessage()).toContain('Only 1 PDF file');
   });
+
+  async function openSplit(pages: number): Promise<void> {
+    component.tool.set({ id: 'split-pdf', name: 'Split PDF', maxFiles: 1, maxFileSizeBytes: 50 * 1024 * 1024 } as any);
+    await component.onFilesAdded([await createTestPdfFile(pages, 'split.pdf')]);
+    fixture.detectChanges();
+  }
+
+  it('validates the Pages box while typing and counts one PDF per typed range', async () => {
+    await openSplit(10);
+    component.splitMainTab.set('pages');
+    for (const bad of ['', 'abc', '99']) {
+      component.splitPageRanges.set(bad);
+      expect(component.pageSelectionError()).not.toBeNull();
+      expect(component.isSplitActionDisabled()).toBe(true);
+    }
+    component.splitPageRanges.set('1, 5-8');
+    expect(component.pageSelectionError()).toBeNull();
+    expect(component.pageSelection().ranges.length).toBe(2);
+    expect(component.previewLabel()).toBe('1, 5-8');
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Merge extracted pages into one PDF file.');
+    expect(text).toContain('2 PDFs will be created');
+    expect(text).toContain('10 pages');
+  });
+
+  it('keeps typed range values and used values the same', async () => {
+    await openSplit(10);
+    component.updateRangeTo(0, '1.5');
+    expect(component.customRangesValidation().errors[0]).toBe('End page must be a whole number.');
+    component.updateRangeTo(0, '1e2');
+    expect(component.customRanges()[0].to).toBe(100);
+    expect(component.customRangesValidation().hasError).toBe(true);
+    component.updateRangeTo(0, '', true);
+    expect(component.customRangesValidation().errors[0]).toBe('End page must be a whole number.');
+    component.updateRangeTo(0, '4');
+    expect(component.customRangesValidation().hasError).toBe(false);
+  });
 });

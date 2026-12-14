@@ -203,6 +203,14 @@
   margin-top: 8px;
 }
 
+.split-thumbnail {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  object-fit: contain;
+  margin-bottom: 8px;
+}
+
 .split-page-number-tag {
   font-family: var(--font-geist-mono, monospace);
   font-size: 12.5px;
@@ -929,6 +937,10 @@
 .add-range-btn:hover {
   background: var(--color-warm-taupe, #f5f3f1);
   border-color: var(--color-ink, #000000);
+}
+
+.ilove-text-input[aria-invalid='true'] {
+  border-color: var(--pt-coral, #c53030);
 }
 
 .ilove-checkbox-row {

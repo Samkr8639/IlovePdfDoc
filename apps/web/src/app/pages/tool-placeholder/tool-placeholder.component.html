@@ -80,8 +80,8 @@
           <div class="step-num">01</div>
           <h3>Select documents</h3>
           <p>
-            Click "{{ dropzoneButtonTitle() }}", drag and drop your file into the uploader, or import directly from
-            Google Drive or Dropbox.
+            Click "{{ dropzoneButtonTitle() }}" or drag and drop your file into the uploader. To use a file from
+            Google Drive or Dropbox, download it to your device first.
           </p>
         </div>
 
@@ -151,24 +151,28 @@
           <div class="split-range-canvas-header">Range {{ idx + 1 }}</div>
           <div class="split-range-canvas-box" [class.has-error]="customRangesValidation().errors[idx]">
             <div class="split-sheet-card">
-              <div class="split-sheet-visual">
-                <div class="sheet-sim-top">
-                  <div class="sim-brand-title"></div>
-                  <div class="sim-meta-lines">
-                    <div class="sim-line-sm"></div>
-                    <div class="sim-line-sm"></div>
+              @if (thumbnails().get(range.from ?? 0); as thumbnail) {
+              <img class="split-thumbnail" [src]="thumbnail" alt="" draggable="false" />
+              } @else {
+                <div class="split-sheet-visual">
+                  <div class="sheet-sim-top">
+                    <div class="sim-brand-title"></div>
+                    <div class="sim-meta-lines">
+                      <div class="sim-line-sm"></div>
+                      <div class="sim-line-sm"></div>
+                    </div>
+                  </div>
+                  <div class="sheet-sim-invoice">
+                    <div class="sim-row-head"></div>
+                    <div class="sim-row-item"></div>
+                    <div class="sim-row-item"></div>
+                    <div class="sim-row-item"></div>
+                    <div class="sim-row-total"></div>
                   </div>
                 </div>
-                <div class="sheet-sim-invoice">
-                  <div class="sim-row-head"></div>
-                  <div class="sim-row-item"></div>
-                  <div class="sim-row-item"></div>
-                  <div class="sim-row-item"></div>
-                  <div class="sim-row-total"></div>
-                </div>
-              </div>
+              }
               <div class="split-page-number-tag">
-                {{ range.from ? range.from : 1 }}
+                {{ customRangesValidation().errors[idx] ? '–' : formatPageSpan(range.from!, range.to!) }}
               </div>
             </div>
           </div>
@@ -178,23 +182,27 @@
       } @else {
       <div class="split-single-canvas-view">
         <div class="split-sheet-card">
-          <div class="split-sheet-visual">
-            <div class="sheet-sim-top">
-              <div class="sim-brand-title"></div>
-              <div class="sim-meta-lines">
-                <div class="sim-line-sm"></div>
-                <div class="sim-line-sm"></div>
+          @if (thumbnails().get(previewPage()); as thumbnail) {
+          <img class="split-thumbnail" [src]="thumbnail" alt="" draggable="false" />
+          } @else {
+            <div class="split-sheet-visual">
+              <div class="sheet-sim-top">
+                <div class="sim-brand-title"></div>
+                <div class="sim-meta-lines">
+                  <div class="sim-line-sm"></div>
+                  <div class="sim-line-sm"></div>
+                </div>
+              </div>
+              <div class="sheet-sim-invoice">
+                <div class="sim-row-head"></div>
+                <div class="sim-row-item"></div>
+                <div class="sim-row-item"></div>
+                <div class="sim-row-item"></div>
+                <div class="sim-row-total"></div>
               </div>
             </div>
-            <div class="sheet-sim-invoice">
-              <div class="sim-row-head"></div>
-              <div class="sim-row-item"></div>
-              <div class="sim-row-item"></div>
-              <div class="sim-row-item"></div>
-              <div class="sim-row-total"></div>
-            </div>
-          </div>
-          <div class="split-page-number-tag">1</div>
+          }
+          <div class="split-page-number-tag">{{ previewLabel() }}</div>
         </div>
         <div class="split-file-label" [title]="selectedFiles()[0].name">
           {{ selectedFiles()[0].name }}
@@ -401,38 +409,50 @@
           @if (splitExtractMode() === 'select_pages') {
           <div class="ilove-input-group">
             <label class="ilove-input-caption">Pages to extract:</label>
-            <input type="text" class="ilove-text-input" [(ngModel)]="splitPageRanges" placeholder="example: 1,5-8" />
+            <input type="text" class="ilove-text-input" [(ngModel)]="splitPageRanges" placeholder="example: 1,5-8"
+              [attr.aria-invalid]="pageSelectionError() !== null" />
+          </div>
+          @if (pageSelectionError(); as selectionError) {
+          <div class="range-inline-error" role="alert">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span>{{ selectionError }}</span>
           </div>
           }
 
-          <!-- <div class="ilove-checkbox-row">
+          <div class="ilove-checkbox-row">
             <label class="ilove-checkbox-label">
               <input type="checkbox" [(ngModel)]="mergeExtractedPages" class="ilove-check" />
               <span>Merge extracted pages into one PDF file.</span>
             </label>
-          </div> -->
+          </div>
+          }
 
-          <!-- Blue Info Alert matching Screenshot 1 -->
-          <!-- <div class="ilove-info-card">
+          @if (splitExtractMode() === 'extract_all' || !pageSelectionError()) {
+          <div class="ilove-info-card">
             <div class="ilove-info-icon">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="12" y1="16" x2="12" y2="12"></line>
                 <line x1="12" y1="8" x2="12.01" y2="8"></line>
               </svg>
             </div>
             <p class="ilove-info-text">
-              @if (mergeExtractedPages()) {
-              Selected pages will be merged into 1 PDF file. 1 PDF will be created.
-              } @else if (splitExtractMode() === 'select_pages') {
-              Selected pages will be converted into separate PDF files. {{ calculatedSplitCount() }} PDF will be
-              created.
+              @if (splitExtractMode() === 'extract_all') {
+              Every page will be saved as an independent PDF file.
+              ({{ selectedFiles()[0]?.pageCount }} PDF{{ selectedFiles()[0]?.pageCount === 1 ? '' : 's' }} will be created).
+              } @else if (mergeExtractedPages()) {
+              The selected pages will be merged in the order you typed them. (1 PDF will be created).
               } @else {
-              Every page of this PDF will be converted into an independent PDF file. {{ selectedFiles()[0]?.pageCount ||
-              1 }} PDFs will be created.
+              Each page or range you type will be saved as an independent PDF file.
+              ({{ pageSelection().ranges.length }} PDF{{ pageSelection().ranges.length === 1 ? '' : 's' }} will be created).
               }
             </p>
-          </div> -->
+          </div>
+          }
         </div>
         }
 
@@ -485,7 +505,8 @@
                   <span class="cell-label">from page</span>
                   <div class="cell-input-wrap">
                     <input type="number" class="cell-input" min="1" [max]="selectedFiles()[0]?.pageCount || 9999"
-                      [value]="range.from ?? ''" (input)="updateRangeFrom(idx, $any($event.target).value)" />
+                      [value]="range.from ?? ''"
+                      (input)="updateRangeFrom(idx, $any($event.target).value, $any($event.target).validity.badInput)" />
                     <div class="cell-spinners">
                       <button type="button" class="spin-btn" (click)="stepRangeFrom(idx, 1)" tabindex="-1">▲</button>
                       <button type="button" class="spin-btn" (click)="stepRangeFrom(idx, -1)" tabindex="-1">▼</button>
@@ -499,7 +520,8 @@
                   <span class="cell-label">to</span>
                   <div class="cell-input-wrap">
                     <input type="number" class="cell-input" min="1" [max]="selectedFiles()[0]?.pageCount || 9999"
-                      [value]="range.to ?? ''" (input)="updateRangeTo(idx, $any($event.target).value)" />
+                      [value]="range.to ?? ''"
+                      (input)="updateRangeTo(idx, $any($event.target).value, $any($event.target).validity.badInput)" />
                     <div class="cell-spinners">
                       <button type="button" class="spin-btn" (click)="stepRangeTo(idx, 1)" tabindex="-1">▲</button>
                       <button type="button" class="spin-btn" (click)="stepRangeTo(idx, -1)" tabindex="-1">▼</button>
@@ -533,7 +555,8 @@
           } @else {
           <div class="ilove-input-group">
             <label class="ilove-input-caption">Split every (pages):</label>
-            <input type="number" min="1" class="ilove-text-input" [(ngModel)]="splitFixedCount" placeholder="1" />
+            <input type="number" min="1" class="ilove-text-input" [(ngModel)]="splitFixedCount" placeholder="1"
+              [attr.aria-invalid]="fixedCountError() !== null" />
           </div>
           @if (fixedCountError(); as fixedError) {
           <div class="range-inline-error" role="alert">
@@ -575,7 +598,8 @@
 
         <div class="sidebar-details-row">
           <span class="details-count">
-            <strong>{{ selectedFiles().length }}</strong> file selected
+            <strong>{{ selectedFiles().length }}</strong> file selected ·
+            <strong>{{ selectedFiles()[0]?.pageCount }}</strong> page{{ selectedFiles()[0]?.pageCount === 1 ? '' : 's' }}
           </span>
           <button type="button" class="sidebar-reset-link" (click)="resetWorkspace()">
             Clear

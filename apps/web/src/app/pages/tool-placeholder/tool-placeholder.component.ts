@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy, signal, computed } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, signal, computed, effect, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ToolRegistryService } from '../../core/services/tool-registry.service';
@@ -17,11 +17,16 @@ import {
   validateUploadBatch
 } from '../../core/utils/upload-limits';
 import { WorkspaceStateMachine } from '../../core/utils/workspace-state-machine';
+import { SplitRangeParser } from '../../core/utils/split-range-parser';
+import { SharedPdfjsService } from '../../core/services/shared-pdfjs.service';
 
 export interface CustomSplitRange {
   id: string;
   from: number | null;
   to: number | null;
+  /** The box holds text the browser cannot read as a number (e.g. "1e"). */
+  fromUnreadable?: boolean;
+  toUnreadable?: boolean;
 }
 
 @Component({
@@ -43,6 +48,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
   private seo = inject(SeoService);
   private pdfService = inject(BrowserPdfService);
   private layoutService = inject(LayoutService);
+  private pdfjs = inject(SharedPdfjsService);
   private readonly workspace = new WorkspaceStateMachine(this.layoutService);
 
   tool = signal<ToolDefinition | null>(null);
@@ -104,7 +110,10 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     let firstErrorMessage = '';
 
     ranges.forEach((r, idx) => {
-      if (r.from === null || r.from === undefined || isNaN(r.from)) {
+      if (r.fromUnreadable || (r.from !== null && !Number.isInteger(r.from))) {
+        errors[idx] = 'Start page must be a whole number.';
+        hasError = true;
+      } else if (r.from === null) {
         errors[idx] = 'Start page is required.';
         hasError = true;
       } else if (r.from < 1) {
@@ -113,7 +122,10 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
       } else if (totalPages > 0 && r.from > totalPages) {
         errors[idx] = `Start page cannot exceed total pages (${totalPages}).`;
         hasError = true;
-      } else if (r.to === null || r.to === undefined || isNaN(r.to)) {
+      } else if (r.toUnreadable || (r.to !== null && !Number.isInteger(r.to))) {
+        errors[idx] = 'End page must be a whole number.';
+        hasError = true;
+      } else if (r.to === null) {
         errors[idx] = 'End page is required.';
         hasError = true;
       } else if (r.to < 1) {
@@ -140,6 +152,16 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     return Number.isInteger(count) && count >= 1 ? null : 'Enter a whole number of 1 or more.';
   });
 
+  /** The Pages tab selection, parsed as the user types. */
+  pageSelection = computed(() =>
+    SplitRangeParser.parse(this.splitPageRanges(), this.selectedFiles()[0]?.pageCount || 1)
+  );
+
+  pageSelectionError = computed<string | null>(() => {
+    if (!this.splitPageRanges().trim()) return 'Enter the pages to extract, e.g. 1, 5-8.';
+    return this.pageSelection().errors[0] ?? null;
+  });
+
   isSplitActionDisabled = computed<boolean>(() => {
     const t = this.tool();
     if (t?.id !== 'split-pdf') return false;
@@ -149,8 +171,77 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     if (this.splitMainTab() === 'range' && this.splitRangeMode() === 'fixed') {
       return this.fixedCountError() !== null;
     }
-    return false;
+    return this.splitMainTab() === 'pages' && this.splitExtractMode() === 'select_pages'
+      && this.pageSelectionError() !== null;
   });
+
+  /** Label under the single preview sheet: the pages that sheet stands for. */
+  previewLabel = computed<string>(() => {
+    const total = this.selectedFiles()[0]?.pageCount || 1;
+    if (this.splitMainTab() === 'range') {
+      return this.fixedCountError() ? '1' : this.formatPageSpan(1, Math.min(this.splitFixedCount(), total));
+    }
+    if (this.splitExtractMode() === 'extract_all') return this.formatPageSpan(1, total);
+    return this.pageSelectionError() ? '1' : SplitRangeParser.formatRanges(this.pageSelection().ranges);
+  });
+
+  previewPage = computed<number>(() => {
+    const pickingPages = this.splitMainTab() === 'pages' && this.splitExtractMode() === 'select_pages';
+    return (pickingPages && !this.pageSelectionError() && this.pageSelection().ranges[0]?.from) || 1;
+  });
+
+  /** Page number -> thumbnail data URL for the selected split file. */
+  thumbnails = signal<ReadonlyMap<number, string>>(new Map());
+
+  private preview: { file: File; doc: Promise<any>; requested: Set<number> } | null = null;
+
+  constructor() {
+    effect(() => {
+      if (this.tool()?.id !== 'split-pdf') return;
+      const file = this.selectedFiles()[0]?.file;
+      const total = this.selectedFiles()[0]?.pageCount || 0;
+      const isCustom = this.splitMainTab() === 'range' && this.splitRangeMode() === 'custom';
+      const pages = (isCustom ? this.customRanges().map(r => r.from ?? 0) : [this.previewPage()])
+        .filter(p => Number.isInteger(p) && p >= 1 && p <= total);
+      untracked(() => this.loadThumbnails(file, pages));
+    });
+  }
+
+  private loadThumbnails(file: File | undefined, pages: number[]): void {
+    if (this.preview?.file !== file) this.releasePreview();
+    if (!file) return;
+    if (!this.preview) {
+      const doc = file.arrayBuffer().then(data => this.pdfjs.loadDocument(data));
+      // A file that cannot be previewed keeps its placeholder lines.
+      doc.catch(() => undefined);
+      this.preview = { file, doc, requested: new Set() };
+    }
+    const preview = this.preview;
+    for (const page of pages) {
+      if (preview.requested.has(page)) continue;
+      preview.requested.add(page);
+      void preview.doc
+        // 2x the sheet's content box, for sharp rendering on high-density screens.
+        .then(doc => this.pdfjs.renderPage(doc, page, 360, 440))
+        .then(url => {
+          if (this.preview === preview) this.thumbnails.update(map => new Map(map).set(page, url));
+        })
+        // Splitting does not depend on the preview.
+        .catch(() => undefined);
+    }
+  }
+
+  private releasePreview(): void {
+    const preview = this.preview;
+    if (!preview) return;
+    this.preview = null;
+    this.thumbnails.set(new Map());
+    void preview.doc.then(doc => this.pdfjs.destroyDocument(doc)).catch(() => undefined);
+  }
+
+  formatPageSpan(from: number, to: number): string {
+    return SplitRangeParser.formatRanges([{ from, to }]);
+  }
 
   ocrEnabled = true;
 
@@ -387,26 +478,6 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     return `${t.name} Another File`;
   });
 
-  calculatedSplitCount = computed<number>(() => {
-    const raw = this.splitPageRanges().trim();
-    if (!raw) return 1;
-    let count = 0;
-    const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
-    for (const p of parts) {
-      if (p.includes('-')) {
-        const [a, b] = p.split('-').map(x => parseInt(x, 10));
-        if (!isNaN(a) && !isNaN(b)) {
-          count += Math.max(1, Math.abs(b - a) + 1);
-        } else {
-          count += 1;
-        }
-      } else {
-        count += 1;
-      }
-    }
-    return Math.max(1, count);
-  });
-
   calculatedFixedCount = computed<number>(() => {
     const pages = this.selectedFiles()[0]?.pageCount || 1;
     const fixed = Math.max(1, this.splitFixedCount() || 1);
@@ -467,7 +538,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         },
         {
           title: 'Original Layout Retained',
-          description: 'All extracted pages retain full vector precision, color profiles, bookmarks, and embedded font fidelity.',
+          description: 'Extracted pages keep their vector quality, colour profiles and embedded fonts. Bookmarks are not carried over.',
           bgColor: '#ecfdf5',
           iconColor: '#059669',
           iconPath: 'M5 13l4 4L19 7'
@@ -707,6 +778,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.releasePreview();
     this.workspace.destroy(() => {
       this.toolResult.set(null);
     });
@@ -744,6 +816,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
       this.processingProgress.set(0);
       this.customRanges.set([{ id: '1', from: 1, to: 1 }]);
       this.splitPageRanges.set('');
+      this.mergeExtractedPages.set(false);
     });
   }
 
@@ -755,7 +828,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     let nextFrom = 1;
     let nextTo = 1;
 
-    if (last && last.to !== null && !isNaN(last.to)) {
+    if (last && last.to !== null && Number.isInteger(last.to)) {
       nextFrom = Math.min(last.to + 1, totalPages);
       nextTo = nextFrom;
     }
@@ -770,40 +843,41 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     this.customRanges.update(r => r.filter((_, i) => i !== index));
   }
 
-  updateRangeFrom(index: number, val: any): void {
-    const num = val === '' || val === null ? null : parseInt(val, 10);
-    this.customRanges.update(ranges => {
-      const copy = [...ranges];
-      copy[index] = { ...copy[index], from: isNaN(num as number) ? null : num };
-      return copy;
-    });
+  updateRangeFrom(index: number, val: string | number | null, unreadable = false): void {
+    this.updateRange(index, 'from', val, unreadable);
   }
 
-  updateRangeTo(index: number, val: any): void {
-    const num = val === '' || val === null ? null : parseInt(val, 10);
+  updateRangeTo(index: number, val: string | number | null, unreadable = false): void {
+    this.updateRange(index, 'to', val, unreadable);
+  }
+
+  private updateRange(index: number, key: 'from' | 'to', val: string | number | null, unreadable: boolean): void {
     this.customRanges.update(ranges => {
       const copy = [...ranges];
-      copy[index] = { ...copy[index], to: isNaN(num as number) ? null : num };
+      // Unreadable text stays in the box, so the last value is kept to avoid redrawing over it.
+      copy[index] = unreadable
+        ? { ...copy[index], [`${key}Unreadable`]: true }
+        : { ...copy[index], [`${key}Unreadable`]: false, [key]: val === '' || val === null ? null : Number(val) };
       return copy;
     });
   }
 
   stepRangeFrom(index: number, delta: number): void {
-    const range = this.customRanges()[index];
-    if (!range) return;
-    const totalPages = this.selectedFiles()[0]?.pageCount || 9999;
-    const current = range.from || 1;
-    const nextVal = Math.max(1, Math.min(totalPages, current + delta));
-    this.updateRangeFrom(index, nextVal);
+    this.stepRange(index, 'from', delta);
   }
 
   stepRangeTo(index: number, delta: number): void {
+    this.stepRange(index, 'to', delta);
+  }
+
+  private stepRange(index: number, key: 'from' | 'to', delta: number): void {
     const range = this.customRanges()[index];
     if (!range) return;
     const totalPages = this.selectedFiles()[0]?.pageCount || 9999;
-    const current = range.to || 1;
-    const nextVal = Math.max(1, Math.min(totalPages, current + delta));
-    this.updateRangeTo(index, nextVal);
+    const nextVal = Math.max(1, Math.min(totalPages, Math.floor(range[key] || 1) + delta));
+    // An unchanged value would not redraw the box, leaving any unreadable text in it.
+    if (nextVal === range[key]) return;
+    this.updateRange(index, key, nextVal, false);
   }
 
   openGoogleDrive(event?: Event): void {
@@ -876,7 +950,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
         const isPagesTab = this.splitMainTab() === 'pages';
         const isCustomRange = !isPagesTab && this.splitRangeMode() === 'custom';
         const isFixedRange = !isPagesTab && this.splitRangeMode() === 'fixed';
-        const mergeOutput = isPagesTab ? this.mergeExtractedPages() : false;
+        const mergeOutput = isPagesTab && this.splitExtractMode() === 'select_pages' && this.mergeExtractedPages();
 
         let options: any = { mergeOutput };
 
@@ -885,14 +959,14 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
             options.mode = 'extract_all';
           } else {
             options.mode = 'extract_pages';
-            options.pageExpression = this.splitPageRanges() || '1';
+            options.pageExpression = this.splitPageRanges();
           }
         } else if (isCustomRange) {
           options.mode = 'custom_ranges';
           options.ranges = this.customRanges().map(r => ({ from: r.from!, to: r.to! }));
         } else if (isFixedRange) {
           options.mode = 'fixed_ranges';
-          options.fixedPageCount = Math.max(1, this.splitFixedCount() || 1);
+          options.fixedPageCount = this.splitFixedCount();
         }
 
         const result = await this.pdfService.splitPdf(
