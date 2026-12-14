@@ -258,6 +258,8 @@
 }
 
 .split-range-canvas-box {
+  display: flex;
+  gap: 12px;
   border: 1px dashed var(--color-ash, #a59f97);
   border-radius: 16px;
   padding: 16px;
@@ -273,6 +275,13 @@
 .split-range-canvas-box.has-error {
   border-color: #ef4444;
   background: #fef2f2;
+}
+
+/* First and last page side by side: two smaller sheets */
+.split-range-canvas-box .split-sheet-card:not(:only-child) {
+  width: 150px;
+  height: 200px;
+  padding: 14px 12px;
 }
 
 /* MULTI CARDS CANVAS */
@@ -1363,6 +1372,11 @@
     width: 100%;
     justify-content: center;
     gap: 16px;
+  }
+
+  .split-range-canvas-box .split-sheet-card:not(:only-child) {
+    width: 130px;
+    height: 175px;
   }
 
   .pdf-document-card {

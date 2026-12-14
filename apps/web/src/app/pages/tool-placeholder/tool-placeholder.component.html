@@ -150,31 +150,33 @@
         <div class="split-range-canvas-item">
           <div class="split-range-canvas-header">Range {{ idx + 1 }}</div>
           <div class="split-range-canvas-box" [class.has-error]="customRangesValidation().errors[idx]">
-            <div class="split-sheet-card">
-              @if (thumbnails().get(range.from ?? 0); as thumbnail) {
-              <img class="split-thumbnail" [src]="thumbnail" alt="" draggable="false" />
-              } @else {
-                <div class="split-sheet-visual">
-                  <div class="sheet-sim-top">
-                    <div class="sim-brand-title"></div>
-                    <div class="sim-meta-lines">
-                      <div class="sim-line-sm"></div>
-                      <div class="sim-line-sm"></div>
+            @for (page of rangePreviewPages()[idx]; track $index) {
+              <div class="split-sheet-card">
+                @if (thumbnails().get(page); as thumbnail) {
+                <img class="split-thumbnail" [src]="thumbnail" alt="" draggable="false" />
+                } @else {
+                  <div class="split-sheet-visual">
+                    <div class="sheet-sim-top">
+                      <div class="sim-brand-title"></div>
+                      <div class="sim-meta-lines">
+                        <div class="sim-line-sm"></div>
+                        <div class="sim-line-sm"></div>
+                      </div>
+                    </div>
+                    <div class="sheet-sim-invoice">
+                      <div class="sim-row-head"></div>
+                      <div class="sim-row-item"></div>
+                      <div class="sim-row-item"></div>
+                      <div class="sim-row-item"></div>
+                      <div class="sim-row-total"></div>
                     </div>
                   </div>
-                  <div class="sheet-sim-invoice">
-                    <div class="sim-row-head"></div>
-                    <div class="sim-row-item"></div>
-                    <div class="sim-row-item"></div>
-                    <div class="sim-row-item"></div>
-                    <div class="sim-row-total"></div>
-                  </div>
+                }
+                <div class="split-page-number-tag">
+                  {{ customRangesValidation().errors[idx] ? '–' : page }}
                 </div>
-              }
-              <div class="split-page-number-tag">
-                {{ customRangesValidation().errors[idx] ? '–' : formatPageSpan(range.from!, range.to!) }}
               </div>
-            </div>
+            }
           </div>
         </div>
         }

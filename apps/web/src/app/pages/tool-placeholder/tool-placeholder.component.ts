@@ -185,6 +185,14 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
     return this.pageSelectionError() ? '1' : SplitRangeParser.formatRanges(this.pageSelection().ranges);
   });
 
+  /** Sheets on each range card: the first and last page, or one sheet for a single or invalid range. */
+  rangePreviewPages = computed<number[][]>(() => {
+    const { errors } = this.customRangesValidation();
+    return this.customRanges().map(({ from, to }, idx) =>
+      !errors[idx] && to !== from ? [from!, to!] : [from ?? 0]
+    );
+  });
+
   previewPage = computed<number>(() => {
     const pickingPages = this.splitMainTab() === 'pages' && this.splitExtractMode() === 'select_pages';
     return (pickingPages && !this.pageSelectionError() && this.pageSelection().ranges[0]?.from) || 1;
@@ -201,7 +209,7 @@ export class ToolPlaceholderComponent implements OnInit, OnDestroy {
       const file = this.selectedFiles()[0]?.file;
       const total = this.selectedFiles()[0]?.pageCount || 0;
       const isCustom = this.splitMainTab() === 'range' && this.splitRangeMode() === 'custom';
-      const pages = (isCustom ? this.customRanges().map(r => r.from ?? 0) : [this.previewPage()])
+      const pages = (isCustom ? this.rangePreviewPages().flat() : [this.previewPage()])
         .filter(p => Number.isInteger(p) && p >= 1 && p <= total);
       untracked(() => this.loadThumbnails(file, pages));
     });
