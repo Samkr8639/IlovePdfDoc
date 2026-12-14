@@ -480,14 +480,6 @@
             <div class="custom-range-card" [class.has-error]="customRangesValidation().errors[idx]">
               <div class="range-card-header">
                 <div class="range-title-wrap">
-                  <svg class="grip-icon" width="12" height="14" viewBox="0 0 12 16" fill="#94a3b8">
-                    <circle cx="3" cy="3" r="1.5" />
-                    <circle cx="9" cy="3" r="1.5" />
-                    <circle cx="3" cy="8" r="1.5" />
-                    <circle cx="9" cy="8" r="1.5" />
-                    <circle cx="3" cy="13" r="1.5" />
-                    <circle cx="9" cy="13" r="1.5" />
-                  </svg>
                   <span class="range-card-label">Range {{ idx + 1 }}</span>
                 </div>
                 @if (customRanges().length > 1) {
